@@ -36,16 +36,19 @@
 
 验收：reflux App 能在本地启动；`/chat` 返回页面，WebSocket 首帧包含 `composer` island；测试 6 例通过。
 
-## P2 — 认证与记忆
+## P2 — 认证与记忆（认证已落地）
 
-- [ ] reflux login seam：登录页、失败原因、logout
-- [ ] 把 SkillForge 的静态/token 校验逻辑移入 `reskill/auth.py`
-- [ ] `ctx.user` / `ctx.session` → `AgentContext`
-- [ ] `memory.open` 句柄在聊天轮次中注入
-- [ ] 未认证访问被 reflux 门禁拦住
-- [ ] 测试：登录、错误凭据、登出、记忆写入
+- [x] reflux login seam：登录页、失败原因、logout
+- [x] 把 SkillForge 的静态/token 校验逻辑移入 `reskill/auth.py`
+- [x] `ctx.user` / `session_id` → `AgentContext`（登录后 session key 改为 `reskill:<user>`）
+- [ ] `memory.open` 句柄在聊天轮次中注入（`SkillForgeModel` 已传 session；需真实扩展集成测试）
+- [x] 未认证发送被 reflux 门禁拦住
+- [x] 测试：static/token、无效令牌、门禁、登录绑定、登出
+- [ ] 记忆写入的集成测试（需要 Postgres 与 memory_pg）
 
 验收：认证用户的多轮对话进入 `memory_pg`；匿名页面无法发消息。
+
+实现：`AuthFlow` 支持 `mode=static` 与 `mode=token`，登录页只有一个 token 字段；`build_app(auth=True)` 是默认，测试可显式 `auth=False`。`tests/test_auth.py` 覆盖 static、token、缺令牌、门禁和登录绑定。
 
 ## P3 — 原生视图
 
