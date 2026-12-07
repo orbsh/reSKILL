@@ -1,6 +1,6 @@
 # 0002 — 页面只负责路由，MVVM 以 island 为单位
 
-Status: **Accepted**（2026-12-07）；上游 reflux 对应决定见 `reflux/docs/adr/0007-islands.md`，实现待 P0。
+Status: **Accepted**（2026-12-07）；上游 reflux 的 P0 已落地（`reflux/islands.py`、`App.island`、`h.island`、`IslandScope`、9 例测试），reSKILL 的聊天表单实现属于 P1。
 
 ## 1. 背景
 

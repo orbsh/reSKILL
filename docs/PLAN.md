@@ -2,19 +2,22 @@
 
 状态：设计阶段。每阶段的验收通过后再进入下一阶段；平台改动（reflux island）先于应用改动。
 
-## P0 — reflux island 基础
+## P0 — reflux island 基础（已落地）
 
 目标：让 MVVM 从“页面顶部的声明”变成“有身份、可放置、可释放的 island”。
 
-- [ ] `@app.island`：注册一个有作用域的视图模型函数
-- [ ] `h.island(fn, key=..., props=...)`：在任意节点位置放置
-- [ ] `IslandScope`：`scope / "field"` 生成稳定槽名，页面路径参与命名空间
-- [ ] 相同 key 重画取回同一个 `Signal`；不同 key 完全隔离
-- [ ] `scope.dispose()`：清 cells、views、signal/effect 引用
-- [ ] `@app.page` 保持路由职责不变；页面可以返回 island
-- [ ] island 编译为普通 accrete 节点，不改 fluxen 词表
-- [ ] 两个同构表单 island 的测试：输入 A 不影响 B，重画不丢值
-- [ ] 释放测试：dispose 后 cells/views 不再增长
+- [x] `@app.island`：注册一个有作用域的视图模型函数
+- [x] `h.island(fn, key=..., props=...)`：在任意节点位置放置
+- [x] `IslandScope`：`scope / "field"` 生成稳定槽名，页面路径参与命名空间
+- [x] 相同 key 重画取回同一个 `Signal`；不同 key 完全隔离
+- [x] `scope.dispose()`：清 cells、views、signal/effect 引用
+- [x] `@app.page` 保持路由职责不变；页面可以返回 island
+- [x] island 编译为普通 accrete 节点，不改 fluxen 词表
+- [x] 两个同构表单 island 的测试：输入 A 不影响 B，重画不丢值
+- [x] 释放测试：dispose 后 cells/views 不再增长
+- [x] 嵌套 island 测试：子作用域挂在父作用域下
+
+实现：`reflux/islands.py`、`App.island`、`h.island`、`IslandScope`；测试 `tests/test_islands.py` 9 例。全量 reflux 测试 451 passed。
 
 验收：reflux 单元测试全绿；一个示例页面包含两个表单 island，交互和释放符合预期。
 
