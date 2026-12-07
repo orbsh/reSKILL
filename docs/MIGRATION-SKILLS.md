@@ -1,0 +1,374 @@
+# SkillForge SKILL → reSKILL 迁移指南
+
+## 0. 先给结论
+
+一个 SkillForge 的 skill 目录，大部分内容可以原样搬过来：`SKILL.md`、frontmatter、`scripts/run.py` 的参数约定、`skill.catalog` / `skill.load` / `skill.execute` 的 provider 契约都不变。
+
+真正变化的是 skill 和浏览器之间的那一层：
+
+- 不再有 `/admin/push`、`/skills/<name>` 和 `push_back_call` 的回调地址；
+- 不再用 `session_message_blocks` 的 `form / table / chart / image` 约定；
+- 结构化输出改成 reflux 原生节点；表单改成 `@app.island`，由页面拥有状态和提交逻辑；
+- 认证从 SkillForge 的 HTTP/WS 入口移到 reflux 的 login seam，skill 不再自己处理登录。
+
+所以视图确实是变化最大的一块，但迁移不是“重写 skill”，而是把 skill 的输出从旧 block 协议换成 reSKILL 的节点/视图模型。表单的体验提升最明显，但它不是免费的：island 是服务端视图模型，不是客户端组件。
+
+当前状态：reSKILL 的 P1 聊天骨架和 P2 认证已落地；native view、skill 输出桥接和历史 block 迁移属于 P3/P4。下文把目标契约写清楚，标为“未落地”的部分按 `docs/PLAN.md` 推进。
+
+---
+
+## 1. SkillForge 的 skill 长什么样
+
+典型目录：
+
+```text
+skills/
+└── order_service/
+    ├── SKILL.md
+    ├── scripts/
+    │   └── run.py
+    └── references/
+        └── api.md
+```
+
+`SKILL.md` 是元数据和给 LLM 的说明；`scripts/run.py` 是执行入口。SkillForge 的核心契约是：
+
+- `skill.catalog` 返回 skill 的元数据；
+- `skill.load` 按名字返回 instructions / reference / source；
+- `skill.execute` 执行脚本，脚本收到 `CONTEXT_USER_ID`、`CONTEXT_SESSION_ID`、`CONTEXT_METADATA_TURN_ID` 等上下文；
+- 工具路径通过 `LLMAgent` 的 tool call 进入，直调路径走 HTTP `/skills/<name>` 或 WS `type=call`。
+
+这些在 reSKILL 里仍然成立。reSKILL 不重新发明 skill 运行时；它替换的是 host/server/UI 层。
+
+### 1.1 可以不动的东西
+
+| 项目 | 迁移处理 |
+|---|---|
+| `SKILL.md` 的 frontmatter 与正文 | 原样保留；它仍是 catalog/load 的输入 |
+| `scripts/run.py` 的命令行参数 | 保留；`argv`、`--key value` 的约定不变 |
+| `references/` | 保留 |
+| `skill.catalog/load/execute` 扩展 | 保留，继续由 `skills_fs` 或 `skills_tree` 提供 |
+| LLM tool 调用链 | 保留；agent 仍然通过 `LLMAgent` 调 provider |
+| 任务 gate、脚本退出码、stderr | 保留；错误仍按工具结果处理 |
+
+### 1.2 必须改的东西
+
+| SkillForge | reSKILL |
+|---|---|
+| `POST /skills/<name>` | 没有等价的公开 HTTP 入口；确定性调用改由页面 uplink 或 agent 工具触发 |
+| WS `type=call` | 退场；页面就是唯一浏览器入口 |
+| `push_back()` / `push_back_call()` | 不再用 HTTP 向 `/admin/push` 推送；同步结果随工具返回，异步进度走内部 ingress |
+| `session_message_blocks` 的 `form/table/chart/image` | 新消息只写 reflux 节点；旧 block 只做一次性历史迁移 |
+| `callback_url` + 前端回传 | island 的提交 handler 直接调用应用/agent，不再拼回调地址 |
+| SkillForge 的 header/cookie 认证 | reflux login seam；凭据从登录表单或 query 进入，skill 不处理登录 |
+| `/ext/call` 事件面 | 页面 handler 内直接 dispatch 扩展 hook |
+
+---
+
+## 2. 视图迁移总表
+
+旧 block 是“前端自己解释的一套窄协议”；reSKILL 的节点是 reflux 词表，页面和渲染器只认这一套。
+
+| 旧输出 | SkillForge 形态 | reSKILL 形态 |
+|---|---|---|
+| 文本 / markdown | assistant 文本 + 前端 markdown 渲染 | `h.text(..., format="md")`，或 assistant 文本流 |
+| 表格 | `{type: "table", payload: rows}` | `h.tiles(...)` / `h.frame(...)` 组合 |
+| 图表 | `{type: "chart", chart_type: ...}` | `h.canvas(...)` + 图表 spec |
+| 图片 | `{type: "image", image_url: ...}` | `h.image(...)` |
+| 表单 | `{event_type: "form", payload: ...}` + 回调 | `@app.island` + `h.loom` / `h.input` / `h.button` |
+| 异步进度 | `push_back` 持续推 block | 同步返回优先；长任务用内部 ingress 写节点 |
+
+旧的 `normalize_block`、`chat_blocks`、`/admin/push` 只保留在历史迁移器里，不进入新链路。新消息不要双写。
+
+---
+
+## 3. 表单：从“推一个 payload”到“放一个 island”
+
+### 3.1 旧形态
+
+SkillForge 的 skill 往往这样把表单交给前端：
+
+```python
+from skillforge.push_back import push_back
+
+push_back({
+    "event_type": "form",
+    "payload": {
+        "title": "填写收货信息",
+        "fields": [
+            {"name": "receiver", "label": "收件人"},
+            {"name": "phone", "label": "电话"},
+        ],
+    },
+})
+```
+
+或者用 `push_back_call()` 把 `callback_url` 一起推给前端，用户提交后前端再请求 `/skills/<name>`。
+
+问题不在表单本身，而在所有权：
+
+- 表单实例的身份由前端约定，多个表单容易串状态；
+- 校验、错误、提交中状态都在前端，服务端只收到最后一包；
+- 回调地址是一条额外的公开协议，NAT/反代/部署形态都会影响它；
+- 表单和聊天历史是两套 block 语义，刷新后要重新解释。
+
+### 3.2 新形态
+
+在 reSKILL 里，表单是页面中的一块视图模型：
+
+```python
+from reflux import Signal
+from reflux.sdk import h
+
+@app.island()
+def shipping_form(ctx, scope, props):
+    receiver = Signal(props.get("receiver", "")).bind(scope / "receiver")
+    status = Signal("").bind(scope / "status")
+
+    async def submit(value):
+        result = await save_shipping(ctx, value)
+        status.set("已保存" if result.ok else result.error)
+
+    return h.frame(
+        h.text("填写收货信息", variant="heading-2"),
+        h.loom(
+            h.input(tag="receiver", id="shipping-receiver"),
+            h.input(tag="phone", id="shipping-phone"),
+            h.button("提交"),
+            sink=submit,
+            submit=["enter", "button"],
+            id="shipping-form",
+        ),
+        h.text(source=status, format="text"),
+    )
+```
+
+放置到任意能放节点的位置：
+
+```python
+h.island(
+    shipping_form,
+    key=f"shipping:{turn_id}",
+    props={"turn_id": turn_id},
+)
+```
+
+需要在一个 handler 里、页面绘制之后发这个块，用：
+
+```python
+ctx.island(shipping_form, key=f"shipping:{turn_id}", props={"turn_id": turn_id})
+```
+
+约定：
+
+- `key` 是业务身份（turn id、订单 id），不是计数器；相同 key 会复用同一个作用域和信号。
+- `scope / "receiver"` 是该实例的槽；不同 key 自动隔离，不需要页面级前缀。
+- 提交 handler 是 island 绘制时注册的闭包，天然知道自己的 `ctx`、`scope` 和 `props`。
+- 表单完成后由页面调用 `scope.dispose()`，清掉 `__cells__` 和 `app.views` 中的实例；不要依赖“下一轮没画到就自动销毁”。
+- 表单校验、提交中、错误、成功都是这个 island 自己的 signal，不挤进 assistant 文本。
+
+### 3.3 体验提升了多少
+
+提升主要在三处，不是“页面会飞”：
+
+1. **实例隔离**：一条消息一个表单、多个表单同时存在时，`key` 决定作用域，`Signal.bind(scope / "...")` 不会串。旧方案要靠前端或手写前缀维护身份。
+2. **提交闭环**：提交 handler 直接在当前应用里执行，能拿 `ctx.user`、权限、当前会话和扩展 hook；不需要 `callback_url`，也不需要在公开 HTTP 路由上再认证一次。
+3. **统一渲染与历史**：表单、表格、图表、文本都是 reflux 节点；刷新、重放、历史读取走同一条路径，没有第二套 block 解释器。
+
+需要说清楚的边界：
+
+- island 是**服务端**视图模型，不是客户端组件。每次提交仍然是一次服务端往返，不能做本地乐观更新。
+- island 不能替 skill 子进程执行 UI。子进程只能返回数据或节点 JSON；`h` 对象在应用进程里构造。需要应用自己的 island 时，由页面/视图层把 skill 结果映射成 island。
+- 表单的“状态”属于页面实例；跨连接要保留的值用 `Signal(...).store(key)`，不要假设 island 会活过断线。
+- 视觉密度和布局仍受 reflux/accrete 词表限制。缺字段、缺控件时改 reflux 词表或 profile，不要在 reSKILL 里造第二套 HTML 渲染器。
+
+---
+
+## 4. 技能脚本怎么返回视图
+
+### 4.1 同步：优先返回数据，由应用映射
+
+大多数 skill 不应该知道“表单长什么样”。它返回业务结果：
+
+```python
+def run(...):
+    return {
+        "shipping": {
+            "receiver": "张三",
+            "phone": "13800000000",
+        }
+    }
+```
+
+reSKILL 的视图层把 `shipping` 映射成 `order_form` island 或只读卡片。这样 skill 可以在 CLI、测试和其他调用方复用，不依赖 reflux。
+
+同步工具结果进入聊天时，assistant 文本照旧；结构化部分由页面在对应 turn 下放 island：
+
+```python
+h.island(order_form, key=f"order:{turn_id}", props=tool_result["shipping"])
+```
+
+### 4.2 需要直接产出节点的 skill
+
+如果 skill 确实要决定视图结构，返回的是**节点 JSON**，不是 HTML，也不是 reflux Python 对象：
+
+```python
+def run(...):
+    return {
+        "views": [
+            {
+                "type": "frame",
+                "children": [
+                    {"type": "text", "source": {"default": "完成"}},
+                ],
+            }
+        ]
+    }
+```
+
+reSKILL 负责校验节点、附加 turn 身份并写入消息视图。节点格式只使用 accrete 词表；未知 `type` 或非法字段应当被拒绝，不能静默降级成 HTML。
+
+### 4.3 异步：只给真正的长任务
+
+旧 `push_back` 的常见用法是“脚本执行到一半推一个表单”。在 reSKILL 中：
+
+- 能同步返回的，一律同步返回，随工具结果进入聊天；
+- 只有确实需要执行中更新的长任务，才走内部 ingress：按 `user/session/turn` 定位 device 和 island key，再写节点；
+- ingress 不是对外 API，不承诺稳定形状，不重建 `/admin/push` 的公开语义。
+
+不要为了保留实时感，把所有 skill 都改成异步推送；那会把旧的推送生命周期和重连问题重新引入。
+
+---
+
+## 5. 直调与回调怎么迁
+
+### 5.1 旧直调
+
+```text
+POST /skills/order_service
+{"argv": ["quote"], "item_id": "100"}
+```
+
+前端直接拿 `{data, error, code}`，UI 更新靠 `push_back` 或回调。
+
+### 5.2 新直调
+
+reSKILL 没有等价的公开 HTTP 端点。确定性操作有两种合法落点：
+
+1. **agent 工具**：用户/agent 通过 `LLMAgent` 调 skill，结果回到当前 turn；
+2. **页面 uplink**：页面按钮或表单发出 slot 事件，handler 内调用 skill provider，结果直接写回当前 island 的槽。
+
+示意：
+
+```python
+@app.on(app.slot / "order" / "quote")
+async def quote(ctx, frame):
+    result = await run_skill("order_service", {"argv": ["quote"], "item_id": frame["item_id"]})
+    (ctx.slot / "order" / "quote-result").set(result)
+```
+
+如果这个操作需要登录，uplink 注册为 `auth=True`；reflux 会在未认证时打开登录面，而不是让 skill 自己返回 401。
+
+### 5.3 旧回调
+
+`push_back_call()` 生成的 `callback_url` 不再存在。用户提交后应由 island 的 handler 直接处理：
+
+```text
+表单 submit
+  -> island handler
+  -> 校验、权限、skill 调用
+  -> 写回 scope 下的结果 signal
+```
+
+不再有“前端拿着 callback_url 再请求一次”的中间协议。
+
+---
+
+## 6. 认证、会话和上下文
+
+SkillForge 的旧链路里，auth 是 HTTP/WS 入口的一部分；skill 可能通过 header/cookie/query 或推送 token 获得身份。
+
+reSKILL 的规则：
+
+- 浏览器身份只由 reflux login seam 建立；`@app.hooks.login()` 返回 `user` 和 metadata；
+- 页面/uplink 用 `auth=True` 做门禁；未认证不会进入 skill handler；
+- `ctx.user` 映射到 `AgentContext.user_id`；
+- session key 在登录后使用 `reskill:<user>`，未登录使用连接身份；skill 不再自己生成会话 id；
+- `CONTEXT_USER_ID` / `CONTEXT_SESSION_ID` 仍由 skill 执行层注入，但值的来源是 reSKILL 的上下文；
+- 需要保留的跨连接值放在 `Signal(...).store(key)` 或 SkillForge 的会话/扩展里，不放在 island 实例里。
+
+旧 skill 如果依赖“登录成功后前端再调 `/skills`”的流程，应改为：登录 -> 页面/uplink -> skill。不要把 header 认证塞回 skill 脚本。
+
+---
+
+## 7. 迁移步骤
+
+1. **先搬目录**：把 `SKILL.md`、`scripts/`、`references/` 原样放进 reSKILL 的 skill 目录；确认 `skill.catalog` 能列出它。
+2. **跑通无 UI 路径**：在 CLI 或测试里直接调用 provider，确认参数、退出码、stderr 和任务 gate 与旧版一致。
+3. **删掉 push**：搜索 `push_back`、`push_back_call`、`/admin/push`、`callback_url`；逐个改成“返回数据/节点”。
+4. **改视图**：
+   - form → island；
+   - table → `tiles` / `frame`；
+   - chart → `canvas`；
+   - image → `image`；
+   - markdown → `text(format="md")`。
+5. **改入口**：公开 HTTP `/skills/<name>` 和 WS `type=call` 不再使用；改为页面 uplink 或 agent 工具。
+6. **改认证**：去掉 skill 内的 header/cookie 读取和登录判断；身份从 `ctx.user`/`AgentContext` 进入。
+7. **迁移历史**：旧 `session_message_blocks` 只读，按 `form/table/chart/image` 转成节点写入新视图表；失败行保留只读降级，不双写。
+8. **验收**：同一 key 的表单重画不丢状态、不同 key 不串状态、提交后 `dispose` 清 cells/views；断线重连后身份和会话仍正确；旧 block 历史可读。
+
+---
+
+## 8. 不要做的事
+
+- 不要给 reSKILL 加一个 `/admin/push` 或 `/ext/call` 兼容层来“先跑起来”。这会把两套 UI 语义和两套认证重新带回系统。
+- 不要让 skill 返回 HTML。HTML 会绕过 reflux 词表，也绕过节点校验。
+- 不要同时写旧 block 和新节点。历史读取只能有一个优先来源。
+- 不要把表单状态放在页面级全局槽里；那会重新引入 island 之前的串状态问题。
+- 不要把 `callback_url` 换成另一条公开回调路径；提交逻辑应该在当前页面 handler 内完成。
+- 不要让 skill 子进程直接 import `reflux` 的 `h` 或操作 `ctx`。进程边界只传数据/节点 JSON。
+
+---
+
+## 9. 最小对照
+
+旧：
+
+```python
+# skill 进程
+from skillforge.push_back import push_back_call
+push_back_call({"sku": sku, "quantity": quantity})
+```
+
+新：
+
+```python
+# skill 进程：只返回业务数据
+def run(...):
+    return {"sku": sku, "quantity": quantity}
+```
+
+```python
+# reSKILL 页面：视图和提交都在应用里
+@app.island()
+def quantity_form(ctx, scope, props):
+    quantity = Signal(props.get("quantity", 1)).bind(scope / "quantity")
+    status = Signal("").bind(scope / "status")
+
+    async def submit(value):
+        result = await add_to_cart(ctx, props["sku"], value)
+        status.set("已加入" if result.ok else result.error)
+
+    return h.frame(
+        h.text(f"SKU {props['sku']}"),
+        h.loom(
+            h.input(tag="quantity", id="quantity"),
+            h.button("加入购物车"),
+            sink=submit,
+            submit=["enter", "button"],
+        ),
+        h.text(source=status),
+    )
+```
+
+这个迁移的关键不是把 `push_back_call` 换成另一个函数，而是把“谁拥有表单实例、谁校验、谁处理提交”从 skill 进程移回页面。island 带来的体验提升，来自这条所有权链变短，而不是多了一个前端组件。

@@ -56,6 +56,7 @@ Python 3.14。reflux 用本地开发安装；SkillForge 作为库依赖其 core 
 
 - [`docs/DESIGN.md`](docs/DESIGN.md) — 架构、模块、数据与迁移
 - [`docs/PLAN.md`](docs/PLAN.md) — 分阶段实施计划与验收
+- [`docs/MIGRATION-SKILLS.md`](docs/MIGRATION-SKILLS.md) — SkillForge SKILL 到 reSKILL 的迁移指南（视图、表单、直调、认证）
 - [`docs/adr/0001-reflux-as-the-only-host.md`](docs/adr/0001-reflux-as-the-only-host.md) — 去掉 FastAPI
 - [`docs/adr/0002-island-view-models.md`](docs/adr/0002-island-view-models.md) — 页面只负责路由，MVVM 以 island 为单位
 - [`docs/adr/0003-native-view-nodes.md`](docs/adr/0003-native-view-nodes.md) — 用 reflux 节点替代旧 block
