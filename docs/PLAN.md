@@ -17,7 +17,7 @@
 - [x] 释放测试：dispose 后 cells/views 不再增长
 - [x] 嵌套 island 测试：子作用域挂在父作用域下
 
-实现：`reflux/islands.py`、`App.island`、`h.island`、`IslandScope`；测试 `tests/test_islands.py` 9 例。全量 reflux 测试 452 passed。
+实现：`reflux/islands.py`、`App.island`、`h.island`、`ctx.island`、`IslandScope`；测试 `tests/test_islands.py` 10 例。全量 reflux 测试 453 passed。
 
 验收：reflux 单元测试全绿；一个示例页面包含两个表单 island，交互和释放符合预期。
 
