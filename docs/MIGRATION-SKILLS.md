@@ -238,6 +238,86 @@ reSKILL 负责校验节点、附加 turn 身份并写入消息视图。节点格
 
 不要为了保留实时感，把所有 skill 都改成异步推送；那会把旧的推送生命周期和重连问题重新引入。
 
+### 4.4 skill 自己发起的表单：不能直接绑定
+
+SkillForge 里，表单通常不是脚本的返回值，而是脚本通过 `push_back()` 推出去的 side channel：
+
+```text
+run.py
+  -> push_back({"event_type": "form", ...})
+  -> POST /admin/push（带 user/session/turn）
+  -> 前端渲染 form block
+  -> 用户提交
+  -> 前端请求 callback_url（/skills/<name>）
+```
+
+脚本的 stdout 只用于普通返回值：LLM 工具路径把它当 tool result，直调路径把它当 `{data, error, code}`。表单并不从 stdout 返回。
+
+reSKILL 不能把这条链路原样搬过来。skill 是子进程，不能 import reflux 的 `h`，不能调用 `@app.island`，也不能持有 `ctx`。所以 **skill 内部不能直接把表单绑定到 MVVM 的 `sink`**；必须在进程边界上放一个适配层。
+
+推荐的契约是：skill 返回**声明式的表单描述**，而不是节点或回调地址：
+
+```python
+def run(...):
+    return {
+        "view": {
+            "kind": "form",
+            "id": "shipping",
+            "fields": [
+                {"name": "receiver", "label": "收件人"},
+                {"name": "phone", "label": "电话"},
+            ],
+            "submit": {"argv": ["save-shipping"]},
+        }
+    }
+```
+
+reSKILL 的视图适配层负责：
+
+1. 校验 `view` 的形状，拒绝未知 kind 和任意 `sink`/URL；
+2. 生成实例 key（例如 `skill:<skill>:<turn_id>:<view_id>`）；
+3. 把 `form` 描述映射成一个通用的 `@app.island` 表单，或映射成只读节点；
+4. 给 island 的提交 handler 绑定“再次调用该 skill”的闭包，而不是相信 skill 传来的回调地址；
+5. 把结果、错误、提交中状态写回这个 island 的 scope。
+
+示意：
+
+```python
+@app.island()
+def skill_form(ctx, scope, props):
+    status = Signal("").bind(scope / "status")
+
+    async def submit(values):
+        result = await execute_skill(
+            ctx,
+            props["skill"],
+            {"argv": props["submit"]["argv"], **values},
+        )
+        status.set(result.get("error") or "已提交")
+
+    return h.frame(
+        *[h.input(tag=field["name"], id=f"skill-{field['name']}") for field in props["fields"]],
+        h.loom(
+            h.button("提交"),
+            sink=submit,
+            submit=["enter", "button"],
+        ),
+        h.text(source=status),
+    )
+```
+
+关键点：
+
+- skill 只描述“要什么字段、提交后执行什么子命令”；**身份、权限、session、turn 和回调函数都由 reSKILL 生成**。
+- 表单实例的 `key` 由适配层生成，不能用 skill 提供的任意字符串覆盖已有作用域。
+- `submit` 里重新走 `skill.execute`；直调路径传 `agent=None`，Agent 工具路径仍由 `LLMAgent` 处理。
+- 如果 skill 需要跨多次提交保存状态，把状态放在 skill 自己的存储/task memory，或把 `view_id` 传回去；不要依赖 island 能活过连接。
+- 如果只是展示型节点（表格、图表、图片），skill 可以返回节点 JSON，由适配层校验后放置；交互式表单仍走上面的描述层。
+
+如果 skill 是异步长任务，才把同样的 `view` 描述通过内部 ingress 发回来；ingress 的 token 必须由 reSKILL 生成并绑定 user/session/turn，不能由 skill 自己拼回调 URL。能同步返回的表单，不要走 ingress。
+
+因此答案是：**不能直接绑定；需要一个小而通用的视图适配层。** 表单仍然可以“由 skill 发起”，但 island、提交 handler 和认证必须留在 reSKILL 进程内。这样既保留 skill 对表单内容的控制，又不把 reflux 的视图状态交给子进程。
+
 ---
 
 ## 5. 直调与回调怎么迁
