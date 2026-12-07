@@ -4,7 +4,7 @@ reSKILL 是 SkillForge 的 reflux 宿主：用 reflux 承担页面、路由、�
 
 它不保留 FastAPI，不提供 OpenAI 兼容 API，也不维护第二套前端。浏览器协议、认证、会话入口和 UI 输出都归 reSKILL 自己的 reflux 应用。
 
-当前状态：reflux 的 island P0 已落地；reSKILL 应用代码尚未开始。本文与 `docs/DESIGN.md`、`docs/PLAN.md`、`docs/adr/` 是后续实现的依据。
+当前状态：reflux 的 island P0 已落地；reSKILL 的 P1 聊天骨架已落地（`/chat`、composer island、SkillForgeModel、流式发送与测试）。本文与 `docs/DESIGN.md`、`docs/PLAN.md`、`docs/adr/` 是后续实现的依据。
 
 ## 定位
 

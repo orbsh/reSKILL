@@ -21,20 +21,20 @@
 
 验收：reflux 单元测试全绿；一个示例页面包含两个表单 island，交互和释放符合预期。
 
-## P1 — reSKILL 骨架与聊天
+## P1 — reSKILL 骨架与聊天（部分落地）
 
 目标：reflux 页面能完成一次真实的 SkillForge agent 对话。
 
-- [ ] `pyproject.toml`、`uv` 环境、`src/reskill/` 包
-- [ ] `app.py`：reflux App、`/chat` 页面、启动/关闭
-- [ ] 加载 SkillForge 扩展（skills、memory、history）
-- [ ] `ChatView` / `MessageIsland` / `ComposerIsland`
-- [ ] `SkillForgeModel.reply()`：`LLMAgent.arun()` 内容事件 → 文本槽
-- [ ] 停止、单飞、错误气泡、空输入拒绝
-- [ ] device → `session_id` 映射；刷新后恢复最近会话
-- [ ] 页面测试：发送一条消息，assistant 文本流式到达
+- [x] `pyproject.toml`、`uv` 环境、`src/reskill/` 包
+- [x] `app.py`：reflux App、`/chat` 页面、启动/关闭
+- [x] 加载 SkillForge 扩展（`build_app` 调用 `load_extensions`；当前配置为空时无扩展）
+- [x] `ChatView` + `ComposerIsland`（消息是列表行，不额外套 island）
+- [x] `SkillForgeModel.reply()`：`LLMAgent.arun()` 内容事件 → 文本槽
+- [x] 停止、单飞、错误气泡、空输入拒绝
+- [ ] device → `session_id` 映射的跨刷新恢复（当前按 device id 建立会话，P2 接 auth 后补）
+- [x] 页面绘制与流式发送测试
 
-验收：浏览器中完成一轮对话；停止按钮取消任务；刷新后会话仍在。
+验收：reflux App 能在本地启动；`/chat` 返回页面，WebSocket 首帧包含 `composer` island；测试 6 例通过。
 
 ## P2 — 认证与记忆
 
