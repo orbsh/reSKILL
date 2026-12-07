@@ -1,0 +1,85 @@
+"""The chat page and its islands."""
+
+from __future__ import annotations
+
+import unittest
+
+from reskill import chat
+from reskill.app import build_app
+from tests.fakes import FakeDevice, all_ids, all_texts, run_sync
+
+
+class FakeModel:
+    name = "fake"
+
+    def __init__(self) -> None:
+        self.contexts: list[list] = []
+
+    async def reply(self, context):
+        self.contexts.append(list(context))
+        for piece in ("hel", "lo"):
+            yield piece
+
+
+def _page(app, path="/chat"):
+    device = FakeDevice(path=path, app=app)
+    run_sync(app._draw(device))
+    for frame in device.frames:
+        for op in frame:
+            if op.get("action") == "set" and op.get("slot") == "routes":
+                return op["data"]
+    raise AssertionError("no page drawn")
+
+
+class TestChatPage(unittest.TestCase):
+    def setUp(self) -> None:
+        self._old_factory = chat.settings.model_factory
+
+    def tearDown(self) -> None:
+        chat.settings.model_factory = self._old_factory
+
+    def test_the_composer_is_an_island(self) -> None:
+        app = build_app()
+        self.assertIn("composer", app.islands)
+        node = _page(app)
+        self.assertIn("composer-row", all_ids(node))
+        self.assertIn("messages", all_ids(node))
+
+    def test_send_streams_into_the_reply_slot(self) -> None:
+        model = FakeModel()
+        chat.settings.model_factory = lambda ctx: model
+        app = build_app()
+        device = FakeDevice(path="/chat", app=app)
+        run_sync(app._draw(device))
+        ctx = app.context(device)
+        state = chat.state(ctx)
+
+        async def scenario() -> None:
+            await chat.send(ctx, state, "hi")
+            await state.task
+
+        run_sync(scenario())
+        self.assertEqual([turn.text for turn in state.turns], ["hi", "hello"])
+        self.assertFalse(state.busy)
+        self.assertEqual(model.contexts[0][-1].text, "hi")
+        self.assertIn("2 轮", state.status())
+
+    def test_an_empty_message_is_refused(self) -> None:
+        app = build_app()
+        device = FakeDevice(path="/chat", app=app)
+        run_sync(app._draw(device))
+        ctx = app.context(device)
+        state = chat.state(ctx)
+
+        async def scenario() -> None:
+            await chat.send(ctx, state, "   ")
+
+        run_sync(scenario())
+        self.assertEqual(state.total, 0)
+        self.assertIsNone(state.task)
+        status = next(op for op in device.frames[-1] if op.get("slot") == "status")
+        self.assertTrue(any("空消息" in text for text in all_texts(status["data"])))
+
+
+if __name__ == "__main__":
+    unittest.main()

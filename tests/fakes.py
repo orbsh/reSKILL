@@ -1,0 +1,73 @@
+"""A device without a socket, for driving the app in tests."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+
+def run_sync(coro: Any) -> Any:
+    return asyncio.run(coro)
+
+
+class FakeDevice:
+    def __init__(self, id: str = "test0001", path: str = "/", app: Any = None) -> None:
+        self.id = id
+        self.path = path
+        self.app = app
+        self.query: dict[str, list[str]] = {}
+        self.data: dict = {}
+        self.connected = False
+        self.shell_drawn = False
+        self.stale = False
+        self.emits = 0
+        self.frames: list[dict] = []
+        self.landings: dict = {}
+
+    def draw(self) -> None:
+        if self.app is None:
+            raise RuntimeError("FakeDevice.draw needs app=")
+        run_sync(self.app._draw(self))
+
+    def send(self, frame: dict) -> None:
+        self.frames.append(frame)
+
+    def emit(self, *operations: dict) -> None:
+        self.send(list(operations))
+
+
+def all_texts(nodes: Any) -> list[str]:
+    out: list[str] = []
+
+    def walk(node: Any) -> None:
+        if isinstance(node, (list, tuple)):
+            for kid in node:
+                walk(kid)
+            return
+        if not isinstance(node, dict):
+            return
+        source = node.get("source")
+        if isinstance(source, dict) and isinstance(source.get("default"), str):
+            out.append(source["default"])
+        walk(node.get("children") or [])
+
+    walk(nodes)
+    return out
+
+
+def all_ids(nodes: Any) -> list[str]:
+    out: list[str] = []
+
+    def walk(node: Any) -> None:
+        if isinstance(node, (list, tuple)):
+            for kid in node:
+                walk(kid)
+            return
+        if not isinstance(node, dict):
+            return
+        if "id" in node:
+            out.append(node["id"])
+        walk(node.get("children") or [])
+
+    walk(nodes)
+    return out

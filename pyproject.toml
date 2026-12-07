@@ -1,0 +1,37 @@
+[project]
+name = "reskill"
+version = "0.1.0"
+description = "SkillForge's agent runtime hosted by reflux"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+dependencies = [
+    "reflux>=0.0.0",
+    "skillforge>=0.1.2",
+]
+
+[project.scripts]
+reskill = "reskill.__main__:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/reskill"]
+
+[tool.uv.sources]
+reflux = { path = "../reflux", editable = true }
+skillforge = { path = "../skillforge", editable = true }
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP"]
+ignore = ["E501"]
