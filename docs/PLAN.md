@@ -1,0 +1,95 @@
+# reSKILL 计划
+
+状态：设计阶段。每阶段的验收通过后再进入下一阶段；平台改动（reflux island）先于应用改动。
+
+## P0 — reflux island 基础
+
+目标：让 MVVM 从“页面顶部的声明”变成“有身份、可放置、可释放的 island”。
+
+- [ ] `@app.island`：注册一个有作用域的视图模型函数
+- [ ] `h.island(fn, key=..., props=...)`：在任意节点位置放置
+- [ ] `IslandScope`：`scope / "field"` 生成稳定槽名，页面路径参与命名空间
+- [ ] 相同 key 重画取回同一个 `Signal`；不同 key 完全隔离
+- [ ] `scope.dispose()`：清 cells、views、signal/effect 引用
+- [ ] `@app.page` 保持路由职责不变；页面可以返回 island
+- [ ] island 编译为普通 accrete 节点，不改 fluxen 词表
+- [ ] 两个同构表单 island 的测试：输入 A 不影响 B，重画不丢值
+- [ ] 释放测试：dispose 后 cells/views 不再增长
+
+验收：reflux 单元测试全绿；一个示例页面包含两个表单 island，交互和释放符合预期。
+
+## P1 — reSKILL 骨架与聊天
+
+目标：reflux 页面能完成一次真实的 SkillForge agent 对话。
+
+- [ ] `pyproject.toml`、`uv` 环境、`src/reskill/` 包
+- [ ] `app.py`：reflux App、`/chat` 页面、启动/关闭
+- [ ] 加载 SkillForge 扩展（skills、memory、history）
+- [ ] `ChatView` / `MessageIsland` / `ComposerIsland`
+- [ ] `SkillForgeModel.reply()`：`LLMAgent.arun()` 内容事件 → 文本槽
+- [ ] 停止、单飞、错误气泡、空输入拒绝
+- [ ] device → `session_id` 映射；刷新后恢复最近会话
+- [ ] 页面测试：发送一条消息，assistant 文本流式到达
+
+验收：浏览器中完成一轮对话；停止按钮取消任务；刷新后会话仍在。
+
+## P2 — 认证与记忆
+
+- [ ] reflux login seam：登录页、失败原因、logout
+- [ ] 把 SkillForge 的静态/token 校验逻辑移入 `reskill/auth.py`
+- [ ] `ctx.user` / `ctx.session` → `AgentContext`
+- [ ] `memory.open` 句柄在聊天轮次中注入
+- [ ] 未认证访问被 reflux 门禁拦住
+- [ ] 测试：登录、错误凭据、登出、记忆写入
+
+验收：认证用户的多轮对话进入 `memory_pg`；匿名页面无法发消息。
+
+## P3 — 原生视图
+
+- [ ] `h.text(format="md")` 的 markdown 消息
+- [ ] 工具调用状态节点
+- [ ] 表单 island（提交、禁用、错误、完成）
+- [ ] 表格节点
+- [ ] 图表 canvas island
+- [ ] 图片节点
+- [ ] 技能同步结果 → 节点
+- [ ] 旧 block → 节点迁移器
+- [ ] 历史消息只读渲染
+
+验收：四类旧 block 都有迁移样本；新技能不再产生旧 block。
+
+## P4 — 历史、技能与管理页面
+
+- [ ] 会话列表、重命名、删除（直接调用 history 扩展）
+- [ ] 技能树/技能详情页面（只读优先）
+- [ ] 内部 ingress：技能子进程异步更新聊天 island（按需）
+- [ ] 错误日志与 turn 关联
+- [ ] 删除 FastAPI `server/`、SSE/WS formatter、旧 push manager
+- [ ] 更新 SkillForge 文档中指向旧服务面的内容
+
+验收：reSKILL 不 import FastAPI/Starlette；旧 HTTP 入口全部不可达。
+
+## P5 — 迁移与交付
+
+- [ ] 数据迁移命令：旧 `session_message_blocks` → 原生节点
+- [ ] 迁移 dry-run、计数、失败清单
+- [ ] 会话/记忆不变性检查
+- [ ] 单进程部署与反向代理说明
+- [ ] `skillforge` 作为库的版本锁定
+- [ ] 回滚说明：只回滚 reSKILL，不动 SkillForge 核心与数据库记忆
+
+验收：在生产库副本上完成一次迁移；旧客户端不可用是预期结果，不提供兼容开关。
+
+## 风险与待定
+
+- reflux island 生命周期若不能可靠释放，聊天长会话会累积 cells/views；P0 必须先证明释放。
+- `@app.page` 保留但只做路由，是否再拆出显式 `Route` 对象，等 island 落地后再判断。
+- 认证凭据入口：如果必须从 header 读取而不是登录表单/query，需要在 reflux 增加受控的 request context；否则不做。
+- 技能异步推送是否保留：先同步返回；只有确实需要进度/长任务时再做 ingress。
+- markdown 内的代码高亮、表格嵌套等能力受 fluxen 渲染器限制；遇到缺口记到 reflux/fluxen，不在 reSKILL 造第二套渲染。
+
+## 提交纪律
+
+- reflux 的 island 改动单独提交；reSKILL 的文档与实现分开提交。
+- 不提交 SkillForge 的 `server/` 删除，直到 P4 验收。
+- 数据迁移脚本先 dry-run，再对副本执行。
