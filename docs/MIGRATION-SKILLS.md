@@ -258,16 +258,27 @@ reSKILL 没有等价的公开 HTTP 端点。确定性操作有两种合法落点
 1. **agent 工具**：用户/agent 通过 `LLMAgent` 调 skill，结果回到当前 turn；
 2. **页面 uplink**：页面按钮或表单发出 slot 事件，handler 内调用 skill provider，结果直接写回当前 island 的槽。
 
+这里不要把“MVVM 绑定”理解成 `sink=` 直接指向 skill。`sink=` 绑定的是页面 handler；handler 再通过 `dispatch("skill.execute", SkillExecuteEvent(...))` 调 provider。skill 仍然是扩展提供的子进程调用，不是 reflux 的函数节点，也不进入前端。
+
 示意：
 
 ```python
 @app.on(app.slot / "order" / "quote")
 async def quote(ctx, frame):
-    result = await run_skill("order_service", {"argv": ["quote"], "item_id": frame["item_id"]})
+    results = await dispatch(
+        "skill.execute",
+        SkillExecuteEvent(
+            context=ctx,              # ctx.user / session 从 reflux 来
+            skill="order_service",
+            params={"argv": ["quote"], "item_id": frame["item_id"]},
+            agent=None,               # 页面直调；agent 路径才走 task gate
+        ),
+    )
+    result = next((item for item in results if isinstance(item, dict)), None)
     (ctx.slot / "order" / "quote-result").set(result)
 ```
 
-如果这个操作需要登录，uplink 注册为 `auth=True`；reflux 会在未认证时打开登录面，而不是让 skill 自己返回 401。
+`agent=None` 保留了 SkillForge 的直调语义：不触发 `memory.task.gate`，也不走回调轮约束。如果这个操作需要登录，uplink 注册为 `auth=True`；reflux 会在未认证时打开登录面，而不是让 skill 自己返回 401。
 
 ### 5.3 旧回调
 
