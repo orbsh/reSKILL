@@ -39,7 +39,7 @@ class TestChatPage(unittest.TestCase):
         chat.settings.model_factory = self._old_factory
 
     def test_the_composer_is_an_island(self) -> None:
-        app = build_app()
+        app = build_app(auth=False)
         self.assertIn("composer", app.islands)
         node = _page(app)
         self.assertIn("composer-row", all_ids(node))
@@ -48,7 +48,7 @@ class TestChatPage(unittest.TestCase):
     def test_send_streams_into_the_reply_slot(self) -> None:
         model = FakeModel()
         chat.settings.model_factory = lambda ctx: model
-        app = build_app()
+        app = build_app(auth=False)
         device = FakeDevice(path="/chat", app=app)
         run_sync(app._draw(device))
         ctx = app.context(device)
@@ -65,7 +65,7 @@ class TestChatPage(unittest.TestCase):
         self.assertIn("2 轮", state.status())
 
     def test_an_empty_message_is_refused(self) -> None:
-        app = build_app()
+        app = build_app(auth=False)
         device = FakeDevice(path="/chat", app=app)
         run_sync(app._draw(device))
         ctx = app.context(device)

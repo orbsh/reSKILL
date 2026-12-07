@@ -39,13 +39,21 @@ class ChatSettings:
 settings = ChatSettings()
 
 
+def session_id_for(ctx: Context) -> str:
+    """A stable session key: the user when signed in, otherwise this connection."""
+    if ctx.user:
+        return f"reskill:{ctx.user}"
+    session_id = ctx.data.get("session_id")
+    if isinstance(session_id, str) and session_id:
+        return session_id
+    session_id = f"reskill:{ctx.id}"
+    ctx.data["session_id"] = session_id
+    return session_id
+
+
 def default_model(ctx: Context) -> SkillForgeModel:
     """The real model for this connection; tests replace `settings.model_factory`."""
-    session_id = ctx.data.get("session_id")
-    if not isinstance(session_id, str) or not session_id:
-        session_id = f"reskill:{ctx.id}"
-        ctx.data["session_id"] = session_id
-    return SkillForgeModel(user_id=ctx.user, session_id=session_id)
+    return SkillForgeModel(user_id=ctx.user, session_id=session_id_for(ctx))
 
 
 @dataclass
@@ -53,6 +61,7 @@ class Chat:
     model: Any
     window: int = WINDOW
     delay: float = 0.0
+    session_id: str = ""
     turns: list[Turn] = field(default_factory=list)
     trimmed: int = 0
     total: int = 0
@@ -76,8 +85,14 @@ class Chat:
 
 def state(ctx: Context) -> Chat:
     chat = ctx.data.get("chat")
-    if chat is None:
-        chat = Chat(model=settings.model_factory(ctx), window=settings.window, delay=settings.delay)
+    session_id = session_id_for(ctx)
+    if chat is None or chat.session_id != session_id:
+        chat = Chat(
+            model=settings.model_factory(ctx),
+            window=settings.window,
+            delay=settings.delay,
+            session_id=session_id,
+        )
         ctx.data["chat"] = chat
     return chat
 
@@ -219,10 +234,14 @@ async def on_disconnect(ctx: Context, frame: dict) -> None:
         task.cancel()
 
 
-def register(app: Any) -> None:
-    """Attach the chat page and its uplinks to a reflux app."""
+def register(app: Any, *, auth: bool = False) -> None:
+    """Attach the chat page and its uplinks to a reflux app.
+
+    `auth=True` marks the two uplinks as gated; the page itself stays visible (the login surface is
+    drawn beside it when a gate refuses). A deployment that wants an anonymous chat passes False.
+    """
     app.island()(composer)
-    app.page("/chat", title="对话")(page)
-    app.on(app.slot / "chat" / "send", on_send)
-    app.on(app.slot / "chat" / "stop", on_stop)
+    app.page("/chat", title="对话", auth=auth)(page)
+    app.on(app.slot / "chat" / "send", on_send, auth=auth)
+    app.on(app.slot / "chat" / "stop", on_stop, auth=auth)
     app.on("disconnect", on_disconnect)
