@@ -32,6 +32,7 @@ The core is already decoupled from FastAPI: `engine/`, `ext/`, `session.py`, and
 |---|---|---|
 | Host | `reskill/app.py` | Create the reflux App and apply contributions; knows no concrete page or auth implementation |
 | Ext API | `reskill/ext/` | `api.page` / `api.island` / `api.uplink` / `api.login`, loading, and applying contributions |
+| Settings | `reskill/extensions/settings/` (built-in) | Page-options editor for core.css tokens; throttled persistence |
 | Auth | `reskill/extensions/auth/` (built-in) | reflux login seam, credential verification, user information |
 | Chat | `reskill/extensions/chat/` (built-in) | Session page, islands, and adaptation of agent events to slots |
 | Skills | `reskill/extensions/skills` + `reskill/skills/` | Format detection, loading, execution, prompts, and tools |

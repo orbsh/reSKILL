@@ -1,8 +1,9 @@
 """What an extension can add to the reSKILL host.
 
 The extension API already carries hooks, events and config. This layer adds the host
-contributions that only exist in reSKILL: a page, an island, an uplink, and the login seam.
-Contributions are collected while extensions load, then applied to the reflux app in load order.
+contributions that only exist in reSKILL: a page, an island, an uplink, the frame around pages, and
+the login seam. Contributions are collected while extensions load, then applied to the reflux app in
+load order.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ __all__ = [
     "HOST",
     "Island",
     "Page",
+    "Shell",
     "Uplink",
     "reset_host",
 ]
@@ -31,6 +33,11 @@ class Page:
     fn: Callable[..., Any]
     title: str | None = None
     auth: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Shell:
+    fn: Callable[..., Any]
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +68,7 @@ class Contributions:
     islands: list[Island] = field(default_factory=list)
     uplinks: list[Uplink] = field(default_factory=list)
     auth: list[AuthGate] = field(default_factory=list)
+    shells: list[Shell] = field(default_factory=list)
 
     def apply(self, app: Any, *, auth: bool = True, auth_flow: Any = None) -> None:
         """Apply contributions to a freshly created reflux app.
@@ -76,6 +84,12 @@ class Contributions:
 
         for page in self.pages:
             app.page(page.path, title=page.title, auth=auth and page.auth)(page.fn)
+
+        if len(self.shells) > 1:
+            names = ", ".join(fn.__module__ for fn in (shell.fn for shell in self.shells))
+            raise ValueError(f"more than one extension claimed the shell seam: {names}")
+        if self.shells:
+            app.hooks.shell()(self.shells[0].fn)
 
         for uplink in self.uplinks:
             target = app.slot / uplink.name if uplink.slot else uplink.name
@@ -109,3 +123,4 @@ def reset_host() -> None:
     HOST.islands.clear()
     HOST.uplinks.clear()
     HOST.auth.clear()
+    HOST.shells.clear()

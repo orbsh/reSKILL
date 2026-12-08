@@ -3,5 +3,6 @@ __pycache__/
 *.py[cod]
 .env
 data/
+.reskill-settings.json
 .pytest_cache/
 .ruff_cache/

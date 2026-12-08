@@ -1,0 +1,4 @@
+name = "settings"
+namespace = "settings"
+api = 1
+entry = "extension.py"

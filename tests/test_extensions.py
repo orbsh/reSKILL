@@ -59,9 +59,37 @@ class TestHostExtensions(unittest.TestCase):
         app = build_app(auth=False)
         names = {item["name"] for item in extension_infos() if item["status"] == "loaded"}
 
-        self.assertTrue({"auth", "chat", "skills"} <= names)
+        self.assertTrue({"auth", "chat", "skills", "settings"} <= names)
         self.assertIn("composer", app.islands)
         self.assertIsNotNone(app.routes.match("/chat"))
+
+    def test_the_settings_page_is_a_packaged_builtin(self) -> None:
+        from reskill.app import build_app
+        from reskill.ext.loader import extension_infos
+
+        app = build_app(auth=False)
+        names = {item["name"] for item in extension_infos() if item["status"] == "loaded"}
+
+        self.assertIn("settings", names)
+        self.assertIsNotNone(app.routes.match("/settings"))
+        page = _page_from_draw(app, FakeDevice(path="/settings", app=app))
+        self.assertEqual(page["type"], "frame")
+        self.assertIn("settings-page", str(page))
+
+    def test_settings_shell_seeds_page_options_for_every_page(self) -> None:
+        from reskill.app import build_app
+
+        app = build_app(auth=False)
+        device = FakeDevice(path="/chat", app=app)
+        _page_from_draw(app, device)
+        seeded = [
+            op
+            for frame in device.frames
+            for op in frame
+            if op.get("action") == "set" and op.get("slot") == "__CONFIG__"
+        ]
+        self.assertEqual(len(seeded), 1)
+        self.assertEqual(seeded[0]["data"]["source"]["default"], {"sketch": False})
 
 
 class TestExtensionResolution(unittest.TestCase):

@@ -12,7 +12,7 @@ demo/
   skills/hello_md/        # 经典 SKILL.md 技能
 ```
 
-`auth`、`chat`、`skills` 来自 reSKILL 包内的 built-ins；`hello` 来自本项目。项目目录先查，
+`auth`、`chat`、`skills`、`settings` 来自 reSKILL 包内的 built-ins；`hello` 来自本项目。项目目录先查，
 内置目录后查；同名扩展由项目覆盖内置。
 
 从 demo 目录启动：
@@ -22,7 +22,7 @@ cd examples/demo
 uv run reskill --port 8000
 ```
 
-打开 `http://127.0.0.1:8000/hello` 查看宿主扩展示例，`/chat` 是内置聊天页面。
+打开 `http://127.0.0.1:8000/hello` 查看宿主扩展示例，`/chat` 是内置聊天页面，`/settings` 是内置页面选项设置页。
 
 导出 Python 技能：
 

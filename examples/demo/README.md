@@ -12,7 +12,7 @@ demo/
   skills/hello_md/        # classic SKILL.md skill
 ```
 
-`auth`, `chat`, and `skills` come from the built-ins in the reSKILL package; `hello` comes from this project. Project directories are searched first, then the built-in directory; a same-name extension in the project overrides the built-in.
+`auth`, `chat`, `skills`, and `settings` come from the built-ins in the reSKILL package; `hello` comes from this project. Project directories are searched first, then the built-in directory; a same-name extension in the project overrides the built-in.
 
 Start from the demo directory:
 
@@ -21,7 +21,7 @@ cd examples/demo
 uv run reskill --port 8000
 ```
 
-Open `http://127.0.0.1:8000/hello` for the host extension example; `/chat` is the built-in chat page.
+Open `http://127.0.0.1:8000/hello` for the host extension example, `/chat` for the built-in chat page, and `/settings` for the built-in page-options editor.
 
 Export a Python skill:
 

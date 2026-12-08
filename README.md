@@ -6,7 +6,7 @@ reSKILL is an agent application on reflux: pages, routing, devices, connections,
 
 It keeps no FastAPI, exposes no OpenAI-compatible API, and maintains no second frontend. The browser protocol, authentication, session entry, and UI output all belong to reSKILL's own reflux application.
 
-Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2 authentication has landed; features are now extensions: packaged built-ins `chat` (page, island, uplink), `auth` (login seam), and `skills` (skill formats). Real writes from the memory extension have not yet been integration-tested. This document, together with `docs/DESIGN.md`, `docs/PLAN.md`, and `docs/adr/`, is the basis for further implementation.
+Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2 authentication has landed; features are now extensions: packaged built-ins `chat` (page, island, uplink), `auth` (login seam), `skills` (skill formats), and `settings` (page-options editor). Real writes from the memory extension have not yet been integration-tested. This document, together with `docs/DESIGN.md`, `docs/PLAN.md`, and `docs/adr/`, is the basis for further implementation.
 
 ## Position
 
@@ -23,8 +23,9 @@ Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2
 | Pages and connections | reflux | Routing, shell, device, socket, slots, and frames; pages are the composition root |
 | View models | reflux `@app.island` | Each island has its own scope, signals, and lifecycle; it can be placed at any node position |
 | Agent | `reskill.core` | LLM tool loop, event stream, and session binding; no dependency on an HTTP framework |
-| Extensions | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.uplink` / `api.login` / `api.skill_format`; chat, auth, and skills are themselves extensions |
+| Extensions | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.uplink` / `api.shell` / `api.login` / `api.skill_format`; chat, auth, skills, and settings are themselves extensions |
 | Skills | `reskill/extensions/skills` (built-in) | `skill.py` / `SKILL.md` type detection, loading, and execution; Python skills can be exported to the classic format |
+| Settings | `reskill/extensions/settings` (built-in) | Page-options editor for core.css tokens; throttled persistence in `.reskill-settings.json` |
 | Auth | `reskill/extensions/auth` (built-in) | The static/token verification flow and login view in `flow.py`; reflux stores identity and tokens |
 | Storage | PostgreSQL | Sessions, messages, and native view nodes; the old block model is migrated once |
 
@@ -47,17 +48,17 @@ Classic skill scripts remain subprocesses. `skill.py` is the trusted in-process 
 
 ## Extensions
 
-Extension roots belong to the project; reSKILL ships `auth`, `chat`, and `skills` in the package. `[extensions]` in `config.toml` is the enablement source:
+Extension roots belong to the project; reSKILL ships `auth`, `chat`, `skills`, and `settings` in the package. `[extensions]` in `config.toml` is the enablement source:
 
 ```toml
 [extensions]
 paths = ["extensions"]
-enabled = ["auth", "chat", "skills", "hello"]
+enabled = ["auth", "chat", "skills", "settings", "hello"]
 ```
 
-Load order: project `paths` are searched first, then packaged built-ins. A project can therefore provide its own `extensions/hello`; if a project defines `auth`, `chat`, or `skills` with the same name, the project version overrides the built-in. Two extensions with the same name in the same project layer raise an error instead of silently picking one. `extensions.path` is the legacy single-root field and remains supported; new projects should use `paths`.
+Load order: project `paths` are searched first, then packaged built-ins. A project can therefore provide its own `extensions/hello`; if a project defines `auth`, `chat`, `skills`, or `settings` with the same name, the project version overrides the built-in. Two extensions with the same name in the same project layer raise an error instead of silently picking one. `extensions.path` is the legacy single-root field and remains supported; new projects should use `paths`.
 
-An extension receives `ReskillAPI`, which provides core hooks/events/config plus page, island, uplink, and login declarations:
+An extension receives `ReskillAPI`, which provides core hooks/events/config plus page, island, uplink, shell, and login declarations:
 
 ```python
 def register(api):
@@ -149,14 +150,14 @@ examples/demo/
 ```bash
 cd examples/demo
 uv run reskill --port 8000
-# Open http://127.0.0.1:8000/hello and /chat
+# Open http://127.0.0.1:8000/hello, /chat, and /settings
 ```
 
 - `examples/demo/extensions/hello/`: `ext.toml` + `extension.py`, using only `api.page` and `api.island`; it does not import `reskill.app`.
 - `examples/demo/skills/hello_py/`: a Python `skill.py` class; `greet` is an operation and `greeting` is a `@skill.island`.
 - `examples/demo/skills/hello_md/`: a classic `SKILL.md` + `scripts/run.py`; the script runs in a subprocess.
 
-`auth`, `chat`, and `skills` come from the packaged built-ins; `hello` comes from the project directory. Project and built-in extensions are merged by name, with the project taking precedence.
+`auth`, `chat`, `skills`, and `settings` come from the packaged built-ins; `hello` comes from the project directory. Project and built-in extensions are merged by name, with the project taking precedence.
 
 ## Exporting Python skills
 

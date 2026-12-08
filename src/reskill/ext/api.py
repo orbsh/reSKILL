@@ -1,8 +1,8 @@
 """The API an extension receives from the reSKILL host.
 
-It is the local `ExtensionAPI` plus the four host contributions: pages, islands, uplinks and the
-login seam. No app exists while extensions load, so these calls only record what the extension wants;
-`Contributions.apply` mounts them once `build_app` has created the reflux app.
+It is the local `ExtensionAPI` plus the host contributions: pages, islands, uplinks, the shell
+frame, and the login seam. No app exists while extensions load, so these calls only record what the
+extension wants; `Contributions.apply` mounts them once `build_app` has created the reflux app.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from typing import Any
 from reskill.core.ext.api import ExtensionAPI
 from reskill.skills.registry import register_skill_format
 
-from .contributions import AuthGate, Contributions, Island, Page, Uplink
+from .contributions import AuthGate, Contributions, Island, Page, Shell, Uplink
 
 __all__ = ["ReskillAPI"]
 
@@ -90,6 +90,20 @@ class ReskillAPI(ExtensionAPI):
     def skill_format(self, fmt: Any) -> None:
         """Register a skill format plugin (`detect` + `load`) for the shared provider."""
         register_skill_format(fmt)
+
+    def shell(
+        self,
+        fn: Callable[..., Any] | None = None,
+    ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+        """Claim reflux's shell seam; only one extension may provide the frame around pages."""
+
+        def add(func: Callable[..., Any]) -> Callable[..., Any]:
+            self.contributions.shells.append(Shell(fn=func))
+            return func
+
+        if fn is None:
+            return add
+        return add(fn)
 
     def login(
         self,

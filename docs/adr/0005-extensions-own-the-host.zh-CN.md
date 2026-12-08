@@ -43,6 +43,7 @@ register_auth(app, AuthFlow(settings.auth))
 | `api.page(path, title=, auth=)` | `app.page(...)` |
 | `api.island(name=None)` | `app.island(...)` |
 | `api.uplink(name, auth=, slot=)` | `app.on(...)`；`slot=False` 给 `disconnect` |
+| `api.shell(fn)` | `app.hooks.shell()`；只允许一个扩展提供页面外框 |
 | `api.login(verify, view=)` | reflux 的 login/login_request 接缝 |
 
 这些方法在加载期只记录，不要求 App 已经存在；`Contributions.apply` 在 App 创建后按加载顺序应用。

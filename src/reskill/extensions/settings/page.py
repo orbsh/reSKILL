@@ -1,0 +1,527 @@
+"""Settings page: write core.css's token surface into the page-options slot.
+
+Page options are a fluxen mechanism, not an invention of this page. `#main` has no
+`data-config`, so the slot attached above it uses the default name `__CONFIG__` (fluxen ADR
+0038 §2). The slot holds one object; its members decide the page options one by one — the page's
+own half first, the producer side last. The renderer mirrors scalar members onto the document root
+as `data-<member>`, and the browser-side table (`www/static/reflux.js`'s `TOKENS`) maps them to
+`:root` custom properties. This page therefore introduces no new frame and no new action:
+
+1. **Write**: one group's outlet is `Sink(dest="__CONFIG__", scope="both", path="/")`; `both` means
+   "change locally first and send upstream at the same time" (fluxen ADR 0031 §1). A group has only
+   one outlet, so this requirement has no other legal shape.
+2. **Remember**: `extension.py` claims the uplink for `on_config`, which validates against the
+   whitelist, checks value ranges, merges, and then writes to disk on a throttle.
+3. **Initial value**: the first time a device is drawn, `seed` sets the stored object into this
+   slot, so a new connection, a refresh, or a device switch starts with the user's choices.
+
+**The export is a table, not a field at a time**: `TOKENS` says which independently settable tokens
+exist on core's `:root` and what kind each one is. The page generates controls from it, validation
+chooses by kind, and the browser-side table looks up by kind too. There is thus one source of truth
+in three places: the name (the variable name on `:root` after removing `--`) and its kind. Adding a
+token is one row in the table, not three edits.
+
+**The table is `@layer options`**: core places leaves that the host can replace wholesale in that
+layer, thirteen in all — six palette names (three saying "what it is": `accent`/`primary`/
+`secondary`; three saying "what it means": `disabled`/`warn`/`error`), four form values (`round`/
+`input-round`/`border-width`/`border-style`), and three type values (`focus-width`/`font-size`/
+`font-family`). Paired endpoints and derived values in the `tokens` layer are not in the table;
+they are listed in `DERIVED`: `fg`/`bg` are paired `light-dark(a, b)` values (a member can carry
+only one value, and setting it decides both color schemes), `surface`/`wash`/`ring`/`border-color`
+are mixed from them, and `ink`/`gloss`/`shadow-color`/`shadow-ink` are the two absolute shadow
+colors.
+
+**Colors are `oklch` triples**: a member value stores `L C H` (three numbers), and `oklch(...)` is
+composed exactly once, in `reflux.js`; "color space" is therefore one decision, not a string spread
+across a dozen values. An empty value means "not set" and restores core's default (including the
+paired `light-dark(a, b)`).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+from reflux import Context
+from reflux.sdk import h
+from reflux.sdk.types import Accrete, Sink, Source
+
+__all__ = [
+    "CONFIG",
+    "CORE",
+    "DEFAULTS",
+    "DERIVED",
+    "GROUPS",
+    "KEYWORDS",
+    "LABELS",
+    "MEMBERS",
+    "Store",
+    "TOKENS",
+    "flatten",
+    "merge",
+    "on_config",
+    "page",
+    "seed",
+    "state",
+]
+
+CONFIG = "__CONFIG__"  # fluxen's page-options slot; `#main` has no `data-config`, so this is the default name
+
+# core.css's `@layer options` is the authoritative list: **thirteen** leaves the host can replace
+# wholesale — six palette names, four form values, three type values. The order is the control order
+# on the page. Tokens outside the table live in the `tokens` layer (paired endpoints and derived
+# values) and are listed in `DERIVED`.
+TOKENS: dict[str, str] = {
+    "accent": "color",
+    "primary": "color",
+    "secondary": "color",
+    "disabled": "color",
+    "warn": "color",
+    "error": "color",
+    "round": "length",
+    "input-round": "length",
+    "border-width": "length",
+    "border-style": "keyword",
+    "focus-width": "length",
+    "font-size": "length",
+    "font-family": "font",
+}
+
+# The `tokens`-layer entries are not settings items: they are paired endpoints or values derived from
+# options. The settings page only exposes choices a person can make directly. `--border` is absent:
+# it is an assembly of width/style/color, and tests exclude it separately.
+DERIVED: dict[str, str] = {
+    "fg": "light-dark pair: a member carries one value",
+    "bg": "light-dark pair: a member carries one value",
+    "surface": "layer mixed from bg / fg",
+    "border-color": "var(--secondary): border color follows the secondary color",
+    "wash": "12% fg overlay: hover background",
+    "ring": "18% fg overlay: focus-ring color",
+    "ink": "absolute black for shadows",
+    "gloss": "absolute white for glass",
+    "shadow-color": "var(--ink)",
+    "shadow-ink": "10% shadow-color overlay",
+}
+
+# Page groups are only layout; they do not participate in validation. The three groups follow the
+ # options layer's own split — identity/meaning, form, type. Order matches `TOKENS` (kind-based lookup
+ # is positional); colors form one group, the four form values are listed here, and everything else
+ # non-color goes in the third group.
+FORM = ["round", "input-round", "border-width", "border-style"]
+GROUPS: list[tuple[str, str, list[str]]] = [
+    (
+        "palette",
+        "调色板 · 六个颜色（oklch 三元组 L C H）",
+        [n for n, k in TOKENS.items() if k == "color"],
+    ),
+    (
+        "form",
+        "形式 · 圆角、边框宽与线型",
+        FORM,
+    ),
+    (
+        "type",
+        "字与焦点 · 焦点环宽、字号、字族",
+        [n for n in TOKENS if n not in FORM and TOKENS[n] != "color"],
+    ),
+]
+
+LABELS: dict[str, str] = {
+    "accent": "强调色",
+    "primary": "主色",
+    "secondary": "次色",
+    "disabled": "禁用",
+    "warn": "警告",
+    "error": "错误",
+    "round": "圆角",
+    "input-round": "输入框圆角",
+    "border-width": "边框宽",
+    "border-style": "边框线型",
+    "focus-width": "焦点环宽",
+    "font-size": "字号",
+    "font-family": "字体栈",
+}
+
+# Defaults from core.css, used only as input placeholders and page notes: the real defaults live in
+# the stylesheet, and this module never writes them.
+CORE: dict[str, str] = {
+    "accent": "0.7 0.12 182.49",
+    "primary": "0.98 0.06 107.14",
+    "secondary": "0.93 0 0",
+    "disabled": "0.6 0 0",
+    "warn": "0.84 0.12 92.82",
+    "error": "0.63 0.19 23.03",
+    "round": "10",
+    "input-round": "0.35em（≈5.6px）",
+    "border-width": "1",
+    "border-style": "solid",
+    "focus-width": "max(2px, 0.15em)",
+    "font-size": "20（1.25rem）",
+    "font-family": "Helvetica Neue, Tahoma, Arial, PingFangSC-Regular, Hiragino Sans GB, Microsoft Yahei, sans-serif",
+}
+
+KEYWORDS = ("solid", "dashed", "dotted", "double", "none")
+
+# The six color tokens share one **swatch**: the row shows a block of color and its `oklch()` literal;
+# hovering expands three sliders (one each for L, C, H, each with a number field). The field packs the
+# `L C H` triple, so member values, the validator, and the browser side do not need to know a control
+# exists. Lightness is one of the three; this version has no per-token pinned constant.
+
+WORDS_SLOT = "palettes.words"
+
+
+DEFAULTS: dict[str, Any] = {"sketch": False}  # tokens are not defaulted: unset means core's default
+
+
+def _bool(value: Any) -> bool | None:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str) and value.lower() in ("true", "false"):
+        return value.lower() == "true"
+    return None
+
+
+def _color(value: Any) -> str | None:
+    """Normalize `L C H` into the same triple. Ranges: lightness 0–1, chroma 0–0.4, hue 0–360.
+
+    Also accepts an already-written `oklch(L C H)`: this value is edited by a person, not only by a
+    program.
+    """
+    text = value.strip() if isinstance(value, str) else ""
+    if text.lower().startswith("oklch(") and text.endswith(")"):
+        text = text[6:-1]
+    parts = [part for part in re.split(r"[\s,]+", text.strip()) if part]
+    if len(parts) != 3:
+        return None
+    try:
+        light, chroma, hue = (float(part.rstrip("%")) for part in parts)
+    except ValueError:
+        return None
+    if not (0.0 <= light <= 1.0 and 0.0 <= chroma <= 0.4 and 0.0 <= hue <= 360.0):
+        return None
+    return f"{light:g} {chroma:g} {hue:g}"
+
+
+def _length(value: Any) -> str | None:
+    """A number from 0–64 (the browser adds the pixel unit). A `px` suffix is accepted and removed."""
+    if isinstance(value, bool):  # bool is an int subclass; do not let it through here
+        return None
+    text = value.strip() if isinstance(value, str) else value
+    if isinstance(text, str) and text.lower().endswith("px"):
+        text = text[:-2]
+    try:
+        number = float(text)
+    except (TypeError, ValueError):
+        return None
+    if not 0.0 <= number <= 64.0:
+        return None
+    return f"{number:g}"
+
+
+def _keyword(value: Any) -> str | None:
+    text = value.strip().lower() if isinstance(value, str) else ""
+    return text if text in KEYWORDS else None
+
+
+def _font(value: Any) -> str | None:
+    """A font stack: comma-separated names, possibly quoted.
+
+    The value is written verbatim into `--font-family`, so it must be **one value**: empty, too long
+    (>120), or containing `;`, braces, angle brackets, or newlines is rejected — those characters
+    could make it look like a declaration rather than a font name.
+    """
+    text = value.strip() if isinstance(value, str) else ""
+    if not text or len(text) > 120:
+        return None
+    if len(text.splitlines()) != 1 or any(ch in "{};<>" for ch in text):
+        return None
+    return re.sub(r"\s*,\s*", ", ", text)
+
+
+_BY_KIND = {"color": _color, "length": _length, "keyword": _keyword, "font": _font}
+
+MEMBERS: dict[str, Any] = {"sketch": _bool, **{name: _BY_KIND[kind] for name, kind in TOKENS.items()}}
+
+
+def flatten(payload: Any) -> dict:
+    """Flatten the object packed by a group into `{member: value}`: the payload is `{tag: value}`
+    (ADR 0032 §2), and the value is the value, with no wrapper layer.
+
+    Member values are scalars (string / number / boolean); `None` means "this member has no value"
+    and an object is malformed — neither enters state. A payload that is not an object yields `{}`
+    and never raises.
+    """
+    if not isinstance(payload, dict):
+        return {}
+    return {
+        name: value
+        for name, value in payload.items()
+        if value is not None and not isinstance(value, dict)
+    }
+
+
+def merge(state: dict, patch: dict) -> tuple[dict, list[str]]:
+    """The new state after whitelist and range validation, plus the members that were dropped.
+
+    An empty value is not a bad value: **clearing a field means "unset"**, the member leaves state,
+    and core's defaults (including the paired `light-dark`) return. Only "has a value but is invalid"
+    goes into `rejected` — a group's outlet packs all its fields on every upstream send, so empty
+    ones arrive every frame; they are not errors.
+
+    Only members that **pass validation and actually differ** are replaced, so an upstream message
+    that changes nothing does not touch the file.
+    """
+    merged = dict(state)
+    rejected: list[str] = []
+    for name, value in patch.items():
+        check = MEMBERS.get(name)
+        if check is None:
+            rejected.append(name)
+            continue
+        if isinstance(value, str) and not value.strip():
+            merged.pop(name, None)
+            continue
+        clean = check(value)
+        if clean is None:
+            rejected.append(name)
+            continue
+        merged[name] = clean
+    return merged, rejected
+
+
+class Store:
+    """The one thing this application remembers: page options.
+
+    Writes are **throttled**: `submit=["change"]` sends upstream on every keystroke (sliders and
+    inputs alike), so rapid changes within a short interval write only the last one; an unchanged
+    value is not written. Writes are atomic (write `.tmp`, then `replace`) because the next process
+    reads the file back.
+    """
+
+    def __init__(self, path: str | Path = ".reskill-settings.json", delay: float = 0.35) -> None:
+        self.path = Path(path)
+        self.delay = delay
+        self.state: dict[str, Any] = dict(DEFAULTS)
+        self.writes = 0  # number of disk writes; tests and snapshots read it
+        self.rejected: list[str] = []
+        self._timer: asyncio.TimerHandle | None = None
+
+    def load(self) -> dict:
+        """Read back the stored file (missing file, bad JSON, and non-whitelisted members all mean "none")."""
+        try:
+            stored = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return self.state
+        self.state, _ = merge(self.state, stored if isinstance(stored, dict) else {})
+        return self.state
+
+    def apply(self, payload: Any) -> dict:
+        """One upstream message: merge, schedule a write if changed, and return the merged state."""
+        before = dict(self.state)
+        self.state, self.rejected = merge(self.state, flatten(payload))
+        if self.state != before:
+            self.save_soon()
+        return self.state
+
+    def save_soon(self) -> None:
+        """Schedule a write with a `delay` throttle window; another change within the window postpones it."""
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:  # no loop (a test called the handler directly): write now, do not pretend it was scheduled
+            self.flush()
+            return
+        self._timer = loop.call_later(self.delay, self.flush)
+
+    def flush(self) -> None:
+        """Write once, immediately. `self.writes` records the count so tests can distinguish scheduled from written."""
+        self._timer = None
+        temp = self.path.with_name(self.path.name + ".tmp")
+        try:
+            temp.write_text(json.dumps(self.state, ensure_ascii=False, indent=1), encoding="utf-8")
+            temp.replace(self.path)
+        except OSError as exc:  # there is no "disk full" setting: log it instead of turning a click into a crash
+            print(f"[settings] could not write {self.path}: {exc!r}", flush=True)
+            return
+        self.writes += 1
+
+
+settings = Store()
+
+
+def state() -> Store:
+    """This store: exactly one per application, because there is only one application."""
+    return settings
+
+
+def seed(ctx: Context) -> None:
+    """Write the slot the first time each device is drawn (ADR 0001 §5).
+
+    Order matters: a slot write is one `send`, and the page frame is emitted at the end of `_draw`,
+    so values arrive before the structure; by the time the renderer receives the first page tree,
+    the members are already present.
+    """
+    if ctx.data.get("config_seeded"):
+        return
+    ctx.data["config_seeded"] = True
+    # The slot holds an **object**: fluxen reads this node's `source.default` (`config_members`), so pass
+    # it through a structureless `frame` — the same shape used by the walkthrough page's `payload()`.
+    ctx.slot(CONFIG).set(h.frame(source=Source(default=dict(state().state))))
+
+
+def field(name: str, kind: str, value: Any) -> Accrete:
+    """One token per row: label, control, and (for colors) a live swatch.
+
+    The swatch reads the variable itself (`background: var(--accent)`, assembled by name), so it shows
+    the color in effect right now without a second state copy. A field's `tag` is the member name; the
+    group's outlet packs it.
+
+    Colors are a swatch plus a copyable literal; hovering expands three sliders (L, C, H). Form
+    values are number fields plus a picked word, and type values are a number field for size and a
+    text field for the font stack. They are all fields; the outlet is their group: one edit = one
+    `change` (dragging merges within the field's own window).
+    """
+    if kind == "color":
+        control: Accrete = h.color(
+            tag=name,
+            source=Source(default=value),
+            id=f"cfg-{name}",
+        )
+    elif kind == "keyword":
+        # A `select`'s option rows come from its `source` slot (this renderer reads `source`, not `options`;
+        # see ADR 0001 §9). The value does not come from here: `tag` gives it a member in the group, and
+        # the group packs and sends it. Collapsed by default: the page shows only the current word;
+        # expanding reveals all five (`expand`, ADR 0049).
+        control = h.picker(
+            tag=name,
+            selector="cfg",
+            expand=True,
+            source=Source(slot=WORDS_SLOT),
+            id=f"cfg-{name}",
+        )
+    elif kind == "font":
+        # A font stack is one value, not a vocabulary: a text field, validated once on the server and once
+        # in the browser (it must be a single value).
+        control = h.input(
+            tag=name,
+            kind="text",
+            selector="cfg",
+            source=Source(default=value),
+            placeholder=CORE.get(name, ""),
+            id=f"cfg-{name}",
+        )
+    else:
+        control = h.input(
+            tag=name,
+            # Length is a number, not an interval (ADR 0050): an `input`'s kind only describes the form; bounds
+            # belong to the slider component (`picker`). Empty is no longer 0 — it packs as `null`, which
+            # the validator reads as "unset".
+            kind="number",
+            selector="cfg",
+            source=Source(default=value),
+            placeholder=CORE.get(name, ""),
+            id=f"cfg-{name}",
+        )
+    preview = (
+        h.frame(
+            style={
+                "background": f"var(--{name})",
+                "border": "var(--border)",
+                "border-radius": "6px",
+                "min-height": "22px",
+            },
+            id=f"here-{name}",
+        )
+        if kind == "color"
+        else h.text("")
+    )
+    return h.frame(
+        h.text(f"{LABELS.get(name, name)} · {name}", variant="muted"),
+        control,
+        preview,
+        grid={"grid-template-columns": "1fr 3fr 26px", "gap": "8px", "align-items": "center"},
+        id=f"setting-{name}",
+    )
+
+
+def page(ctx: Context, match) -> Accrete:
+    """Settings page — one group, core's whole token surface generated as fields, one outlet.
+
+    The outlet writes once (the group is unique), `submit=["change"]` means "send whenever a value
+    changes", and `reset="keep"` means "do not clear after sending" — clearing is for forms, while
+    settings are not one-shot submissions.
+    """
+    seed(ctx)
+    now = state().state
+    # The palette is one send, not part of the page tree: a `select`'s options can only be read from a
+    # **slot** (`bind_list` only accepts slots), so write all three groups once per connection — a slot
+    # lives longer than one `create`, so a second visit to this page need not rewrite it.
+    if not ctx.data.get(f"{WORDS_SLOT}.seeded"):
+        ctx.data[f"{WORDS_SLOT}.seeded"] = True
+        words = ctx.slot(WORDS_SLOT)
+        for word in KEYWORDS:
+            words.append(h.text(word, id=word))
+    groups: list[Accrete] = []
+    for key, title, names in GROUPS:
+        groups.append(
+            h.frame(
+                h.text(title, variant="heading-3"),
+                *[field(name, TOKENS[name], now.get(name, "")) for name in names],
+                grid={"grid-template-rows": f"auto repeat({len(names)}, auto)", "gap": "8px"},
+                variant="card",
+                id=f"group-{key}",
+            )
+        )
+    return h.frame(
+        h.text("设置", variant="heading-1"),
+        h.text(
+            "core.css 的 options 层：调色板是**六个颜色**，每个都是一块方片加可复制的 `oklch()` 字面量——"
+            "悬浮展开 L／C／H 三根滑块；形式填数字（圆角、边框宽）与一个线型；字是字号（数字）与字体栈（文本）。"
+            "存的是 oklch 三元组 `L C H`（亮度 0–1、彩度 0–0.4、色相 0–360）。值一变本机立刻生效，同时上行到服务端记住（ADR 0001）。",
+            variant="muted",
+        ),
+        h.loom(
+            h.frame(
+                h.frame(
+                    h.text("线框模式（渲染器自己画的边框）", variant="muted"),
+                    h.input(
+                        tag="sketch",
+                        kind="bool",
+                        selector="cfg",
+                        source=Source(default=now["sketch"]),
+                        id="cfg-sketch",
+                    ),
+                    grid={"grid-template-columns": "1fr 2fr", "gap": "8px", "align-items": "center"},
+                    id="setting-sketch",
+                ),
+                *groups,
+                grid={"grid-template-rows": f"auto repeat({len(groups)}, auto)", "gap": "14px"},
+                id="config-rows",
+            ),
+            sink=Sink(dest=CONFIG, scope="both", path="/"),
+            submit=["change"],
+            reset="keep",
+            id="config-form",
+        ),
+        h.text("白名单之外或值域之外的成员会被丢掉，两处都查：浏览器不是可信的一侧。", variant="muted"),
+        h.text(source=Source(slot="settings.note"), id="settings-note"),
+        id="settings-page",
+        grid={"grid-template-rows": "auto auto auto auto auto", "gap": "12px", "align-content": "start"},
+    )
+
+
+async def on_config(ctx: Context, frame: dict) -> None:
+    """One settings uplink: merge, validate, and write on a throttle. The status row says what was dropped."""
+    store = state()
+    before = dict(store.state)
+    store.apply(frame.get("data"))
+    lost = [name for name in store.rejected if name]
+    if lost:
+        ctx.slot("settings.note").set(h.text(f"没有接受：{', '.join(sorted(lost))}（白名单或值域）"))
+    elif store.state != before:
+        ctx.slot("settings.note").set(h.text(f"已保存：{', '.join(sorted(store.state))}"))

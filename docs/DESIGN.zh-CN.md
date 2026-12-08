@@ -31,8 +31,9 @@ reflux 只接管第 2、3 件中的页面与连接部分。第 1 件的 API 面�
 | 层 | 位置 | 职责 |
 |---|---|---|
 | Host | `reskill/app.py` | reflux App 创建与贡献应用；不认识具体页面或认证 |
-| Ext API | `reskill/ext/` | `api.page` / `api.island` / `api.uplink` / `api.login`，加载与贡献应用 |
+| Ext API | `reskill/ext/` | `api.page` / `api.island` / `api.uplink` / `api.shell` / `api.login`，加载与贡献应用 |
 | Auth | `reskill/extensions/auth/`（内置） | reflux login seam、凭据校验、用户信息 |
+| 设置 | `reskill/extensions/settings/`（内置） | core.css 令牌的页面选项编辑器；节流持久化 |
 | Chat | `reskill/extensions/chat/`（内置） | 会话页面、island、agent 事件到槽的适配 |
 | Skills | `reskill/extensions/skills` + `reskill/skills/` | 格式检测、加载、执行、提示词与工具 |
 | Views | `reskill/views/` | 原生节点构造：消息、表单、表格、图表、工具状态 |

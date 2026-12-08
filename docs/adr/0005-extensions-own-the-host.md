@@ -43,6 +43,7 @@ The core does not import `chat` or `auth`, and does not know `/chat` or login fi
 | `api.page(path, title=, auth=)` | `app.page(...)` |
 | `api.island(name=None)` | `app.island(...)` |
 | `api.uplink(name, auth=, slot=)` | `app.on(...)`; `slot=False` for `disconnect` |
+| `api.shell(fn)` | `app.hooks.shell()`; one extension provides the frame around pages |
 | `api.login(verify, view=)` | reflux's login/login_request seam |
 
 These methods only record during loading and do not require the App to exist yet; `Contributions.apply` applies them in load order after the App is created.
