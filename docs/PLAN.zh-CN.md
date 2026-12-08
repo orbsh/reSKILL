@@ -61,6 +61,7 @@
 - [ ] `h.text(format="md")` 的 markdown 消息
 - [ ] 工具调用状态节点
 - [ ] 表单 island（提交、禁用、错误、完成）
+- [ ] 阻塞式表单 tool call：pending invocation + 按 turn/tool-call 的 future 与 resume（不属于非阻塞表单契约）
 - [ ] 表格节点
 - [ ] 图表 canvas island
 - [ ] 图片节点

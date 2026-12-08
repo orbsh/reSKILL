@@ -115,26 +115,39 @@ An exception raised by a method is converted to:
 
 The Python format does not receive the agent `context` as a method argument. If a skill needs execution context, use a separate mechanism or a skill design that passes the needed values explicitly. Do not add a `ctx` parameter expecting the host to fill it.
 
-## Who receives the return value?
+## Result lanes: data, views, and the LLM
 
-A return value is data. The caller decides whether it goes to the LLM or to the frontend; the format does not inspect the value and route it automatically.
-
-- **Agent/tool path:** `run_skill_script` calls the provider and then `json.dumps(result)` before returning the tool result to the LLM. The value must be JSON-serializable. A reflux `Accrete` node, a bound callback, or a `Signal` cannot cross this path.
-- **Frontend/page path:** a page handler or an uplink calls the skill provider directly, receives `result["data"]`, and can return or insert `Accrete` nodes. The reflux host serializes those nodes to the browser. Inside a page draw, place an island with `h.island(...)`; after the draw, use `ctx.island(...)`.
-
-Do not expect one method to work as both a tool result and a page result. Keep the two shapes separate:
+A skill result is one envelope, not a value assigned to one consumer. It can carry the LLM-facing result and the frontend view in the same return:
 
 ```python
-def search(self, query: str) -> list[dict]:
-    """Return JSON data for the agent tool."""
-
-def search_cards(self, query: str) -> list[Accrete]:
-    """Return page nodes for the frontend; call during a page draw."""
+return {
+    "data": {"products": cards},          # JSON for the LLM / tool loop
+    "views": [
+        {"type": "text", "source": {"default": "Found 2 products"}},
+    ],                                    # accrete node JSON for the conversation
+}
 ```
 
-`search_cards` is a normal Python method, not an island; its caller owns the page draw. If a tool calls it through `run_skill_script`, JSON serialization fails, which is the expected boundary rather than a routing feature. Use a private helper or call it only from the page/uplink that owns the view.
+The tool loop serializes the envelope for the LLM; the reSKILL chat adapter reads `views` from the tool result and places those nodes into the current turn. The two lanes are independent:
 
-The same distinction applies to errors: an exception becomes a JSON error envelope on the tool path, while a page handler can show the error in a slot or return an error node.
+- **LLM lane:** `data` (and the normal assistant text) is what the model reads. Keep it compact and JSON-serializable.
+- **Frontend lane:** `views` is a list of accrete node JSON. It is validated and inserted into the conversation; it does not replace the LLM result and it is not rendered by the model.
+- **Form lane:** a subprocess skill returns a declarative `view` description; the adapter creates the generic island and binds submit to a new skill call. An in-process Python skill can instead refer to a component registered with `@skill.island`.
+
+This is the normal interaction: one execution can put a form or card in front of the user and give the LLM a short description of what happened. It is not “tool result or page result”; both lanes belong to the same result.
+
+`@skill.island` and the returned `views` are different insertion mechanisms:
+
+1. **Declared view (framework or skill-owned):** `@app.island` / `@skill.island` registers a component with the host and gives it an identity (`key`, `scope`, `props`). A page places it with `h.island` during a draw; a handler or the chat adapter places it later with `ctx.island`.
+2. **Dynamic skill output:** a running skill returns `views` node JSON or a declarative `view` description. The chat adapter inserts that output into the conversation stream; the skill does not need a page handler to place it.
+
+The current implementation status matters:
+
+- `run_skill_script` currently serializes the whole result for the LLM and the chat model currently only forwards `RunContentEvent`; the `views`/`view` bridge is the pending P3 item “Synchronous skill results → nodes”.
+- Until that bridge lands, returning a live `Accrete` model or a `Signal` through `run_skill_script` fails at JSON serialization. Return node JSON (`reflux.sdk.dump(...)`) or the declarative description, not Python models with callbacks.
+- `h.island` cannot be called from a tool method: it needs a current page delivery. The skill returns a view declaration; the chat adapter, which has the delivery, places it with `ctx.island` or writes the node into a slot.
+
+The same distinction applies to errors: an exception becomes a JSON error envelope for the LLM; the adapter can also show an error node in the conversation.
 
 ## The optional `SKILL_METADATA` module variable
 
@@ -241,9 +254,54 @@ An island method is excluded from `scripts`; it is a view registration, not a ca
 - A page owns the list. When a card/message/row leaves the tree, call `scope.dispose()` so its cells and views do not grow without bound.
 - Use `Signal(...).bind(scope / "name")` for writable state. If the value is not itself an `Accrete` node, give the signal a view before using it as a source.
 
-### Islands and the tool path
+### Skill output and islands
 
-An island is a frontend view, not a tool result. Do not return `h.island(...)` from a method that an agent calls through `run_skill_script`: the tool layer calls `json.dumps` on the result, and `Accrete`/callbacks are not JSON-serializable. Return JSON data for the tool path and place islands in the page path, as described in “Who receives the return value?”.
+A running skill can insert a view into the conversation without owning a page handler by returning a view declaration. The chat adapter has the delivery and places it:
+
+```python
+def shipping(self) -> dict:
+    """Ask for the receiver before quoting."""
+    return {
+        "data": {"status": "waiting-for-receiver"},   # what the LLM reads
+        "view": {
+            "kind": "form",
+            "id": "receiver",
+            "fields": [
+                {"name": "receiver", "label": "Recipient"},
+                {"name": "phone", "label": "Phone"},
+            ],
+            "submit": {"argv": ["quote"]},
+        },
+    }
+```
+
+The adapter validates the description, creates an island keyed by the turn, and binds submit to a new skill call. The skill never supplies a callback URL or a live `sink`.
+
+An in-process Python skill may instead return a **view reference** to a component registered with `@skill.island`:
+
+```python
+def product_cards(self, sku: str) -> dict:
+    return {
+        "data": {"sku": sku},
+        "views": [
+            {
+                "island": "product_card",
+                "key": f"product:{sku}",
+                "props": {"card": card},
+            },
+        ],
+    }
+```
+
+The adapter resolves `island` through the app's registered islands and calls `ctx.island(...)`. The component is the same view model as a framework island; `@skill.island` only changes who declares it.
+
+Do not call `h.island(...)` inside a tool method: there is no page draw and therefore no delivery to bind. Do not return live `Signal`/callback objects either. Return JSON data plus node JSON or a view description.
+
+### Blocking forms
+
+A form that pauses the running tool call and resumes the same call after the user submits is **not supported by the current agent loop**. `ToolSpec.handler` is synchronous, `_execute_tool` waits for its return, and a form submission is an ordinary uplink; it starts a new call/turn rather than resolving the old one.
+
+The supported non-blocking shape is: return a form view plus an LLM description, end the tool call, and let the submit handler call the skill again with the submitted values. Keeping the original call open requires a pending tool invocation, a future keyed by turn/tool-call id, and a resume path in `LLMAgent`; that is a separate design item, not an implication of islands.
 
 ## Exporting to the classic format
 

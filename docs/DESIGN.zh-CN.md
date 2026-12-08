@@ -173,14 +173,16 @@ async def login(ctx, credentials, mode):
 3. 历史页优先读 `node`；转换失败时按旧结构只读降级。
 4. 新消息只写 `node`，不双写。
 
-技能输出同步改为节点。同步结果随工具返回；需要异步更新时使用内部 ingress（见 §8）。
+技能输出同步改为节点。技能结果可以同时携带两条 lane：给 LLM 的 `data`，以及给对话流的 `views`（accrete 节点 JSON）或声明式 `view` 描述。聊天适配器从 tool result 读取前端 lane，放进当前轮；LLM 不负责渲染视图。`@skill.island` 是进程内声明技能自有组件的方式；子进程技能使用声明式描述。同步 `views` 桥接仍属于 P3 未完成项（见 §8 与 `docs/PLAN.md`）。
 
 ## 8. 技能子进程与推送
 
 技能脚本是子进程，不能直接调用 reflux 的 Python 对象。两种合法路径：
 
-- **同步**：技能返回节点或节点列表，agent 工具结果直接进入聊天 island。默认走这条。
+- **同步**：技能返回一个结果信封，`data` 给 LLM，`views`/`view` 给对话流。agent 工具结果同时携带两者；聊天适配器在 tool 调用后放置前端 lane。默认走这条。`views` 桥接属于 P3，尚未在 `run_skill_script` / `ReskillModel` 中接通。
 - **异步**：reSKILL 挂一个内部 HTTP ingress（reflux `app.mount`），技能子进程 POST 目标 user/session 与节点；reSKILL 找到 device 和 island key，写入对应槽。
+
+技能不能在 tool 方法里直接调用 `h.island`：那里没有页面绘制，也没有 delivery。它返回节点 JSON 或声明式 view；聊天适配器持有 delivery，用 `ctx.island` 放置。让正在执行的 tool call 阻塞、提交后恢复同一调用的表单，当前 loop 不支持；支持的是非阻塞表单，提交后重新调用技能。
 
 内部 ingress 不是兼容 API，不承诺形状稳定；它只解决进程边界。能同步就不要异步。
 

@@ -61,6 +61,7 @@ Implementation: `AuthFlow` supports `mode=static` and `mode=token`; the packaged
 - [ ] Markdown messages via `h.text(format="md")`
 - [ ] Tool-call status nodes
 - [ ] Form islands (submit, disabled, error, complete)
+- [ ] Blocking form tool call: pending invocation + turn/tool-call future and resume (not part of the non-blocking form contract)
 - [ ] Table nodes
 - [ ] Chart canvas islands
 - [ ] Image nodes

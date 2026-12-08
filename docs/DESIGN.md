@@ -173,14 +173,16 @@ The form / chart / table / image kinds in the old `session_message_blocks` are o
 3. History pages read `node` first; when conversion fails, they degrade to read-only rendering of the old structure.
 4. New messages write only `node`; there is no dual write.
 
-Skill output also becomes nodes. Synchronous results travel with the tool result; asynchronous updates use an internal ingress (see §8).
+Skill output also becomes nodes. A skill result may carry both lanes at once: `data` for the LLM and `views` (accrete node JSON) or a declarative `view` description for the conversation. The chat adapter reads the frontend lane from the tool result and places it in the current turn; the LLM does not render the view. `@skill.island` is the in-process way to declare a skill-owned component; a subprocess skill uses the declarative description. The synchronous `views` bridge is still pending in P3 (see §8 and `docs/PLAN.md`).
 
 ## 8. Skill subprocesses and pushes
 
 Skill scripts are subprocesses and cannot call reflux's Python objects directly. There are two valid paths:
 
-- **Synchronous**: the skill returns a node or a node list, and the agent tool result enters the chat island directly. This is the default.
+- **Synchronous**: the skill returns a result envelope with `data` for the LLM and `views`/`view` for the conversation. The agent tool result carries both; the chat adapter places the frontend lane after the tool call. This is the default. The `views` bridge is part of P3 and is not yet wired through `run_skill_script` / `ReskillModel`.
 - **Asynchronous**: reSKILL exposes an internal HTTP ingress (reflux `app.mount`); the skill subprocess POSTs the target user/session and nodes; reSKILL locates the device and island key and writes the corresponding slots.
+
+A skill cannot call `h.island` directly from a tool method: there is no page draw or delivery there. It returns node JSON or a declarative view; the chat adapter has the delivery and uses `ctx.island`. A form that blocks the running tool call and resumes it after submission is not supported by the current loop; the supported form is non-blocking and submits by calling the skill again.
 
 The internal ingress is not a compatibility API and does not promise a stable shape; it exists only to cross the process boundary. Prefer synchronous output whenever possible.
 

@@ -120,26 +120,39 @@ return {"data": None, "error": "order not found", "code": 3}
 
 Python 格式的方法不会收到 agent 的 `context` 参数。需要执行上下文时，用其他机制传值，或者把需要的字段显式作为方法参数。不要加一个期待宿主自动填充的 `ctx` 参数。
 
-## 返回值是给谁的？
+## 结果分层：data、views 和 LLM
 
-返回值只是数据。它给 LLM 还是给前端，由调用方决定；格式不会检查返回值再自动路由。
-
-- **agent/tool 路径**：`run_skill_script` 调用 provider，然后对结果执行 `json.dumps(result)`，再交给 LLM。返回值必须能 JSON 序列化。reflux `Accrete` 节点、bound callback、`Signal` 都不能走这条路径。
-- **前端/页面路径**：页面 handler 或 uplink 直接调用技能 provider，拿到 `result["data"]`，可以返回或插入 `Accrete` 节点。reflux 宿主把这些节点序列化到浏览器。页面绘制期间用 `h.island(...)`；绘制结束后用 `ctx.island(...)`。
-
-不要指望一个方法同时充当 tool result 和 page result。把两种形状分开：
+技能结果是一个信封，不是只能给某一个消费者的值。它可以在同一次返回里同时携带给 LLM 的结果和给前端的视图：
 
 ```python
-def search(self, query: str) -> list[dict]:
-    """给 agent tool 返回 JSON 数据。"""
-
-def search_cards(self, query: str) -> list[Accrete]:
-    """给前端返回页面节点；在页面绘制期间调用。"""
+return {
+    "data": {"products": cards},          # 给 LLM / tool loop 的 JSON
+    "views": [
+        {"type": "text", "source": {"default": "找到 2 个商品"}},
+    ],                                    # 给对话流的 accrete 节点 JSON
+}
 ```
 
-`search_cards` 是普通 Python 方法，不是 island；页面绘制由它的调用方负责。如果通过 `run_skill_script` 调用它，JSON 序列化会失败；这是预期边界，不是自动路由。用私有 helper，或者只在拥有视图的 page/uplink 里调用它。
+tool loop 把信封序列化给 LLM；reSKILL 的聊天适配器从 tool result 里读取 `views`，把节点放进当前轮。两层互不替代：
 
-错误也是同一套区分：tool 路径把异常变成 JSON 错误信封；页面路径可以把错误写入 slot，或返回错误节点。
+- **LLM 层**：`data`（以及正常的 assistant 文本）是模型读到的内容。保持精简、可 JSON 序列化。
+- **前端层**：`views` 是 accrete 节点 JSON 列表。它被校验后插入对话，不替代 LLM 结果，也不是模型渲染的。
+- **表单层**：子进程技能返回声明式 `view` 描述；适配器创建通用 island，并把 submit 绑定到一次新的技能调用。进程内 Python 技能也可以引用 `@skill.island` 注册的组件。
+
+这是正常交互：一次执行既可以向前端放一个表单/卡片，也可以给 LLM 一段它在做什么的短描述。它不是“tool result 或 page result”，两条 lane 属于同一个结果。
+
+`@skill.island` 和返回 `views` 是两种不同的插入方式：
+
+1. **声明式视图（框架或技能所有）**：`@app.island` / `@skill.island` 把组件注册到宿主，并给它身份（`key`、`scope`、`props`）。页面绘制时用 `h.island` 放置；handler 或聊天适配器之后用 `ctx.island` 放置。
+2. **技能动态输出**：运行中的技能返回 `views` 节点 JSON 或声明式 `view` 描述。聊天适配器把这段输出插入对话流；技能不需要拥有一个页面 handler 来放置它。
+
+当前实现状态：
+
+- `run_skill_script` 目前只把整个结果序列化给 LLM，聊天模型目前只转发 `RunContentEvent`；`views`/`view` 桥接是 P3 未完成项“同步技能结果 → 节点”。
+- 桥接落地前，通过 `run_skill_script` 返回活的 `Accrete` 模型或 `Signal` 会在 JSON 序列化处失败。应返回节点 JSON（`reflux.sdk.dump(...)`）或声明式描述，而不是带 callback 的 Python 模型。
+- `h.island` 不能在 tool 方法里调用：它需要当前页面 delivery。技能返回视图声明；拥有 delivery 的聊天适配器用 `ctx.island` 放置，或把节点写入 slot。
+
+错误也是同一套区分：异常为 LLM 变成 JSON 错误信封；适配器也可以在对话里显示错误节点。
 
 ## 可选的 `SKILL_METADATA`
 
@@ -246,9 +259,54 @@ island 方法不会进入 `scripts`；它是视图注册，不是可调用的技
 - 列表归页面所有。卡片/消息/行离开节点树时调用 `scope.dispose()`，否则 cells 和 views 会持续增长。
 - 可写状态用 `Signal(...).bind(scope / "name")`。如果值本身不是 `Accrete` 节点，先给 signal 一个 view，再把它当 source 用。
 
-### island 与 tool 路径
+### 技能输出与 island
 
-island 是前端视图，不是 tool result。不要在 agent 通过 `run_skill_script` 调用的方法里返回 `h.island(...)`：tool 层会对结果执行 `json.dumps`，`Accrete`/callbacks 不能 JSON 序列化。tool 路径返回 JSON 数据，页面路径放置 island，见前文“返回值是给谁的？”。
+运行中的技能不需要拥有页面 handler，也能把视图插入对话：返回一个视图声明，聊天适配器持有 delivery，负责放置：
+
+```python
+def shipping(self) -> dict:
+    """报价前先要收件人。"""
+    return {
+        "data": {"status": "waiting-for-receiver"},   # LLM 读到的内容
+        "view": {
+            "kind": "form",
+            "id": "receiver",
+            "fields": [
+                {"name": "receiver", "label": "收件人"},
+                {"name": "phone", "label": "电话"},
+            ],
+            "submit": {"argv": ["quote"]},
+        },
+    }
+```
+
+适配器校验描述，生成按轮次命名的 island key，并把 submit 绑定到一次新的技能调用。技能不提供 callback URL，也不提供活的 `sink`。
+
+进程内 Python 技能也可以返回一个指向 `@skill.island` 组件的**视图引用**：
+
+```python
+def product_cards(self, sku: str) -> dict:
+    return {
+        "data": {"sku": sku},
+        "views": [
+            {
+                "island": "product_card",
+                "key": f"product:{sku}",
+                "props": {"card": card},
+            },
+        ],
+    }
+```
+
+适配器通过 app 已注册的 islands 解析 `island`，再调用 `ctx.island(...)`。组件和框架 island 是同一个视图模型；`@skill.island` 只改变由谁声明它。
+
+不要在 tool 方法里调用 `h.island(...)`：那里没有页面绘制，也就没有可绑定的 delivery。也不要返回活的 `Signal`/callback 对象。返回 JSON 数据加节点 JSON 或视图描述。
+
+### 阻塞表单
+
+让正在执行的 tool call 暂停、等用户提交后再恢复**同一个调用**的形式，当前 agent loop 不支持。`ToolSpec.handler` 是同步的，`_execute_tool` 等它返回就结束；表单提交是普通 uplink，会开始一次新的调用/轮次，而不是恢复旧调用。
+
+当前支持的形状是非阻塞的：返回表单视图和给 LLM 的描述，结束这次 tool call；submit handler 用提交值重新调用技能。要保留原调用，需要 pending tool invocation、按 turn/tool-call id 索引的 future，以及 `LLMAgent` 里的 resume 路径；这是独立的设计项，不是 island 自然带来的能力。
 
 ## 导出为经典格式
 
