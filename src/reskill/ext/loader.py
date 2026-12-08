@@ -53,6 +53,17 @@ def _load_config(directory: Path) -> dict[str, Any]:
         raise ValueError(f"读取扩展配置失败 {path}: {exc}") from exc
 
 
+def _merge_config(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    """Deep-merge a manifest's `[setting]` defaults with the extension's config file."""
+    merged = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _merge_config(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
+
+
 def _extension_roots() -> tuple[Path, ...]:
     """Project roots first, packaged built-ins last; first same-name root wins."""
     configured = [Path(path) for path in settings.extensions.paths]
@@ -97,7 +108,7 @@ def _load_one(directory: Path) -> ExtensionInfo:
         namespace=manifest.namespace,
         directory=directory,
         settings=settings,
-        raw_config=_load_config(directory),
+        raw_config=_merge_config(manifest.setting, _load_config(directory)),
         contributions=HOST,
     )
 

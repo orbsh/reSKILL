@@ -2,3 +2,7 @@ name = "settings"
 namespace = "settings"
 api = 1
 entry = "extension.py"
+
+[setting]
+path = ".reskill-settings.json"
+delay = 0.35

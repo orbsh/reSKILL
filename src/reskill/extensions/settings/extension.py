@@ -15,7 +15,7 @@ from reskill.extensions.settings.page import CONFIG, on_config, page, seed, sett
 
 
 class SettingsConfig(BaseModel):
-    """Extension-local overrides for the settings page."""
+    """Settings extension config; `ext.toml` has the defaults, `[extension.settings]` overrides."""
 
     path: str = ".reskill-settings.json"
     delay: float = 0.35

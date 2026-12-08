@@ -1,16 +1,23 @@
 """扩展 manifest 解析与校验（ADR-0011）。
 
-`ext.toml` 只描述身份和加载方式，不包含业务逻辑：
+`ext.toml` 只描述身份、加载方式和默认配置，不包含业务逻辑：
 
     name = "history"
     namespace = "history"
     api = 1
     entry = "extension.py"
+
+    [setting]
+    limit = 20
+
+`[setting]` 是扩展自己的默认配置；主配置用 `[extension.<name>]` 覆盖（旧写法
+`[extensions.config.<name>]` 仍兼容）。
 """
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 try:  # Python 3.11+
     import tomllib
@@ -30,6 +37,7 @@ class ExtensionManifest:
     api: int
     entry: str
     directory: Path
+    setting: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def from_dir(cls, directory: Path) -> ExtensionManifest:
@@ -44,6 +52,9 @@ class ExtensionManifest:
         namespace = str(data.get("namespace") or name).strip()
         api = int(data.get("api", 0))
         entry = str(data.get("entry") or "extension.py").strip()
+        setting = data.get("setting") or {}
+        if not isinstance(setting, dict):
+            raise ValueError("ext.toml [setting] 必须是 table")
 
         if name != directory.name:
             raise ValueError(
@@ -68,4 +79,5 @@ class ExtensionManifest:
             api=api,
             entry=entry,
             directory=directory,
+            setting=setting,
         )

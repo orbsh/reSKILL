@@ -56,6 +56,17 @@ def _load_config(directory: Path) -> dict[str, Any]:
         raise ValueError(f"读取扩展配置失败 {path}: {e}") from e
 
 
+def _merge_config(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    """Merge a manifest's `[setting]` defaults with the extension's config file."""
+    merged = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _merge_config(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
+
+
 def _load_one(directory: Path) -> ExtensionInfo:
     started = time.perf_counter()
     manifest = ExtensionManifest.from_dir(directory)
@@ -66,7 +77,7 @@ def _load_one(directory: Path) -> ExtensionInfo:
             f"{_namespaces[manifest.namespace]!r} 占用"
         )
 
-    raw_config = _load_config(directory)
+    raw_config = _merge_config(manifest.setting, _load_config(directory))
     api = ExtensionAPI(
         name=manifest.name,
         namespace=manifest.namespace,

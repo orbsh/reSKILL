@@ -2,3 +2,6 @@ name = "auth"
 namespace = "auth"
 api = 1
 entry = "extension.py"
+
+# Defaults come from AuthConfig; override them with [extension.auth] in the main config.
+[setting]

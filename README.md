@@ -58,6 +58,24 @@ enabled = ["auth", "chat", "skills", "settings", "hello"]
 
 Load order: project `paths` are searched first, then packaged built-ins. A project can therefore provide its own `extensions/hello`; if a project defines `auth`, `chat`, `skills`, or `settings` with the same name, the project version overrides the built-in. Two extensions with the same name in the same project layer raise an error instead of silently picking one. `extensions.path` is the legacy single-root field and remains supported; new projects should use `paths`.
 
+An extension declares default configuration in its own `ext.toml`:
+
+```toml
+[setting]
+path = ".reskill-settings.json"
+delay = 0.35
+```
+
+The main config overrides those values with `[extension.<name>]`:
+
+```toml
+[extension.settings]
+path = "data/reskill-settings.json"
+delay = 0.1
+```
+
+The legacy `[extensions.config.<name>]` section is still merged and takes precedence when both forms are present.
+
 An extension receives `ReskillAPI`, which provides core hooks/events/config plus page, island, uplink, shell, and login declarations:
 
 ```python

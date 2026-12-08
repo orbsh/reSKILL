@@ -58,6 +58,24 @@ enabled = ["auth", "chat", "skills", "settings", "hello"]
 
 加载顺序是：先查项目 `paths`，再查包内 built-ins。因此项目可以提供自己的 `extensions/hello`；如果项目里出现同名 `auth`、`chat`、`skills` 或 `settings`，项目版本覆盖内置版本。同一项目层里出现两个同名扩展会报错，不会静默选一个。`extensions.path` 是旧的单路径字段，仍兼容；新项目用 `paths`。
 
+扩展在自己的 `ext.toml` 中声明默认配置：
+
+```toml
+[setting]
+path = ".reskill-settings.json"
+delay = 0.35
+```
+
+主配置用 `[extension.<name>]` 覆盖：
+
+```toml
+[extension.settings]
+path = "data/reskill-settings.json"
+delay = 0.1
+```
+
+旧写法 `[extensions.config.<name>]` 仍会合并，并在两种形式同时存在时优先。
+
 扩展拿到 `ReskillAPI`，除了 core 的 hooks/events/config，还可以声明页面、island、uplink、shell 和登录接缝：
 
 ```python

@@ -48,6 +48,8 @@ The core does not import `chat` or `auth`, and does not know `/chat` or login fi
 
 These methods only record during loading and do not require the App to exist yet; `Contributions.apply` applies them in load order after the App is created.
 
+Extension configuration has two layers: defaults live in the extension's own `ext.toml` under `[setting]`, and the main config overrides them with `[extension.<name>]` (the legacy `[extensions.config.<name>]` still works). `api.config(Model)` merges the manifest defaults, the extension's optional `config.*` file, and the main-config override before validating the model.
+
 ### 2.3 Authentication is an extension point
 
 The packaged `reskill/extensions/auth/extension.py` claims the login seam with `api.login(flow.verify, view=login_view)`. The core no longer has an "auth registration" branch and does not require a particular auth implementation. A deployment can replace it with another auth extension as long as it occupies the same `auth` namespace; without an auth extension, `/chat` can be drawn, but the uplink gate cannot log in, which suits explicitly anonymous deployments or tests.

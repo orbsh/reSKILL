@@ -7,9 +7,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from pydantic import BaseModel
 from reflux.application import create_app
 
-from reskill.core.config import settings
+from reskill.core.config import Settings, settings
+from reskill.core.ext.manifest import ExtensionManifest
 from reskill.ext.api import ReskillAPI
 from reskill.ext.contributions import Contributions
 from reskill.ext.loader import _find_extension
@@ -90,6 +92,40 @@ class TestHostExtensions(unittest.TestCase):
         ]
         self.assertEqual(len(seeded), 1)
         self.assertEqual(seeded[0]["data"]["source"]["default"], {"sketch": False})
+
+
+class TestExtensionConfig(unittest.TestCase):
+    def test_manifest_setting_defaults_are_read(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp) / "demo"
+            directory.mkdir()
+            (directory / "extension.py").write_text("def register(api): pass\n")
+            (directory / "ext.toml").write_text(
+                'name = "demo"\nnamespace = "demo"\napi = 1\nentry = "extension.py"\n'
+                "[setting]\npath = \"manifest.json\"\ndelay = 0.5\n"
+            )
+
+            manifest = ExtensionManifest.from_dir(directory)
+            self.assertEqual(manifest.setting, {"path": "manifest.json", "delay": 0.5})
+
+    def test_main_config_extension_section_overrides_manifest_setting(self) -> None:
+        class DemoConfig(BaseModel):
+            path: str = "default.json"
+            delay: float = 0.1
+
+        configured = Settings(extension={"demo": {"path": "main.json", "delay": 2.5}})
+        api = ReskillAPI(
+            name="demo",
+            namespace="demo",
+            directory=Path.cwd(),
+            settings=configured,
+            raw_config={"path": "manifest.json", "delay": 0.5},
+            contributions=Contributions(),
+        )
+
+        config = api.config(DemoConfig)
+        self.assertEqual(config.path, "main.json")
+        self.assertEqual(config.delay, 2.5)
 
 
 class TestExtensionResolution(unittest.TestCase):

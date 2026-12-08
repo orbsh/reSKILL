@@ -224,6 +224,8 @@ class Settings(BaseSettings):
     auth: AuthConfig = Field(default_factory=AuthConfig)
     memory: MemoryConfig = Field(default_factory=MemoryConfig)
     extensions: ExtensionsConfig = Field(default_factory=ExtensionsConfig)
+    extension: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    """Per-extension settings: ``[extension.<name>]`` in the main config."""
 
     @classmethod
     def settings_customise_sources(

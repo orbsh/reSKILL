@@ -48,6 +48,8 @@ register_auth(app, AuthFlow(settings.auth))
 
 这些方法在加载期只记录，不要求 App 已经存在；`Contributions.apply` 在 App 创建后按加载顺序应用。
 
+扩展配置分两层：默认值写在扩展自己的 `ext.toml` 的 `[setting]` 中，主配置用 `[extension.<name>]` 覆盖（旧写法 `[extensions.config.<name>]` 仍可用）。`api.config(Model)` 先合并 manifest 默认值、扩展可选的 `config.*` 文件与主配置覆盖，再做模型校验。
+
 ### 2.3 认证是扩展点
 
 包内 `reskill/extensions/auth/extension.py` 用 `api.login(flow.verify, view=login_view)` 认领登录接缝。核心不再有“认证注册”分支，也不 require 某个 auth 实现。一个部署可以换成另一个 auth 扩展，只要它占同一个 `auth` namespace；没有 auth 扩展时，`/chat` 页面可以画，但 uplink 的门禁无法登录，适合明确匿名的部署或测试。

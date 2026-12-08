@@ -110,9 +110,15 @@ class ExtensionAPI:
         return fn
 
     def config(self, model: type[T]) -> T:
-        """读取扩展配置，并用主配置 ``extensions.config.<name>`` 覆盖。"""
-        override = self.settings.extensions.config.get(self.name, {}) or {}
-        merged = _deep_merge(self.raw_config, override)
+        """Read extension config, overridden by the main config.
+
+        Precedence: the manifest's ``[setting]`` and the extension's own config file first, then
+        ``[extension.<name>]``, then the legacy ``[extensions.config.<name>]``.
+        """
+        section = (getattr(self.settings, "extension", {}) or {}).get(self.name, {}) or {}
+        legacy = self.settings.extensions.config.get(self.name, {}) or {}
+        merged = _deep_merge(self.raw_config, section)
+        merged = _deep_merge(merged, legacy)
         return model.model_validate(merged)
 
     def spawn(self, coro: Awaitable[Any], name: str = "") -> asyncio.Task:
