@@ -233,7 +233,7 @@ skills/orders/references/schema.md
 
 island 是带身份的服务端视图模型，放在页面里。Python 格式分三部分：
 
-1. **声明**组件：`@island(name)`。
+1. **声明**组件：`@island`（用函数名）或 `@island("name")`（显式名字）。
 2. **放置**：页面绘制期间用 `h.island(component, key=..., props=...)`。
 3. **更新状态**：通过 island 的 `scope` 写后续状态，通常用 `Signal`。
 
@@ -282,7 +282,7 @@ class GreetingSkill(Skill):
 @api.page("/products", title="Products")
 def products(ctx, match):
     return h.frame(
-        *skill.search_cards("cup"),
+        h.island(skill.product_card, key="product:42", props={"card": card}),
         id="products-page",
     )
 ```
@@ -325,7 +325,7 @@ def product_cards(self, sku: str) -> dict:
         key=f"product:{sku}",
         props={"card": self._card(sku)},
     )
-    return {"sku": sku}
+    return "表单已经发给用户，你不要管了"
 ```
 
 组件和框架 island 是同一个视图模型；`@island` 只改变由谁声明它。`self.ctx.send_ui` 也可以接受原始节点/列表，或 `{"island": ..., "key": ..., "props": ...}` 引用。它使用聊天 delivery；tool 方法不能调用 `h.island(...)`，因为没有页面绘制。

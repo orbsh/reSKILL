@@ -216,10 +216,12 @@ from reskill.skills import Skill, island
 class OrderSkill(Skill):
     """订单操作。"""
 
-    @island("shipping")
+    @island
     def shipping(self, ctx, scope, props):
         return h.frame(..., id="shipping")
 ```
+
+`@island` 使用方法名；`@island("shipping")` 可覆盖；`@island()` 也使用方法名。
 
 经典 `SKILL.md` 运行在子进程，不能使用 `@island`、`self.ctx` 或 Python 闭包；它只能返回声明的 view 描述。`@island` 仍然只是 `api.island` 的注册标记，不另建 MVVM 运行时。
 

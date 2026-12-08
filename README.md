@@ -225,10 +225,12 @@ from reskill.skills import Skill, island
 class OrderSkill(Skill):
     """Order operations."""
 
-    @island("shipping")
+    @island
     def shipping(self, ctx, scope, props):
         return h.frame(..., id="shipping")
 ```
+
+`@island` uses the method name; `@island("shipping")` overrides it. Empty `@island()` also uses the method name.
 
 Classic `SKILL.md` skills run in a subprocess and cannot use `@island`, `self.ctx`, or Python closures; they can only return the declared view description. `@island` remains a registration marker for `api.island` and does not create a second MVVM runtime.
 

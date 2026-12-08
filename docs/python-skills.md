@@ -233,7 +233,7 @@ Only direct files are listed; subdirectories are not automatically exposed. Read
 
 An island is a server-side view model with an identity, placed inside a page. The Python-format spelling has three parts:
 
-1. **Declare** the component with `@island(name)`.
+1. **Declare** the component with `@island` (function name) or `@island("name")` (explicit name).
 2. **Place** it with `h.island(component, key=..., props=...)` while the page is being drawn.
 3. **Write later state** through the island's `scope`, usually with a `Signal`.
 
@@ -282,7 +282,7 @@ The method must return an `Accrete` node. Returning `None` is an error. A `sink`
 @api.page("/products", title="Products")
 def products(ctx, match):
     return h.frame(
-        *skill.search_cards("cup"),
+        h.island(skill.product_card, key="product:42", props={"card": card}),
         id="products-page",
     )
 ```
@@ -325,7 +325,7 @@ def product_cards(self, sku: str) -> dict:
         key=f"product:{sku}",
         props={"card": self._card(sku)},
     )
-    return {"sku": sku}
+    return "表单已经发给用户，你不要管了"
 ```
 
 The component is the same view model as a framework island; `@island` only changes who declares it. `self.ctx.send_ui` can also take a raw node/list or a `{"island": ..., "key": ..., "props": ...}` reference. It uses the chat delivery; a tool method cannot call `h.island(...)` because there is no page draw.
