@@ -277,6 +277,7 @@ Python 3.14。reflux 用本地开发安装；agent/扩展代码已经搬入 `src
 - [`docs/DESIGN.zh-CN.md`](docs/DESIGN.zh-CN.md) — 架构、模块、数据与迁移
 - [`docs/PLAN.zh-CN.md`](docs/PLAN.zh-CN.md) — 分阶段实施计划与验收
 - [`docs/MIGRATION-SKILLS.zh-CN.md`](docs/MIGRATION-SKILLS.zh-CN.md) — SkillForge SKILL 到 reSKILL 的迁移指南（视图、表单、直调、认证）
+- [`docs/php-skills.zh-CN.md`](docs/php-skills.zh-CN.md) — `skill.php` CGI 格式与已有 PHP 项目代码接入
 - [`docs/adr/0001-reflux-as-the-only-host.zh-CN.md`](docs/adr/0001-reflux-as-the-only-host.zh-CN.md) — 去掉 FastAPI
 - [`docs/adr/0002-island-view-models.zh-CN.md`](docs/adr/0002-island-view-models.zh-CN.md) — 页面只负责路由，MVVM 以 island 为单位
 - [`docs/adr/0003-native-view-nodes.zh-CN.md`](docs/adr/0003-native-view-nodes.zh-CN.md) — 用 reflux 节点替代旧 block

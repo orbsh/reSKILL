@@ -276,6 +276,7 @@ Python 3.14. reflux is installed for local development; the agent/extension code
 - [`docs/DESIGN.md`](docs/DESIGN.md) — architecture, modules, data, and migration
 - [`docs/PLAN.md`](docs/PLAN.md) — phased implementation plan and acceptance criteria
 - [`docs/MIGRATION-SKILLS.md`](docs/MIGRATION-SKILLS.md) — migrating SkillForge skills to reSKILL (views, forms, direct calls, auth)
+- [`docs/php-skills.md`](docs/php-skills.md) — `skill.php` CGI format and exposing existing PHP project code
 - [`docs/adr/0001-reflux-as-the-only-host.md`](docs/adr/0001-reflux-as-the-only-host.md) — removing FastAPI
 - [`docs/adr/0002-island-view-models.md`](docs/adr/0002-island-view-models.md) — pages only route; MVVM is island-based
 - [`docs/adr/0003-native-view-nodes.md`](docs/adr/0003-native-view-nodes.md) — replacing old blocks with reflux nodes
