@@ -5,4 +5,4 @@ requires-python = ">=3.12"
 dependencies = ["reskill"]
 
 [tool.uv.sources]
-reskill = { git = "https://iffy.me/ai/reSKILL.git" }
+reskill = { git = "https://github.com/orbsh/reSKILL.git" }
