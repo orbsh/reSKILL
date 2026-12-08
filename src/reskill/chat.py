@@ -174,8 +174,6 @@ def _bind_messages(ctx: Context, chat: Chat) -> Any:
         render=_message_node,
     )
     bound = signal.bind(ctx.slot / "messages")
-    if bound is not signal:  # the slot already had a virtual signal; new chat, same slot
-        bound.refresh()
     chat.messages = bound
     return bound
 
