@@ -1,4 +1,4 @@
-"""Auth is reflux's door, with SkillForge's credential rules behind it."""
+"""Auth is reflux's door, with the copied credential rules behind it."""
 
 from __future__ import annotations
 
@@ -6,11 +6,11 @@ import unittest
 from types import SimpleNamespace
 
 from reflux import AUTH_SLOT
-from skillforge.config import AuthConfig, HeaderExtractor, TokenConfig
-from skillforge.ext.auth import AuthRejected
 
 from reskill.app import build_app
 from reskill.auth import AuthFlow
+from reskill.core.config import AuthConfig, HeaderExtractor, TokenConfig
+from reskill.core.ext.auth import AuthRejected
 from tests.fakes import FakeDevice, run_sync
 
 

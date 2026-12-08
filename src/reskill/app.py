@@ -1,25 +1,26 @@
-"""Build the reSKILL reflux app."""
+"""Build the reSKILL reflux app from host extensions."""
 
 from __future__ import annotations
 
+from typing import Any
+
 import structlog
 from reflux.application import create_app
-from skillforge.config import settings as skillforge_settings
-from skillforge.ext.loader import load_extensions
 
-from .auth import AuthFlow, register_auth
-from .chat import register
+from .ext.contributions import HOST
+from .ext.loader import load_extensions
 
 __all__ = ["build_app"]
 
 log = structlog.get_logger(__name__)
 
 
-def build_app(*, auth: bool = True, auth_flow: AuthFlow | None = None):
+def build_app(*, auth: bool = True, auth_flow: Any = None):
     """A fresh app; the deployment holds one, tests ask for as many as they need.
 
-    `auth=True` is the product shape: reflux owns the login seam and the token table, reSKILL owns
-    the verifier. `auth=False` is only for an explicitly anonymous deployment or a unit test.
+    Everything that is product behavior — the chat page, its islands, the login seam — comes from
+    extensions. This function only creates the host and applies their contributions. `auth=False`
+    is the test/anonymous switch; a real deployment keeps it true.
     """
     infos = load_extensions()
     log.info(
@@ -28,7 +29,5 @@ def build_app(*, auth: bool = True, auth_flow: AuthFlow | None = None):
         failed=[info.name for info in infos if info.status == "failed"],
     )
     app = create_app()
-    register(app, auth=auth)
-    if auth:
-        register_auth(app, auth_flow or AuthFlow(skillforge_settings.auth))
+    HOST.apply(app, auth=auth, auth_flow=auth_flow)
     return app

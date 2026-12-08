@@ -1,12 +1,11 @@
-"""The model seam: SkillForge events become reflux chunks."""
+"""The model seam: agent-core events become reflux chunks."""
 
 from __future__ import annotations
 
 import unittest
 
-from skillforge.events import RunCompletedEvent, RunContentEvent
-
-from reskill.model import SkillForgeModel, Turn
+from reskill.core.events import RunCompletedEvent, RunContentEvent
+from reskill.model import ReskillModel, Turn
 
 
 class FakeAgent:
@@ -22,10 +21,10 @@ class FakeAgent:
         yield RunCompletedEvent("hello")
 
 
-class TestSkillForgeModel(unittest.IsolatedAsyncioTestCase):
+class TestReskillModel(unittest.IsolatedAsyncioTestCase):
     async def test_content_events_become_chunks(self) -> None:
         agent = FakeAgent()
-        model = SkillForgeModel(
+        model = ReskillModel(
             user_id="u1",
             session_id="s1",
             factory=lambda **kwargs: agent,
@@ -39,7 +38,7 @@ class TestSkillForgeModel(unittest.IsolatedAsyncioTestCase):
 
     async def test_history_is_carried_when_memory_is_off(self) -> None:
         agent = FakeAgent()
-        model = SkillForgeModel(
+        model = ReskillModel(
             factory=lambda **kwargs: agent,
             include_history=True,
         )
@@ -50,6 +49,6 @@ class TestSkillForgeModel(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(agent.prompts[0].endswith("user: three"))
 
     async def test_the_last_turn_must_be_the_user(self) -> None:
-        model = SkillForgeModel(factory=lambda **kwargs: FakeAgent(), include_history=False)
+        model = ReskillModel(factory=lambda **kwargs: FakeAgent(), include_history=False)
         chunks = [chunk async for chunk in model.reply([Turn("assistant", "old")])]
         self.assertEqual(chunks, [])

@@ -1,0 +1,3 @@
+[extensions]
+path = "extensions"
+enabled = ["auth", "chat"]

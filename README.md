@@ -1,14 +1,14 @@
 # reSKILL
 
-reSKILL 是 SkillForge 的 reflux 宿主：用 reflux 承担页面、路由、设备、连接和伺服，SkillForge 只作为 agent 核心与扩展机制存在。
+reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认证和 UI 都由 reflux 承担。agent/扩展代码已经物理搬入 `reskill/core/`，reSKILL 不依赖 SkillForge 包，也不以兼容为目标。
 
 它不保留 FastAPI，不提供 OpenAI 兼容 API，也不维护第二套前端。浏览器协议、认证、会话入口和 UI 输出都归 reSKILL 自己的 reflux 应用。
 
-当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 的认证已落地（reflux login seam、static/token 校验、门禁、登出）。记忆扩展的真实写入尚未做集成测试。本文与 `docs/DESIGN.md`、`docs/PLAN.md`、`docs/adr/` 是后续实现的依据。
+当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 的认证已落地；功能已经改为扩展：`extensions/chat`（页面、island、uplink）和 `extensions/auth`（login seam）。记忆扩展的真实写入尚未做集成测试。本文与 `docs/DESIGN.md`、`docs/PLAN.md`、`docs/adr/` 是后续实现的依据。
 
 ## 定位
 
-- 一套 Python 进程：reflux App + SkillForge core + extensions。
+- 一套 Python 进程：reflux App + `reskill.core` + extensions。
 - 一个状态源：页面、会话和 UI 值都在服务端，浏览器只执行 reflux 的帧。
 - 一种 MVVM 单位：`@app.island` 定义可放置的视图模型，页面负责路由与组合。
 - 一种 UI 输出：reflux 节点，不再有旧的结构化 block 双格式。
@@ -20,9 +20,9 @@ reSKILL 是 SkillForge 的 reflux 宿主：用 reflux 承担页面、路由、�
 |---|---|---|
 | 页面与连接 | reflux | 路由、shell、device、socket、槽与帧；页面是组合根 |
 | 视图模型 | reflux `@app.island` | 每个 island 有自己的作用域、信号、生命周期，可嵌在任意节点位置 |
-| Agent | SkillForge `engine/` | LLM 工具循环、事件流、会话绑定，不依赖 HTTP 框架 |
-| 扩展 | SkillForge `ext/` + `extensions/` | skill、memory、history 通过 hook 接入；不感知 reflux |
-| 认证 | reSKILL auth + reflux login seam | 身份由 reflux 保存，凭据校验逻辑沿用 SkillForge 的流程 |
+| Agent | `reskill.core` | LLM 工具循环、事件流、会话绑定，不依赖 HTTP 框架 |
+| 扩展 | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.uplink` / `api.login`；聊天和认证本身就是扩展 |
+| 认证 | `extensions/auth` | 身份由 reflux 保存，凭据校验逻辑由扩展认领 |
 | 存储 | PostgreSQL | 会话、消息、原生视图节点；旧 block 一次性迁移 |
 
 ## 数据流
@@ -42,6 +42,28 @@ reSKILL（reflux App）
 
 技能脚本仍是子进程。同步结果由工具返回节点；需要实时推送时，走 reSKILL 的内部 ingress，不恢复 FastAPI。
 
+## 扩展
+
+`config.toml` 的 `[extensions]` 是唯一启用来源：
+
+```toml
+[extensions]
+path = "extensions"
+enabled = ["auth", "chat"]
+```
+
+扩展拿到 `ReskillAPI`，除了 core 的 hooks/events/config，还可以声明页面、island、uplink 和登录接缝：
+
+```python
+def register(api):
+    api.island()(form)
+    api.page("/chat", title="对话", auth=True)(page)
+    api.uplink("chat.send", auth=True)(on_send)
+    api.login(verify, view=login_view)
+```
+
+核心的 `build_app()` 只创建 reflux App 并应用贡献，不认识具体页面或认证实现。新增功能不需要改核心。`examples/hello/` 是一个可复制的页面+island 示例；复制到 `extensions/hello` 并加入 enabled 即可。
+
 ## 开发
 
 ```bash
@@ -50,7 +72,7 @@ uv sync
 uv run reskill
 ```
 
-Python 3.14。reflux 用本地开发安装；SkillForge 作为库依赖其 core 与 extensions，不安装它的 server 路由。
+Python 3.14。reflux 用本地开发安装；agent/扩展代码已经搬入 `src/reskill/core/`，不再依赖 `skillforge` 包。server 路由不包含在内。
 
 ## 文档
 
@@ -61,6 +83,8 @@ Python 3.14。reflux 用本地开发安装；SkillForge 作为库依赖其 core 
 - [`docs/adr/0002-island-view-models.md`](docs/adr/0002-island-view-models.md) — 页面只负责路由，MVVM 以 island 为单位
 - [`docs/adr/0003-native-view-nodes.md`](docs/adr/0003-native-view-nodes.md) — 用 reflux 节点替代旧 block
 - [`docs/adr/0004-auth-in-reflux.md`](docs/adr/0004-auth-in-reflux.md) — 认证搬到 reflux
+- [`docs/adr/0005-extensions-own-the-host.md`](docs/adr/0005-extensions-own-the-host.md) — 聊天与认证作为扩展，核心只保留宿主
+- [`examples/hello/`](examples/hello/extension.py) — 一个页面 + island 的宿主扩展示例
 
 ## 非目标
 

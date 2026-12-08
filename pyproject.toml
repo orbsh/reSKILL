@@ -1,13 +1,20 @@
 [project]
 name = "reskill"
 version = "0.1.0"
-description = "SkillForge's agent runtime hosted by reflux"
+description = "An agent application hosted by reflux"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }
 dependencies = [
     "reflux>=0.0.0",
-    "skillforge>=0.1.2",
+    "pydantic>=2.0.0",
+    "pydantic-settings>=2.7.0",
+    "pyyaml>=5.4",
+    "ckdl>=1.0",
+    "shortuuid>=1.0.0",
+    "structlog>=24.1.0",
+    "openai>=2.24.0",
+    "httpx>=0.25.0",
 ]
 
 [project.scripts]
@@ -22,7 +29,6 @@ packages = ["src/reskill"]
 
 [tool.uv.sources]
 reflux = { path = "../reflux", editable = true }
-skillforge = { path = "../skillforge", editable = true }
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

@@ -1,8 +1,8 @@
-"""The SkillForge model seam: a conversation in, text chunks out.
+"""The agent model seam: a conversation in, text chunks out.
 
-reflux's chat page knows nothing about SkillForge. It sees a `Model` with `reply(context)` and
+reflux's chat page knows nothing about the agent implementation. It sees a `Model` with `reply(context)` and
 renders whatever chunks arrive. This module is the only place where that seam meets the agent
-engine: `LLMAgent.arun()` yields SkillForge events, and each content event becomes one chunk.
+engine: `LLMAgent.arun()` yields core events, and each content event becomes one chunk.
 """
 
 from __future__ import annotations
@@ -11,13 +11,13 @@ from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from typing import Any
 
-from skillforge.config import AgentConfig, LLMConfig
-from skillforge.config import settings as skillforge_settings
-from skillforge.context import AgentContext
-from skillforge.engine import create_agent
-from skillforge.events import RunContentEvent
+from .core.config import AgentConfig, LLMConfig
+from .core.config import settings as core_settings
+from .core.context import AgentContext
+from .core.engine import create_agent
+from .core.events import RunContentEvent
 
-__all__ = ["SkillForgeModel", "Turn"]
+__all__ = ["ReskillModel", "Turn"]
 
 
 @dataclass(frozen=True)
@@ -38,14 +38,14 @@ def _transcript(turns: list[Turn]) -> str:
     return "\n".join(lines)
 
 
-class SkillForgeModel:
-    """`Model` implementation backed by SkillForge's `LLMAgent`.
+class ReskillModel:
+    """`Model` implementation backed by the local agent engine.
 
     `factory`, `llm` and `agent_config` are injectable so tests do not need an API key or a running
-    extension set. The default factory is the real `skillforge.engine.create_agent`.
+    extension set. The default factory is the local `reskill.core.engine.create_agent`.
     """
 
-    name = "skillforge"
+    name = "reskill"
 
     def __init__(
         self,
@@ -59,12 +59,12 @@ class SkillForgeModel:
     ) -> None:
         self.user_id = user_id
         self.session_id = session_id
-        self.llm = llm or skillforge_settings.llm
-        self.agent_config = agent_config or skillforge_settings.agent
+        self.llm = llm or core_settings.llm
+        self.agent_config = agent_config or core_settings.agent
         self.factory = factory
         # The memory extension can read the session; without it the prompt carries the transcript.
         self.include_history = (
-            not skillforge_settings.memory.enabled if include_history is None else include_history
+            not core_settings.memory.enabled if include_history is None else include_history
         )
 
     async def reply(self, context: list[Turn]) -> AsyncIterator[str]:

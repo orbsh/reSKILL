@@ -1,6 +1,6 @@
 """Authentication owned by reSKILL, presented through reflux's login seam.
 
-The credential rules are SkillForge's (`mode=static` or `mode=token`, extractors, `auth.vars`); the
+The credential rules are copied (`mode=static` or `mode=token`, extractors, `auth.vars`); the
 door, token table and login surface are reflux's. No separate auth extension is registered, and no
 HTTP request adapter is involved: reflux hands `verify` the form's flat credentials and the query.
 """
@@ -16,7 +16,8 @@ from reflux.application import Context
 from reflux.protocol import LOGIN
 from reflux.sdk import h
 from reflux.sdk.types import Accrete
-from skillforge.config import (
+
+from .core.config import (
     AuthConfig,
     BodyExtractor,
     CookieExtractor,
@@ -25,9 +26,9 @@ from skillforge.config import (
     TokenConfig,
     TokenExtractor,
 )
-from skillforge.ext.auth import AuthError, AuthRejected
+from .core.ext.auth import AuthError, AuthRejected
 
-__all__ = ["AuthFlow", "HttpTokenResolver", "dig_path", "login_view", "register_auth"]
+__all__ = ["AuthFlow", "HttpTokenResolver", "dig_path", "login_view"]
 
 log = structlog.get_logger(__name__)
 
@@ -217,15 +218,3 @@ def login_view(ctx: Context, state_name: str) -> Accrete:
             id="auth-form",
         ),
     )
-
-
-def register_auth(app: Any, flow: AuthFlow) -> None:
-    """Enable reflux's auth verbs and point them at reSKILL's verifier."""
-
-    @app.hooks.login()
-    async def login(ctx: Context, credentials: dict[str, Any], mode: str) -> tuple:
-        return await flow.verify(ctx, credentials, mode)
-
-    @app.hooks.login_request()
-    def request(ctx: Context, state_name: str) -> Accrete:
-        return login_view(ctx, state_name)

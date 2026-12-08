@@ -23,32 +23,32 @@
 
 ## P1 — reSKILL 骨架与聊天（部分落地）
 
-目标：reflux 页面能完成一次真实的 SkillForge agent 对话。
+目标：reflux 页面能完成一次真实的 agent 对话。
 
 - [x] `pyproject.toml`、`uv` 环境、`src/reskill/` 包
 - [x] `app.py`：reflux App、`/chat` 页面、启动/关闭
-- [x] 加载 SkillForge 扩展（`build_app` 调用 `load_extensions`；当前配置为空时无扩展）
+- [x] 加载 reSKILL host 扩展（`src/reskill/ext/loader.py`；`config.toml` 启用 `auth` 与 `chat`）
 - [x] `ChatView` + `ComposerIsland`（消息是列表行，不额外套 island）
-- [x] `SkillForgeModel.reply()`：`LLMAgent.arun()` 内容事件 → 文本槽
+- [x] `ReskillModel.reply()`：`LLMAgent.arun()` 内容事件 → 文本槽
 - [x] 停止、单飞、错误气泡、空输入拒绝
 - [ ] device → `session_id` 映射的跨刷新恢复（当前按 device id 建立会话，P2 接 auth 后补）
 - [x] 页面绘制与流式发送测试
 
-验收：reflux App 能在本地启动；`/chat` 返回页面，WebSocket 首帧包含 `composer` island；测试 6 例通过。
+验收：reflux App 能在本地启动；`/chat` 返回页面，WebSocket 首帧包含 `composer` island；测试通过。
 
 ## P2 — 认证与记忆（认证已落地）
 
 - [x] reflux login seam：登录页、失败原因、logout
-- [x] 把 SkillForge 的静态/token 校验逻辑移入 `reskill/auth.py`
+- [x] 把静态/token 校验逻辑移入 `reskill/auth.py`，由 `extensions/auth` 认领
 - [x] `ctx.user` / `session_id` → `AgentContext`（登录后 session key 改为 `reskill:<user>`）
-- [ ] `memory.open` 句柄在聊天轮次中注入（`SkillForgeModel` 已传 session；需真实扩展集成测试）
+- [ ] `memory.open` 句柄在聊天轮次中注入（`ReskillModel` 已传 session；需真实扩展集成测试）
 - [x] 未认证发送被 reflux 门禁拦住
 - [x] 测试：static/token、无效令牌、门禁、登录绑定、登出
 - [ ] 记忆写入的集成测试（需要 Postgres 与 memory_pg）
 
 验收：认证用户的多轮对话进入 `memory_pg`；匿名页面无法发消息。
 
-实现：`AuthFlow` 支持 `mode=static` 与 `mode=token`，登录页只有一个 token 字段；`build_app(auth=True)` 是默认，测试可显式 `auth=False`。`tests/test_auth.py` 覆盖 static、token、缺令牌、门禁和登录绑定。
+实现：`AuthFlow` 支持 `mode=static` 与 `mode=token`；`extensions/auth` 通过 `api.login` 认领登录接缝；`build_app(auth=True)` 是默认，测试可显式 `auth=False`。`tests/test_auth.py` 覆盖 static、token、缺令牌、门禁和登录绑定，`tests/test_extensions.py` 覆盖扩展装载与示例。
 
 ## P3 — 原生视图
 
@@ -81,8 +81,8 @@
 - [ ] 迁移 dry-run、计数、失败清单
 - [ ] 会话/记忆不变性检查
 - [ ] 单进程部署与反向代理说明
-- [ ] `skillforge` 作为库的版本锁定
-- [ ] 回滚说明：只回滚 reSKILL，不动 SkillForge 核心与数据库记忆
+- [x] agent/扩展代码已物理搬入 `reskill/core/`，不依赖 `skillforge` 包
+- [ ] 回滚说明：只回滚 reSKILL，不动数据库记忆
 
 验收：在生产库副本上完成一次迁移；旧客户端不可用是预期结果，不提供兼容开关。
 
@@ -97,5 +97,5 @@
 ## 提交纪律
 
 - reflux 的 island 改动单独提交；reSKILL 的文档与实现分开提交。
-- 不提交 SkillForge 的 `server/` 删除，直到 P4 验收。
+- 不把 server 路由搬入 reSKILL，直到 P4 验收。
 - 数据迁移脚本先 dry-run，再对副本执行。

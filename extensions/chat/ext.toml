@@ -1,0 +1,4 @@
+name = "chat"
+namespace = "chat_host"
+api = 1
+entry = "extension.py"

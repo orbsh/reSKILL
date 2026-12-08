@@ -1,6 +1,6 @@
 # 0001 — reflux 是唯一宿主，FastAPI 退场
 
-Status: **Accepted**（2026-12-07），实现待 P1。
+Status: **Accepted**（2026-12-07），**P1/P2 已落地**：reflux 是唯一宿主；聊天和认证已作为 reSKILL 扩展运行。
 
 ## 1. 背景
 
@@ -14,7 +14,7 @@ reflux 已经提供页面、设备、连接、槽、信号和一套完整的前�
 
 ## 2. 决定
 
-reSKILL 用 reflux 作为唯一宿主；SkillForge 只作为库提供 `engine/`、`ext/`、`extensions/` 与存储。
+reSKILL 是一个独立的 reflux 应用；它可以直接复用 SkillForge 的代码，但不把 SkillForge 当作自己的服务端，也不承诺兼容。SkillForge 以后废弃。
 
 - 不保留 FastAPI，不挂载 FastAPI/ASGI app。
 - 不提供 OpenAI 兼容 API、`/ext/call`、`/admin/push`。
@@ -54,11 +54,12 @@ reSKILL 用 reflux 作为唯一宿主；SkillForge 只作为库提供 `engine/`�
 
 ## 6. 实现边界
 
-- `reskill/app.py` 负责 reflux App 生命周期。
-- `reskill/chat/` 负责 agent 事件到 reflux 槽。
-- `reskill/auth.py` 负责 reflux login seam。
+- `reskill/app.py` 负责 reflux App 生命周期与扩展贡献应用。
+- `reskill/ext/` 负责 host 扩展 API 与加载。
+- `extensions/chat/` 负责 agent 事件到 reflux 槽。
+- `extensions/auth/` 负责 reflux login seam。
 - `reskill/store.py` 负责消息与原生节点。
-- SkillForge 只作为依赖，不修改其 core 协议。
+- 复用 SkillForge 代码时不修改它的 core 协议。
 
 ## 7. 验收
 

@@ -2,15 +2,15 @@
 
 ## 1. 目标
 
-reSKILL 把 SkillForge 的 agent 核心与扩展机制保留下来，把它的 FastAPI 服务面整体替换成 reflux 应用。最终只有一套页面、一套连接、一套身份和一套 UI 状态。
+reSKILL 是一个独立的 reflux agent 应用；agent/扩展代码已经物理搬入 `reskill/core/`，不依赖 SkillForge 包，也不承诺与它兼容。最终只有一套页面、一套连接、一套身份和一套 UI 状态。
 
 设计约束：
 
 - 不需要兼容旧 FastAPI 客户端。
 - 不保留 SSE、SkillForge WS JSON 协议、`/ext/call`、`/admin/push`。
-- 认证使用 reflux 的 login seam，SkillForge 的凭据校验流程移入 reSKILL。
+- 认证使用 reflux 的 login seam，凭据校验流程由 `extensions/auth` 认领。
 - UI 直接使用 reflux 词表；旧结构化 block 一次性迁移。
-- SkillForge 的 `engine/`、`ext/`、`extensions/` 不改协议。
+- 不改 SkillForge 来给 reSKILL 加钩子；需要的能力在 reSKILL 自己的 host/ext 层实现。
 
 ## 2. 为什么不保留 FastAPI
 
@@ -28,15 +28,16 @@ reflux 只接管第 2、3 件中的页面与连接部分。第 1 件的 API 面�
 
 | 层 | 位置 | 职责 |
 |---|---|---|
-| Host | `reskill/app.py` | reflux App、页面路由、shell、启动与关闭 |
-| Auth | `reskill/auth.py` | reflux login seam、凭据校验、用户信息 |
-| Chat | `reskill/chat/` | 会话页面、island、agent 事件到槽的适配 |
+| Host | `reskill/app.py` | reflux App 创建与贡献应用；不认识具体页面或认证 |
+| Ext API | `reskill/ext/` | `api.page` / `api.island` / `api.uplink` / `api.login`，加载与贡献应用 |
+| Auth | `extensions/auth/` | reflux login seam、凭据校验、用户信息 |
+| Chat | `extensions/chat/` | 会话页面、island、agent 事件到槽的适配 |
 | Views | `reskill/views/` | 原生节点构造：消息、表单、表格、图表、工具状态 |
 | Store | `reskill/store.py` | 会话、消息、原生视图节点、历史读取 |
-| Extensions | `skillforge.ext` + `extensions/` | skill、memory、history 的 hook 与句柄 |
-| Agent | `skillforge.engine` | LLM 工具循环与事件流 |
+| Extensions | `reskill/ext` + `reskill/core/ext` + `extensions/` | 页面、island、uplink、认证与 hooks |
+| Agent | 复用的 agent 代码 | LLM 工具循环与事件流 |
 
-页面不持有领域对象，只持有节点与槽。island 持有自己的视图模型作用域；领域状态在 SkillForge 的会话与扩展里。
+页面不持有领域对象，只持有节点与槽。island 持有自己的视图模型作用域；领域状态在应用自己的会话与扩展里。
 
 ## 4. 页面与 island
 
@@ -104,7 +105,7 @@ h.island(skill_form, key=f"turn:{turn_id}", props={"turn_id": turn_id})
 
 ## 5. Agent 适配
 
-SkillForge 的 `LLMAgent.arun()` 产生事件；reSKILL 只消费：
+`reskill.core` 的 `LLMAgent.arun()` 产生事件；reSKILL 只消费：
 
 ```python
 async def reply(ctx, chat, text):
@@ -143,7 +144,7 @@ async def login(ctx, credentials, mode):
 ```
 
 - reflux 负责登录界面、token 表、`auth=True` 门禁、logout。
-- SkillForge 的静态身份/token 校验逻辑移到 `reskill/auth.py`；不再注册 `auth` 扩展作为外部事件面。
+- 静态身份/token 校验逻辑在 `reskill/auth.py`；`extensions/auth` 认领 reflux 登录接缝。
 - `ctx.user` 映射为 `AgentContext.user_id`；`ctx.session` 保存扩展需要的元数据。
 - `ctx.query`、`ctx.data` 可用于把外部令牌带进登录；reflux 的 verify 不直接暴露原始 HTTP headers/cookies，依赖 header 的认证需要在登录表单或 query 中传令牌。
 - `/ext/call` 没有等价物；认证状态通过页面与 `ctx` 获取。
@@ -179,7 +180,7 @@ async def login(ctx, credentials, mode):
 
 ## 9. 数据
 
-- 会话：沿用 SkillForge 的 session 表与 `SessionBinding`。
+- 会话：沿用已搬入的 session 表与 `SessionBinding`。
 - 消息：user/assistant 文本与 turn 元数据。
 - 视图节点：`message_views`（或 `blocks` 新列）存 reflux 节点 JSON、格式版本、创建时间。
 - 旧 block：保留只读列，迁移后不再写。

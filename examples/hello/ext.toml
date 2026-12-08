@@ -1,0 +1,4 @@
+name = "hello"
+namespace = "hello"
+api = 1
+entry = "extension.py"

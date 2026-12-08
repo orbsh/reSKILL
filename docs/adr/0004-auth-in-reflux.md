@@ -1,6 +1,6 @@
 # 0004 — 认证归 reflux，SkillForge 的校验流程移入 reSKILL
 
-Status: **Accepted**（2026-12-07），**已落地**：`src/reskill/auth.py` 的 `AuthFlow`（static/token）、reflux `login` seam 与自定义登录页；auth 扩展不注册，`/ext/call` 不保留。集成测试见 `tests/test_auth.py`。
+Status: **Accepted**（2026-12-07），**已落地**：`src/reskill/auth.py` 的 `AuthFlow`（static/token）、`extensions/auth` 的 `api.login` 贡献、reflux `login` seam 与自定义登录页；auth 扩展不注册旧服务端路由，`/ext/call` 不保留。集成测试见 `tests/test_auth.py`。认证实现由扩展认领，见 ADR 0005。
 
 ## 1. 背景
 

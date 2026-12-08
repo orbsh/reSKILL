@@ -1,0 +1,103 @@
+"""The API an extension receives from the reSKILL host.
+
+It is the local `ExtensionAPI` plus the four host contributions: pages, islands, uplinks and the
+login seam. No app exists while extensions load, so these calls only record what the extension wants;
+`Contributions.apply` mounts them once `build_app` has created the reflux app.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from reskill.core.ext.api import ExtensionAPI
+
+from .contributions import AuthGate, Contributions, Island, Page, Uplink
+
+__all__ = ["ReskillAPI"]
+
+
+class ReskillAPI(ExtensionAPI):
+    """Extension hooks/events/config plus reSKILL's declarative host surface."""
+
+    def __init__(
+        self,
+        *,
+        name: str,
+        namespace: str,
+        directory: Path,
+        settings: Any,
+        raw_config: dict[str, Any],
+        contributions: Contributions,
+    ) -> None:
+        super().__init__(
+            name=name,
+            namespace=namespace,
+            directory=directory,
+            settings=settings,
+            raw_config=raw_config,
+        )
+        self.contributions = contributions
+
+    def page(
+        self,
+        path: str,
+        *,
+        title: str | None = None,
+        auth: bool = False,
+    ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+        """Declare a page; mounted with `app.page(...)` after the app exists."""
+
+        def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
+            self.contributions.pages.append(Page(path=path, fn=fn, title=title, auth=auth))
+            return fn
+
+        return decorator
+
+    def island(
+        self,
+        name: str | None = None,
+    ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+        """Declare an island; the function still gets `@app.island` at mount time."""
+        if callable(name):  # bare `@api.island`
+            fn = name
+            self.contributions.islands.append(Island(name=None, fn=fn))
+            return fn
+
+        def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
+            self.contributions.islands.append(Island(name=name, fn=fn))
+            return fn
+
+        return decorator
+
+    def uplink(
+        self,
+        name: str,
+        *,
+        auth: bool = False,
+        slot: bool = True,
+    ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+        """Declare an uplink or a lifecycle handler (`slot=False` for `disconnect`)."""
+
+        def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
+            self.contributions.uplinks.append(Uplink(name=name, fn=fn, auth=auth, slot=slot))
+            return fn
+
+        return decorator
+
+    def login(
+        self,
+        verify: Callable[..., Any] | None = None,
+        *,
+        view: Callable[..., Any] | None = None,
+    ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+        """Claim the reflux login seam; `view` supplies the login surface."""
+
+        def add(fn: Callable[..., Any]) -> Callable[..., Any]:
+            self.contributions.auth.append(AuthGate(verify=fn, view=view))
+            return fn
+
+        if verify is None:
+            return add
+        return add(verify)

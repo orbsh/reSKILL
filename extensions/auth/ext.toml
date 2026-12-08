@@ -1,0 +1,4 @@
+name = "auth"
+namespace = "auth"
+api = 1
+entry = "extension.py"

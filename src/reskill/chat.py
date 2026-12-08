@@ -1,4 +1,4 @@
-"""The chat page: one conversation per connection, streamed from SkillForge.
+"""The chat page: one conversation per connection, streamed from the agent core.
 
 The page owns layout and slots; the composer is an island so the same form can later be placed in
 a message row without a second state system. Messages are rows in a list slot, appended and patched
@@ -17,9 +17,9 @@ from reflux.sdk import h
 from reflux.sdk.types import Accrete
 from reflux.slots import Slot
 
-from .model import SkillForgeModel, Turn
+from .model import ReskillModel, Turn
 
-__all__ = ["Chat", "ChatSettings", "composer", "page", "register", "settings", "state"]
+__all__ = ["Chat", "ChatSettings", "composer", "on_disconnect", "on_send", "on_stop", "page", "settings", "state"]
 
 TEXT_VALUE = "/source/default"
 MAX_CHARS = 4096
@@ -51,9 +51,9 @@ def session_id_for(ctx: Context) -> str:
     return session_id
 
 
-def default_model(ctx: Context) -> SkillForgeModel:
+def default_model(ctx: Context) -> ReskillModel:
     """The real model for this connection; tests replace `settings.model_factory`."""
-    return SkillForgeModel(user_id=ctx.user, session_id=session_id_for(ctx))
+    return ReskillModel(user_id=ctx.user, session_id=session_id_for(ctx))
 
 
 @dataclass
@@ -232,16 +232,3 @@ async def on_disconnect(ctx: Context, frame: dict) -> None:
     task = getattr(chat, "task", None) if chat is not None else None
     if task is not None and not task.done():
         task.cancel()
-
-
-def register(app: Any, *, auth: bool = False) -> None:
-    """Attach the chat page and its uplinks to a reflux app.
-
-    `auth=True` marks the two uplinks as gated; the page itself stays visible (the login surface is
-    drawn beside it when a gate refuses). A deployment that wants an anonymous chat passes False.
-    """
-    app.island()(composer)
-    app.page("/chat", title="对话", auth=auth)(page)
-    app.on(app.slot / "chat" / "send", on_send, auth=auth)
-    app.on(app.slot / "chat" / "stop", on_stop, auth=auth)
-    app.on("disconnect", on_disconnect)
