@@ -338,7 +338,7 @@ class Skill:
         """The shipping form."""
 ```
 
-内置 `reskill/extensions/skills` 先检测目录：`skill.py` → Python 格式，`SKILL.md`/`skill.md` → 经典格式；两者同时存在是配置错误，不猜优先级。Python 类在本进程执行，适合受信任的第一方 skill；经典格式仍是子进程，适合第三方/语言无关 skill。两者不能各自写一半：目录里只能有一个事实源。`skill.py` 的类名优先 `Skill`；否则取第一个公开类；公开方法生成 `SkillSpec.scripts` 和 `interface`。
+内置 `reskill/extensions/skills` 先检测目录：`skill.py` → Python 格式，`SKILL.md`/`skill.md` → 经典格式；两者同时存在是配置错误，不猜优先级。Python 类在本进程执行，适合受信任的第一方 skill；经典格式仍是子进程，适合第三方/语言无关 skill。两者不能各自写一半：目录里只能有一个事实源。`skill.py` 的类名优先 `Skill`；否则取第一个公开类；公开方法生成 `SkillSpec.scripts` 和 `interface`。完整编写指南（含 `reskill.utils`）见 [`python-skills.zh-CN.md`](python-skills.zh-CN.md)。
 
 CGI/PHP 格式是扩展自带的格式，位于 `extensions/cgi`，不在 `skills` 扩展里实现。只支持 `skill.php`，入口名配置为 `[extension.cgi] entry = "skill.php"`；`SKILL.md` 提供元数据和 instructions，入口优先于 classic。启用 `cgi` 要先于 `skills`/`skills_tree`，provider 扫描时才能看到该格式。`skill.php` 可以 require 现有项目代码，只暴露指定的操作；入口以子进程运行，带 CGI 变量、stdin JSON 和 `RESKILL_PROJECT_ROOT` / `RESKILL_SKILL_DIR`。PHP 运行时安装和 `php-cgi` 是否可用不属于 reSKILL。完整用法见 [`php-skills.zh-CN.md`](php-skills.zh-CN.md)。
 

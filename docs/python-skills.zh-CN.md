@@ -1,0 +1,468 @@
+# Python 技能
+
+[English](python-skills.md) | 简体中文
+
+本文是 reSKILL Python 格式技能的参考，包含 `reskill.utils` 中可复用工具的用法。写或改 `skill.py` 前先看本文；正常开发不需要再查源码。
+
+## Python 格式是什么
+
+Python 技能是一个包含 `skill.py` 的目录：
+
+```text
+skills/
+└── orders/
+    ├── skill.py
+    └── references/
+        └── schema.md
+```
+
+Python 格式在 reSKILL 进程内运行，适合受信任的第一方代码，不适合不受信任的第三方技能。经典 `SKILL.md` 技能是子进程；不要在同一个目录混用两种格式。同一目录同时存在 `skill.py` 和 `SKILL.md` 是格式冲突。
+
+目录名就是技能名。同一个 provider 目录里的技能名必须唯一。
+
+## 最小技能
+
+```python
+"""查询订单并返回状态。"""
+
+from __future__ import annotations
+
+
+class Skill:
+    """按公开订单号查询订单。"""
+
+    def lookup(self, order_id: str, limit: int = 1) -> dict:
+        """返回匹配的订单行。
+
+        Args:
+            order_id: 公开订单号。
+            limit: 最多返回行数。
+        """
+        return {
+            "data": [{"id": order_id, "status": "paid"}][:limit],
+            "error": "",
+            "code": 0,
+        }
+```
+
+类 docstring 是技能描述。第一行会进入 provider 的 catalog，也是 `skills_tree` 做发现时使用的描述。方法 docstring 会进入自动生成的 instructions。
+
+loader 优先选择名为 `Skill` 的类；没有时选择第一个公开类。没有公开类的模块无法加载。
+
+## 操作与方法发现
+
+除以下情况外，所有公开方法都是可执行操作：
+
+- 名字以 `_` 开头的方法不暴露；
+- 保留名 `execute` 不暴露。
+
+生成后的 `SkillSpec` 把这些方法放进 `scripts`，`run_skill_script` 调用其中一个。
+
+技能有多个方法时，用 `run` 作为默认操作：
+
+```python
+class Skill:
+    def run(self, query: str) -> dict: ...
+    def explain(self, query: str) -> dict: ...
+```
+
+不传 `script_path` 时，运行时优先选 `run`；没有 `run` 且只有一个公开方法时选那个方法。有多个方法又没有 `run` 时，必须显式传方法名。
+
+方法可以是同步或异步的。异步方法会被运行时 await；需要异步客户端时可以用异步方法。
+
+## 参数与类型转换
+
+工具接口把位置参数按字符串传入：
+
+```json
+{
+  "skill_name": "orders",
+  "script_path": "lookup",
+  "args": ["ORDER-1001", "5"]
+}
+```
+
+运行时会读取方法签名并按注解转换：
+
+- `int`、`bool`、`float`、`str` 注解会尽量转换；
+- 没有传的值保留 Python 默认值；
+- `_` 开头的方法不是操作；
+- 直接调用执行 API 时，`params` 字典可以传关键字参数；
+- `params["argv"]` 是列表时，会替换位置参数 `args`。
+
+agent 工具通常只发送 `args`。必需参数放前面，可选参数给默认值。
+
+## 返回协议
+
+返回普通 Python 值时，运行时自动包信封：
+
+```python
+return {"orders": [...]}
+# -> {"data": {"orders": [...]}, "error": "", "code": 0}
+```
+
+需要控制 `data`、`error`、`code` 时，返回包含其中任意字段的字典：
+
+```python
+return {"data": rows, "error": "", "code": 0}
+return {"data": None, "error": "order not found", "code": 3}
+```
+
+方法抛出异常时，运行时会转成：
+
+```json
+{"data": null, "error": "<exception message>", "code": -1}
+```
+
+Python 格式的方法不会收到 agent 的 `context` 参数。需要执行上下文时，用其他机制传值，或者把需要的字段显式作为方法参数。不要加一个期待宿主自动填充的 `ctx` 参数。
+
+## 可选的 `SKILL_METADATA`
+
+模块级字典会合并进生成的 metadata：
+
+```python
+SKILL_METADATA = {"owner": "company", "version": "1.2.0"}
+```
+
+运行时会额外加入 `format="python"`、`class="Skill"`，有 island 时加入 `islands`。业务 metadata 保持精简；描述放在类/方法 docstring。
+
+## References
+
+`references/` 下的直接文件会进入 `spec.references`，可通过 `get_skill_reference` 或 `read("reference", name)` 读取：
+
+```text
+skills/orders/references/schema.md
+```
+
+只列出直接文件，子目录不会自动暴露。读取时使用 catalog 返回的精确文件名。
+
+## Reflux island
+
+`@skill.island` 从受信任的进程内 Python 技能注册 reflux island：
+
+```python
+from reflux.sdk import h
+from reskill.skills import skill
+
+
+class Skill:
+    """带问候 island 的技能。"""
+
+    def greet(self, name: str = "world") -> dict:
+        return {"message": f"Hello, {name}!"}
+
+    @skill.island("skill-greeting")
+    def greeting(self, ctx, scope, props):
+        return h.text(f"Hello, {props.get('name', 'world')}!", id="skill-greeting")
+```
+
+只有宿主传入 `api` 时 island 才会注册。它不会进入 `scripts`；它是视图注册，不是可调用的技能操作。经典子进程技能不能使用这个装饰器。
+
+## 导出为经典格式
+
+Python 技能可以导出为经典包，供分发或不能 import Python 的消费方使用：
+
+```bash
+uv run reskill-skill export skills/orders --output dist/orders
+```
+
+导出器写 `SKILL.md` 并复制 `references/`。生成包是单向输出；Python 类仍是事实源。island 会写进导出文档，但经典格式无法注册它们。
+
+## `reskill.utils` 总览
+
+常用工具从 `reskill.utils` 导入：
+
+```python
+from reskill.utils import (
+    AlertComponent,
+    AsyncHTTPClient,
+    BaseComponent,
+    CodeBlockComponent,
+    ExitCode,
+    HTTPClient,
+    KeyValueComponent,
+    SectionComponent,
+    StatusComponent,
+    build_settings_class,
+    create_async_client,
+    create_client,
+    ensure_config,
+    get_skill_root,
+    handle_httpx_errors,
+    init_logging,
+    load_settings,
+    raise_exit,
+    setup_logging,
+)
+```
+
+可选 analytics 模块不会从 `reskill.utils.__init__` 导入，必须直接导入子模块。它们需要 `analytics` extra（`duckdb`、`polars`、`deltalake`）；Iceberg 需要 `iceberg` extra（`pyiceberg`）。
+
+## Renderer 与组件
+
+`BaseComponent` 是 Pydantic 模型，把组件树渲染成 Markdown 标题；嵌套深度超过 `max_md_depth` 时自动降级为 YAML 代码块。
+
+```python
+from reskill.utils import BaseComponent
+
+tree = BaseComponent(
+    title="Order",
+    content=[
+        BaseComponent(title="Customer", content="Ada"),
+        BaseComponent(title="Status", content="paid"),
+    ],
+)
+print(tree.render())
+```
+
+`render(depth=1, max_md_depth=3) -> str`：
+
+- `depth` 是起始标题层级；
+- `max_md_depth` 是最后一个 Markdown 标题层级，超出后内容变成 YAML；
+- 调用不需要 host 或 app。
+
+具体组件：
+
+| 组件 | 重要字段 | 用途 |
+|---|---|---|
+| `StatusComponent` | `title`、`status`（`pending`/`running`/`success`/`failed`/`skipped`）、`progress` 0–100、`detail`、`content` | 任务或流程状态 |
+| `SectionComponent` | `title`、`items: list[BaseComponent]`、`separator`、`show_header_line` | 组合相关组件 |
+| `CodeBlockComponent` | `title`、`language`、`code`、`show_lines`、`collapsible` | 代码、日志、配置片段 |
+| `AlertComponent` | `title`、`level`（`info`/`warning`/`error`/`success`）、`action_required`、`source`、`content` | 提示与行动项 |
+| `KeyValueComponent` | `title`、`pairs: dict`、`align_keys`、`table_mode` | 配置与字段摘要 |
+
+示例：
+
+```python
+from reskill.utils import (
+    KeyValueComponent,
+    SectionComponent,
+    StatusComponent,
+)
+
+view = SectionComponent(
+    title="Sync result",
+    items=[
+        StatusComponent(title="Fetch", status="success", progress=100),
+        KeyValueComponent(title="Counts", pairs={"orders": 12, "customers": 4}, table_mode=True),
+    ],
+)
+return view.render()
+```
+
+组件返回文本，Python 技能可以把它放进 `data` 或 island 节点。组件本身不创建 reflux 视图。
+
+## HTTP 客户端
+
+`HTTPClient` 和 `AsyncHTTPClient` 带超时，并把请求失败映射到 reSKILL 的 exit code。
+
+```python
+from reskill.utils import create_client
+
+with create_client(base_url="https://api.example.com", timeout=10.0) as client:
+    response = client.get("/orders", params={"limit": 5})
+    rows = response.json()
+```
+
+同步 API：
+
+| 调用 | 用途 |
+|---|---|
+| `HTTPClient(timeout=None, base_url=None)` | 构造客户端；默认超时为 connect 5s、read 10s、write 5s、pool 5s |
+| `.request(method, url, headers=None, json=None, params=None, cookies=None, context=None)` | 发一次请求，自动处理状态码 |
+| `.get/.post/.put/.delete(url, **kwargs)` | 方法快捷方式 |
+| `.close()` | 关闭底层 `httpx.Client` |
+| `create_client(timeout=None, base_url=None)` | 关闭客户端的上下文管理器 |
+
+异步 API：
+
+```python
+from reskill.utils import create_async_client
+
+async with create_async_client(base_url="https://api.example.com") as client:
+    response = await client.get("/orders")
+```
+
+`AsyncHTTPClient` 的方法同名，需要 `await`；用 `async with create_async_client(...)` 或显式关闭。
+
+包装器内部的错误映射：
+
+- 404、401、403 → `ExitCode.BUSINESS_ERROR`（`3`）；
+- 超时、连接错误、其他 HTTP 状态错误、请求错误 → `ExitCode.SERVICE_FAILURE`（`2`）；
+- 其他异常 → `ExitCode.BUSINESS_ERROR`（`3`）。
+
+包装器调用 `raise_exit`，最终抛 `typer.Exit`。在 Python 技能方法里，执行包装器会捕获它并返回 `code=-1` 的错误信封。如果调用方必须拿到原始 exit code，自己捕获并返回显式 `{"error": ..., "code": ...}`，或者直接用 `httpx` 处理底层状态。
+
+## 错误与 exit code
+
+`ExitCode` 是 `IntEnum`：
+
+| 名称 | 值 | 含义 |
+|---|---:|---|
+| `SUCCESS` | 0 | 正常完成 |
+| `CONFIG_ERROR` | 1 | 配置或参数缺失/无效 |
+| `SERVICE_FAILURE` | 2 | 网络、外部 API 或数据库故障 |
+| `BUSINESS_ERROR` | 3 | 权限、资源不存在或业务校验失败 |
+
+`raise_exit(code, message, exc=None, **kwargs)` 记录 `skill-execution-failed` 结构化日志并抛 `typer.Exit`。它面向 CLI/经典子进程；Python 技能通常直接返回信封。
+
+`ensure_config(value, field_name, hint=None)` 返回值本身，或者以 `CONFIG_ERROR` 调用 `raise_exit`。
+
+`handle_httpx_errors(error, url, context=None)` 按上面的规则把 `httpx` 异常映射成 exit code，并且一定会抛异常。
+
+## 配置工具
+
+`reskill.utils.config` 提供基于 YAML 的小型配置模式，独立于宿主内部的 `reskill.core.config.settings`。
+
+```python
+from pathlib import Path
+
+from pydantic import Field
+from pydantic_settings import BaseSettings
+
+from reskill.utils import build_settings_class, load_settings
+
+SKILL_ROOT = Path(__file__).resolve().parent
+
+
+class ApiConfig(BaseSettings):
+    base_url: str = "https://api.example.com"
+    timeout: int = 10
+
+
+class ProjectSettings(BaseSettings):
+    api: ApiConfig = Field(default_factory=ApiConfig)
+
+
+Settings = build_settings_class(
+    "Settings",
+    base_class=ProjectSettings,
+    extra_context_fields={
+        "user_id": "CONTEXT_USER_ID",
+        "token": "CONTEXT_METADATA_ACCESS_TOKEN",
+    },
+    skill_root=SKILL_ROOT,
+)
+settings = load_settings(Settings, skill_root=SKILL_ROOT)
+```
+
+默认配置文件是 `<skill_root>/assets/config.yaml`：
+
+```yaml
+api:
+  base_url: https://api.example.com
+  timeout: 10
+```
+
+用 `settings.api.base_url` 读取。环境变量使用嵌套 `__` 命名，并优先于 YAML，例如 `API__BASE_URL`。
+
+API：
+
+| 调用 | 用途 |
+|---|---|
+| `get_skill_root(script_path=None)` | 解析显式路径；不传时使用 `Path.cwd()`。在 `skill.py` 里应传 `Path(__file__).resolve().parent`。 |
+| `build_settings_class(name="Settings", config_path=None, extra_context_fields=None, base_class=BaseSettings, skill_root=None)` | 构造 Settings 类；默认配置路径为 `<skill_root>/assets/config.yaml`。 |
+| `load_settings(custom_class=None, skill_root=None)` | 加载 YAML 并返回实例；`custom_class` 省略时用 `Settings`；环境变量优先于 YAML。 |
+
+`reskill.utils.config.Settings` 默认类有 `user_id` 和 `token` 字段，默认值是环境变量名 `CONTEXT_USER_ID` 和 `CONTEXT_METADATA_ACCESS_TOKEN`。`build_settings_class` 构造的类只包含 `extra_context_fields` 传入的 context 字段；不传时 context 模型为空。真实部署要通过 YAML 或环境变量提供实际 context 值。
+
+技能自己的配置一定要显式传 `skill_root`；不要依赖进程工作目录。
+
+## 日志
+
+`setup_logging(level="INFO", log_dir=None)` 安装 structlog/stdlib handler：
+
+- 不传 `log_dir`：控制台 logfmt；
+- 传 `log_dir`：JSONL 文件，文件名带进程启动时间。
+
+它会重置根 handler，所以只在进程启动时调用一次。
+
+`init_logging(level=None, log_dir=None, **context)` 是感知框架配置的版本。它导入 `reskill.core.config.settings`，未传参数时使用 `logging.level` / `logging.log_dir`，并用 `structlog.contextvars` 绑定 `**context`：
+
+```python
+from reskill.utils import init_logging
+
+init_logging(skill_name="orders")
+```
+
+Python 格式技能通常由宿主管理日志；只有独立运行时才调用 `setup_logging`。库技能不要无缘无故重配根 logger。
+
+## 可选 analytics 工具
+
+这些模块故意懒加载，因为依赖是可选的：
+
+```bash
+# 在 reSKILL 项目内
+uv sync --extra analytics
+# 只装 Iceberg
+uv sync --extra iceberg
+```
+
+如果项目依赖 reSKILL，通过项目的依赖声明安装对应 extra。
+
+### `reskill.utils.deltalake`
+
+需要 `duckdb`、`polars`、`deltalake`。
+
+| 调用 | 用途 |
+|---|---|
+| `StorageConfig` | 设置模型；`root` 必须是 `s3://` URL |
+| `polars_dtype(type_str)` | 短类型名 → Polars dtype |
+| `duckdb_type(type_str)` | 短类型名 → DuckDB SQL 类型 |
+| `delta_path(table_cfg, storage_root, tenant)` | 解析表路径 |
+| `table_exists(path, storage_options=None)` | 检查 Delta 表是否存在 |
+| `open_or_create_table(table_cfg, path, storage_options=None)` | 打开表或按 schema 创建 |
+| `last_update(table, update_field, storage_options=None)` | 增量同步的最后时间 |
+| `write_records(table_cfg, records, storage_root, tenant="default", generated_values=None, storage_options=None)` | 追加记录，返回写入数量 |
+| `validate_sql(sql)` | 只允许只读语句；拒绝 `INTO`/`COPY` |
+| `create_views(con, tables, storage_root, tenant, storage_options)` | 把 Delta 表注册为 DuckDB 视图 |
+| `query(sql, tables, storage_root, tenant="default", org_path=None, default_limit=1000, storage_options=None)` | 执行只读 SQL，返回 Polars DataFrame |
+| `generate_schema_description(tables)` / `generate_skill_description(tables)` | 生成提示词/schema 文本 |
+
+该模块的 Delta Lake 要求 S3/对象存储；本地文件路径会被 `StorageConfig` 拒绝。
+
+### `reskill.utils.analytics_api`
+
+需要同样的 analytics 依赖。
+
+| 调用 | 用途 |
+|---|---|
+| `fetch_api(base_url, endpoint, method="GET", params=None, timeout=30)` | 拉取并规范化 API 记录 |
+| `sync_table(table_cfg, base_url, storage_root, tenant="default", generated_values=None, storage_options=None, timeout=30)` | API → Delta 增量同步 |
+| `sync_all_tables(tables, base_url, storage_root, tenant="default", generated_values=None, storage_options=None, timeout=30)` | 同步多张表，返回 name → count |
+| `resolve_generated_values(tables, context)` | 解析 `org_path` 等生成字段 |
+| `sync_and_query(sql, tables, base_url, storage_root, tenant="default", context=None, storage_options=None, timeout=30, default_limit=1000)` | 先同步所有表，再执行只读查询 |
+
+### `reskill.utils.iceberg`
+
+需要 `pyiceberg`。
+
+| 调用 | 用途 |
+|---|---|
+| `ensure_oss_s3_compat_env()` | 设置 OSS 兼容的 S3 checksum 默认值 |
+| `oss_file_io_properties(region, endpoint, access_key, secret_key, extra=None)` | 构造 PyIceberg S3 属性 |
+| `load_rest_catalog(catalog_uri, warehouse, region, endpoint, access_key, secret_key, name="lakekeeper")` | 打开 REST catalog |
+| `patch_table_pyarrow_io(table, region, endpoint, access_key, secret_key, catalog_properties=None)` | 给 OSS 使用 PyArrow S3 I/O |
+| `load_iceberg_table(catalog, identifier, region, endpoint, access_key, secret_key)` | 加载带正确 S3 I/O 的表 |
+
+可选模块要直接导入：
+
+```python
+from reskill.utils.deltalake import query
+from reskill.utils.analytics_api import fetch_api
+from reskill.utils.iceberg import load_iceberg_table
+```
+
+不要假设 `from reskill.utils import query` 存在；它不存在。
+
+## 新技能检查清单
+
+1. 创建 `<skill-name>/skill.py`；不要在同一目录放 `SKILL.md`。
+2. 加一个名为 `Skill` 的类，写一行类 docstring。
+3. 公开方法使用类型注解和默认值。
+4. 直接返回数据，或返回显式的 `data`/`error`/`code` 信封。
+5. 参考文件直接放在 `references/` 下。
+6. reflux UI 方法用 `@skill.island` 标记；不要期待它出现在 `scripts`。
+7. 技能自己的配置使用 `reskill.utils.config`。
+8. 先测 provider 和 catalog，再重启 reSKILL 重建树索引。
+9. `reskill-skill export` 只用于分发；`skill.py` 始终是事实源。
