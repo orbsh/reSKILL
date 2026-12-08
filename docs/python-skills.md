@@ -155,7 +155,11 @@ class Skill:
         return h.text(f"Hello, {props.get('name', 'world')}!", id="skill-greeting")
 ```
 
-An island method is registered only when a host `api` is available. It is excluded from `scripts`; it is a view registration, not a callable skill operation. Classic subprocess skills cannot use this decorator. This is also the concrete reason the Python format is host-side: a child process cannot call the host's `api.island`.
+An island method is collected only when a host `api` is available. The decorator itself is only a marker: `PythonSkill` discovers the marked method and calls `api.island(...)` during skill loading.
+
+Registration is two-stage. `api.island` does not mount anything immediately; it appends an `Island` declaration to the host contributions. `Contributions.apply(app)` later calls `app.island(...)` after `build_app` creates the reflux app, so the actual mount is deferred until the app exists.
+
+An island method is excluded from `scripts`; it is a view registration, not a callable skill operation. Classic subprocess skills cannot use this decorator. This still requires the Python callable to live in the host process: a child process cannot hand the host's contribution list a live bound method without a bridge.
 
 ## Exporting to the classic format
 

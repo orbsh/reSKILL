@@ -160,7 +160,11 @@ class Skill:
         return h.text(f"Hello, {props.get('name', 'world')}!", id="skill-greeting")
 ```
 
-只有宿主传入 `api` 时 island 才会注册。它不会进入 `scripts`；它是视图注册，不是可调用的技能操作。经典子进程技能不能使用这个装饰器。这也是 Python 格式必须在宿主侧的具体原因：子进程无法调用宿主的 `api.island`。
+只有宿主传入 `api` 时 island 方法才会被收集。装饰器本身只是标记：`PythonSkill` 发现带标记的方法，在技能加载时调用 `api.island(...)`。
+
+注册是两阶段的。`api.island` 不会立刻挂载任何东西；它把一条 `Island` 声明追加到宿主 contributions。`build_app` 创建 reflux app 后，`Contributions.apply(app)` 才调用 `app.island(...)`，所以真正的挂载延迟到 app 存在之后。
+
+island 方法不会进入 `scripts`；它是视图注册，不是可调用的技能操作。经典子进程技能不能使用这个装饰器。这仍然要求 Python callable 位于宿主进程内：子进程如果不做桥接，无法把活的 bound method 交给宿主的 contribution 列表。
 
 ## 导出为经典格式
 
