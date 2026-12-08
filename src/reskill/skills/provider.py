@@ -11,8 +11,7 @@ import structlog
 from reskill.core.ext.skill import SkillNotFound, SkillSpec
 from reskill.core.ext.tools import ToolSpec
 
-from .base import SkillFormat, SkillFormatError
-from .markers import CGI_MARKERS
+from .base import SkillFormat, SkillFormatConflictError, SkillFormatError
 from .registry import available_formats, detect_format
 
 logger = structlog.get_logger(__name__)
@@ -49,26 +48,29 @@ class SkillsProvider:
     def _scan_root(self, root: Path, formats: tuple[SkillFormat, ...]) -> None:
         if not root.is_dir():
             return
-        if self._is_skill(root):
+        if self._is_skill(root, formats):
             self._add(root, formats)
             return
         for item in sorted(root.iterdir()):
             if not item.is_dir():
                 continue
-            if self._is_skill(item):
+            if self._is_skill(item, formats):
                 self._add(item, formats)
                 continue
             nested = item / "skills"
             if nested.is_dir():
                 for child in sorted(nested.iterdir()):
-                    if child.is_dir() and self._is_skill(child):
+                    if child.is_dir() and self._is_skill(child, formats):
                         self._add(child, formats)
 
     @staticmethod
-    def _is_skill(directory: Path) -> bool:
-        return (directory / "skill.py").is_file() or any(
-            (directory / name).is_file() for name in (*CGI_MARKERS, "SKILL.md", "skill.md")
-        )
+    def _is_skill(directory: Path, formats: tuple[SkillFormat, ...]) -> bool:
+        """Ask the registered formats instead of maintaining a filename allow-list."""
+        try:
+            return detect_format(directory, formats) is not None
+        except SkillFormatConflictError:
+            # Let `_add` turn the conflict into a recorded provider error.
+            return True
 
     def _add(self, directory: Path, formats: tuple[SkillFormat, ...]) -> None:
         try:

@@ -28,12 +28,12 @@ import structlog
 from reskill.core.ext.skill import SkillNotFound, SkillSpec
 from reskill.core.ext.tools import ToolSpec
 from reskill.skills import (
-    CGI_MARKERS,
     ClassicSkillFormat,
     PythonSkillFormat,
     available_formats,
     detect_format,
 )
+from reskill.skills.base import SkillFormatConflictError
 
 logger = structlog.get_logger(__name__)
 
@@ -53,16 +53,9 @@ DEFAULT_PRUNE = (
     "target",
 )
 
-MARKERS = ("SKILL.md", "skill.md", "skill.py", *CGI_MARKERS)
-
-
 def _clip(text: str, limit: int) -> str:
     text = " ".join(text.split())
     return text if len(text) <= limit else f"{text[:limit].rstrip()}…"
-
-
-def _has_skill(directory: Path) -> bool:
-    return any((directory / name).is_file() for name in MARKERS)
 
 
 @dataclass(slots=True)
@@ -179,8 +172,16 @@ class SkillsTreeProvider:
             return formats
         return (ClassicSkillFormat(), PythonSkillFormat())
 
+    def _has_skill(self, directory: Path, formats: tuple[Any, ...]) -> bool:
+        """Ask the registered formats; a new format extension needs no provider edit."""
+        try:
+            return detect_format(directory, formats) is not None
+        except SkillFormatConflictError:
+            # Keep the directory visible so `_read_skill` records the conflict.
+            return True
+
     def _scan_base(self, base: Path, formats: tuple[Any, ...]) -> SkillNode | None:
-        skill_dirs = set(self._iter_skill_dirs(base))
+        skill_dirs = set(self._iter_skill_dirs(base, formats))
         if not skill_dirs:
             return None
 
@@ -196,7 +197,7 @@ class SkillsTreeProvider:
                     break
                 current = parent
 
-        root_has_skill = _has_skill(base)
+        root_has_skill = self._has_skill(base, formats)
         root_label = base.name or "root"
         children_map: dict[Path, list[Path]] = {directory: [] for directory in relevant}
         for directory in relevant:
@@ -237,7 +238,7 @@ class SkillsTreeProvider:
 
         return make(base)
 
-    def _iter_skill_dirs(self, base: Path):
+    def _iter_skill_dirs(self, base: Path, formats: tuple[Any, ...]):
         for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
             current = Path(dirpath)
             try:
@@ -250,7 +251,7 @@ class SkillsTreeProvider:
             )
             if self.max_depth is not None and depth >= self.max_depth:
                 dirnames[:] = []
-            if any(name in filenames for name in MARKERS):
+            if self._has_skill(current, formats):
                 yield current
 
     def _read_skill(self, directory: Path, formats: tuple[Any, ...]) -> tuple[str, Any | None]:
