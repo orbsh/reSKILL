@@ -24,23 +24,13 @@ from reskill.skills.runtime import CURRENT_RUNTIME
 
 from .base import SkillFormatError
 
-__all__ = ["PythonSkill", "PythonSkillFormat", "Skill", "entry", "expose", "island", "skill"]
-
-
-def expose(obj: Any) -> Any:
-    """Mark a method as an executable skill operation.
-
-    The canonical spelling is `@entry`; `@expose` is kept for older method markers. The Python format
-    discovers skill classes by their `Skill` base class. Methods must carry this marker to become
-    operations; unmarked methods are ordinary helpers.
-    """
-    setattr(obj, "__reskill_expose__", True)
-    return obj
+__all__ = ["PythonSkill", "PythonSkillFormat", "Skill", "entry", "island"]
 
 
 def entry(obj: Any) -> Any:
     """Mark a method as an LLM-callable skill entry point: `@entry`."""
-    return expose(obj)
+    setattr(obj, "__reskill_entry__", True)
+    return obj
 
 
 def _mark_island(fn: Any, name: str) -> Any:
@@ -66,21 +56,6 @@ def island(name: str | None = None):
         return _mark_island(fn, name or fn.__name__)
 
     return decorate
-
-
-class _SkillNamespace:
-    """Allow the legacy `@skill`, `@skill.island(...)`, and `@skill.expose` spellings."""
-
-    island = staticmethod(island)
-    expose = staticmethod(expose)
-    entry = staticmethod(entry)
-
-    def __call__(self, obj: Any) -> Any:
-        """Mark a method as an operation."""
-        return expose(obj)
-
-
-skill = _SkillNamespace()
 
 
 class Skill:
@@ -232,7 +207,7 @@ def _split_method_doc(doc: str) -> tuple[str, dict[str, str], str]:
 def _interface(cls: type) -> dict[str, Any]:
     methods: dict[str, Any] = {}
     for name, raw in inspect.getmembers(cls, predicate=inspect.isfunction):
-        if not getattr(raw, "__reskill_expose__", False):
+        if not getattr(raw, "__reskill_entry__", False):
             continue
         if name.startswith("_") or name in {"execute"}:
             continue
