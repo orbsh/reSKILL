@@ -2,3 +2,6 @@ name = "cgi"
 namespace = "cgi"
 api = 1
 entry = "extension.py"
+
+[setting]
+entry = "skill.php"

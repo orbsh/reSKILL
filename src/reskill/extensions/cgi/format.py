@@ -1,23 +1,22 @@
-"""The CGI skill format: run a directory's CGI/PHP entrypoint as a subprocess.
+"""The CGI skill format: run a directory's ``skill.php`` entrypoint as a PHP CGI subprocess.
 
-A CGI skill is a directory with one explicit entrypoint:
+A CGI skill is a directory with exactly one explicit entrypoint:
 
-- ``skill.cgi`` / ``index.cgi``: executable CGI scripts (any language with a shebang);
-- ``skill.php`` / ``index.php``: PHP files executed through ``php-cgi``.
+- ``skill.php``: PHP entrypoint executed through ``php-cgi``.
 
-The PHP runtime is deliberately not managed here. If ``php-cgi`` is not on ``PATH``, set an
-interpreter in ``skill.json`` (string or list) or install it; a missing runtime is reported as a
-skill execution error. Optional files:
+``skill.php`` is intended as a thin adapter: it can require existing project code and expose only
+the operations that should be callable by the agent. Set ``interpreter`` in ``skill.json`` when the
+PHP runtime is not ``php-cgi`` on ``PATH``; reSKILL does not install or configure PHP. Optional files:
 
-- ``SKILL.md``: description/frontmatter and instructions (an explicit CGI entrypoint wins over the
-  classic format when both are present);
+- ``SKILL.md``: description/frontmatter and instructions;
 - ``skill.json``: ``{"description": "...", "interpreter": ["php-cgi"]}``;
 - ``README.md``: fallback description/instructions;
 - ``references/``: documents returned by ``get_skill_reference``.
 
 The process receives a JSON payload on stdin (``skill``, ``args``, ``params``, ``context``) and
-normal CGI variables in the environment. Its stdout is parsed as CGI headers plus body; a JSON body
-is decoded into ``data``, otherwise the body is returned as text.
+normal CGI variables plus ``RESKILL_PROJECT_ROOT`` / ``RESKILL_SKILL_DIR`` in the environment. Its
+stdout is parsed as CGI headers plus body; a JSON body is decoded into ``data``, otherwise the body
+is returned as text.
 """
 
 from __future__ import annotations
@@ -32,15 +31,11 @@ from typing import Any
 
 from reskill.core.ext.skill import SkillNotFound, SkillSpec
 from reskill.skills.base import SkillFormatError
-from reskill.skills.markers import CGI_MARKERS
 
 
-def _entrypoint(directory: Path) -> Path | None:
-    for name in CGI_MARKERS:
-        path = directory / name
-        if path.is_file():
-            return path
-    return None
+def _entrypoint(directory: Path, name: str = "skill.php") -> Path | None:
+    path = directory / name
+    return path if path.is_file() else None
 
 
 def _frontmatter(text: str) -> tuple[dict[str, Any], str]:
@@ -283,6 +278,8 @@ class CGISkill:
                 "SERVER_PROTOCOL": "HTTP/1.1",
                 "SERVER_SOFTWARE": "reskill",
                 "RESKILL_SKILL": self.spec.name,
+                "RESKILL_SKILL_DIR": str(self.directory),
+                "RESKILL_PROJECT_ROOT": os.getcwd(),
                 # php-cgi in CGI mode expects this even when SCRIPT_FILENAME is set.
                 "REDIRECT_STATUS": "1",
             }
@@ -333,15 +330,18 @@ class CGISkill:
 
 
 class CGISkillFormat:
-    """A CGI/PHP entrypoint is the skill."""
+    """A ``skill.php`` entrypoint is the skill."""
 
     name = "cgi"
 
+    def __init__(self, entry: str = "skill.php") -> None:
+        self.entry = entry
+
     def detect(self, directory: Path) -> bool:
-        return _entrypoint(directory) is not None
+        return _entrypoint(directory, self.entry) is not None
 
     def load(self, directory: Path, *, api: Any = None) -> CGISkill:
-        entry = _entrypoint(directory)
+        entry = _entrypoint(directory, self.entry)
         if entry is None:
-            raise SkillFormatError(f"{directory}: no CGI entrypoint found")
+            raise SkillFormatError(f"{directory}: no {self.entry} entrypoint found")
         return CGISkill(directory, entry, api=api)

@@ -6,4 +6,4 @@ recognize a CGI/PHP entrypoint without importing the optional CGI extension.
 
 from __future__ import annotations
 
-CGI_MARKERS = ("skill.cgi", "index.cgi", "skill.php", "index.php")
+CGI_MARKERS = ("skill.php",)

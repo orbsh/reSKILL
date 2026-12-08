@@ -23,7 +23,7 @@ class SkillFormat(Protocol):
 - `detect` only inspects the directory layout and does not load;
 - `load` turns the directory into a `LoadedSkill` exposing `spec`, `read(kind, path)`, and `execute(...)`;
 - `SkillsProvider` calls every registered format for each directory; exactly one match is loaded. Multiple matches are a configuration error and raise a conflict instead of guessing by order;
-- Built-in formats are `python` (`skill.py`), `classic` (`SKILL.md`/`skill.md`), and the extension-owned `cgi` (`skill.cgi` / `index.php`);
+- Built-in formats are `python` (`skill.py`), `classic` (`SKILL.md`/`skill.md`), and the extension-owned `cgi` (`skill.php`);
 - Formats may live in an extension: `cgi` is implemented by `src/reskill/extensions/cgi/`, registers itself with `api.skill_format`, and requires no edit to `skills` or `skills_tree`;
 - A format extension must be enabled before the provider extension scans its roots, because providers build their catalogs during `register(api)`.
 
@@ -33,7 +33,7 @@ class SkillFormat(Protocol):
 
 - `classic`: language-neutral; scripts run in a subprocess; interactive forms still use the declarative view adapter from §4.4.
 - `python`: trusted first-party code executed in the host process; the class docstring is the description, and public methods generate `scripts` and `interface`. Synchronous methods run in a thread; asynchronous methods run in a separate event loop. `@skill.island` is only a registration marker that ultimately calls `api.island`; it does not create another MVVM runtime.
-- `cgi`: a CGI/PHP entrypoint (`skill.cgi`, `index.cgi`, `skill.php`, or `index.php`) runs as a subprocess with standard CGI variables and a JSON stdin payload. `SKILL.md` is metadata when present; an explicit CGI entrypoint wins over the classic format. PHP runtime installation and configuration are outside reSKILL; a missing interpreter is an execution error.
+- `cgi`: only `skill.php` is an entrypoint. It runs as a subprocess with standard CGI variables, a JSON stdin payload, and `RESKILL_PROJECT_ROOT` / `RESKILL_SKILL_DIR`; this lets the file require existing project code and expose selected operations. `SKILL.md` is metadata when present and the entrypoint wins over the classic format. The entry name is configured as `entry` in `[extension.cgi]`. PHP runtime installation and configuration are outside reSKILL; a missing interpreter is an execution error.
 - A directory containing both `skill.py` and `SKILL.md` is an error. A Python-format directory remains the single source of truth; when classic distribution is needed, use `reskill-skill export` to generate a separate directory.
 
 ## Consequences

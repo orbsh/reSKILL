@@ -23,7 +23,7 @@ class SkillFormat(Protocol):
 - `detect` 只判断目录布局，不做加载；
 - `load` 把目录变成 `LoadedSkill`，统一暴露 `spec`、`read(kind, path)`、`execute(...)`；
 - `SkillsProvider` 对每个目录调用所有已注册格式，恰好一个匹配才加载；多个匹配是配置错误，直接报冲突，不按顺序猜；
-- 内置 `python`（`skill.py`）、`classic`（`SKILL.md`/`skill.md`）与扩展自带的 `cgi`（`skill.cgi` / `index.php`）格式；
+- 内置 `python`（`skill.py`）、`classic`（`SKILL.md`/`skill.md`）与扩展自带的 `cgi`（`skill.php`）格式；
 - 格式可以放在扩展里：`cgi` 由 `src/reskill/extensions/cgi/` 实现，自己调用 `api.skill_format` 注册，不需要修改 `skills` 或 `skills_tree`；
 - 格式扩展必须先于 provider 扩展启用，因为 provider 在 `register(api)` 阶段就会扫描并建 catalog。
 
@@ -33,7 +33,7 @@ class SkillFormat(Protocol):
 
 - `classic`：语言无关，脚本在子进程执行；表单等交互仍走 §4.4 的声明式 view 适配层。
 - `python`：受信任的第一方代码，在宿主进程执行；类文档字符串描述，公开方法生成 `scripts` 与 `interface`。同步方法用线程，异步方法在独立事件循环执行。`@skill.island` 只是注册标记，最终调用 `api.island`，不另建 MVVM 运行时。
-- `cgi`：以 CGI/PHP 入口（`skill.cgi`、`index.cgi`、`skill.php` 或 `index.php`）为技能，子进程带标准 CGI 变量和 JSON stdin 运行。有 `SKILL.md` 时作为元数据；显式 CGI 入口优先于 classic 格式。PHP 运行时的安装和配置不属于 reSKILL；解释器缺失按执行错误返回。
+- `cgi`：只把 `skill.php` 作为入口，子进程带标准 CGI 变量、JSON stdin，以及 `RESKILL_PROJECT_ROOT` / `RESKILL_SKILL_DIR`；因此文件可以 require 现有项目代码，只暴露指定的操作。有 `SKILL.md` 时作为元数据，入口优先于 classic 格式。入口名通过 `[extension.cgi]` 的 `entry` 配置。PHP 运行时的安装和配置不属于 reSKILL；解释器缺失按执行错误返回。
 - 同一目录同时有 `skill.py` 和 `SKILL.md` 是错误。Python 格式目录保持唯一事实源；需要经典分发时用 `reskill-skill export` 生成到独立目录。
 
 ## 后果

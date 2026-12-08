@@ -25,7 +25,7 @@ Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2
 | Agent | `reskill.core` | LLM tool loop, event stream, and session binding; no dependency on an HTTP framework |
 | Extensions | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.uplink` / `api.shell` / `api.login` / `api.skill_format`; chat, auth, cgi, skills_tree, and settings are themselves extensions |
 | Skills | `reskill/extensions/skills` (built-in) | Flat provider: `skill.py` / `SKILL.md` type detection, loading, and execution; Python skills can be exported to the classic format |
-| CGI format | `reskill/extensions/cgi` (built-in) | Extension-owned `SkillFormat`: `skill.cgi` / `index.php` entrypoints; CGI environment and JSON stdin; PHP runtime is external |
+| CGI format | `reskill/extensions/cgi` (built-in) | Extension-owned `SkillFormat`: only `skill.php`; CGI environment and JSON stdin; PHP runtime is external |
 | Skill tree | `reskill/extensions/skills_tree` (built-in) | Hierarchical provider: branch descriptions in the prompt, leaf names only, BM25 discovery over leaf descriptions |
 | Settings | `reskill/extensions/settings` (built-in) | Page-options editor for core.css tokens; throttled persistence in `.reskill-settings.json` |
 | Auth | `reskill/extensions/auth` (built-in) | The static/token verification flow and login view in `flow.py`; reflux stores identity and tokens |
@@ -120,11 +120,10 @@ The provider detects the type first, then loads the directory with the matching 
 |---|---|---|
 | `skill.py` | Python class | Trusted, in-process; `@skill.island` can register a reflux island |
 | `SKILL.md` / `skill.md` | Classic language-neutral format | Subprocess `scripts/`; `references/` read on demand |
-| `skill.cgi` / `index.cgi` | CGI entrypoint | Subprocess with CGI variables and JSON stdin; any executable script |
-| `skill.php` / `index.php` | CGI/PHP entrypoint | Subprocess through `php-cgi` (or `skill.json` interpreter); runtime is external |
+| `skill.php` | CGI/PHP entrypoint | Subprocess through `php-cgi` (or `skill.json` interpreter); runtime is external; the adapter can require exposed project code |
 | Both `skill.py` and `SKILL.md` | Conflict | Refuse to load; never guess a priority |
 
-A CGI/PHP entrypoint is an extension-owned format (`extensions/cgi`), not code inside `skills`. Enable `cgi` before `skills_tree` or `skills`; the format extension only registers the format and does not edit the provider. When `SKILL.md` and a CGI entrypoint coexist, the entrypoint wins and `SKILL.md` supplies metadata.
+The CGI/PHP format is an extension-owned format (`extensions/cgi`), not code inside `skills`. It claims only `skill.php`; the entry name is configured as `[extension.cgi] entry = "skill.php"`. Enable `cgi` before `skills_tree` or `skills`; the format extension only registers the format and does not edit the provider. `skill.php` can `require` existing project code; reSKILL passes `RESKILL_PROJECT_ROOT` and `RESKILL_SKILL_DIR`. When `SKILL.md` and `skill.php` coexist, the entrypoint wins and `SKILL.md` supplies metadata.
 
 For the Python format, the class name prefers `Skill`; otherwise the first public class is used. The class docstring is the description, and public methods plus type annotations generate the interface. More formats can be registered from an extension with `api.skill_format(...)`; the format interface is only `detect(directory)` and `load(directory)`.
 
