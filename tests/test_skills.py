@@ -96,7 +96,14 @@ class OrderSkill:
 
     @skill
     def quote(self, item_id: str) -> dict:
-        """Quote an item."""
+        """Quote an item.
+
+        Args:
+            item_id: Public item identifier.
+
+        Returns:
+            The quote payload with the requested item.
+        """
         return {"item_id": item_id}
 
     def helper(self) -> str:
@@ -122,6 +129,10 @@ class OrderSkill:
             self.assertEqual(spec.scripts, ["quote"])
             self.assertIn("quote", spec.interface["methods"])
             self.assertEqual(spec.metadata["islands"], ["shipping"])
+            method = spec.interface["methods"]["quote"]
+            self.assertEqual(method["parameters"][0]["description"], "Public item identifier.")
+            self.assertEqual(method["returns"]["type"], "dict")
+            self.assertEqual(method["returns"]["description"], "The quote payload with the requested item.")
 
             result = asyncio.run(
                 provider.execute(

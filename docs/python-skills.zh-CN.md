@@ -59,6 +59,8 @@ loader 只考虑用 `@skill`（或 `@expose`）标记的类，只有同样标记
 
 用 `@skill` 标记的方法才是可执行操作；名字以 `_` 开头或保留名 `execute` 除外。没有标记的方法只是普通 Python 辅助方法，不会出现在 `SkillSpec.scripts` 或生成的 interface 里。provider 把这些标记方法放进 `scripts`，`run_skill_script` 调用其中一个。
 
+方法 docstring 可以使用 Google 风格的 `Args:` 和 `Returns:` 段。描述会写入 `interface.methods.<name>.parameters[].description` 和 `.returns.description`；参数类型和返回类型来自类型注解，不从 docstring 文本解析。`ctx` 是注入参数，不会出现在参数列表或返回元数据中。
+
 技能有多个标记方法时，用 `run` 作为默认操作：
 
 ```python

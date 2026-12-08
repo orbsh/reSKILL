@@ -105,6 +105,53 @@ def _method_doc(method: Any) -> str:
     return inspect.getdoc(method) or ""
 
 
+_DOC_SECTION = re.compile(
+    r"^(Args|Arguments|Parameters|Returns?|Raises|Examples?|Notes?):\s*$", re.IGNORECASE
+)
+
+
+def _split_method_doc(doc: str) -> tuple[str, dict[str, str], str]:
+    """Split a Google-style method docstring into summary, parameter docs and return doc.
+
+    Types are not parsed from the docstring: the function signature is authoritative. The docstring
+    contributes only human-readable descriptions, including the parameter and return descriptions.
+    """
+    summary: list[str] = []
+    params: dict[str, str] = {}
+    returns: list[str] = []
+    section: str | None = None
+    current_param: str | None = None
+    for raw in doc.splitlines():
+        text = raw.strip()
+        if not text:
+            continue
+        heading = _DOC_SECTION.match(text)
+        if heading:
+            name = heading.group(1).lower()
+            if name in {"args", "arguments", "parameters"}:
+                section = "args"
+            elif name.startswith("return"):
+                section = "returns"
+            else:
+                section = "other"
+            current_param = None
+            continue
+        if section == "args":
+            match = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.*)$", text)
+            if match:
+                param_name = match.group(1)
+                if param_name:
+                    current_param = param_name
+                    params[param_name] = match.group(2).strip()
+            elif current_param:
+                params[current_param] = f"{params[current_param]} {text}".strip()
+        elif section == "returns":
+            returns.append(text)
+        elif section is None:
+            summary.append(text)
+    return "\n".join(summary).strip(), params, " ".join(returns).strip()
+
+
 def _interface(cls: type) -> dict[str, Any]:
     methods: dict[str, Any] = {}
     for name, raw in inspect.getmembers(cls, predicate=inspect.isfunction):
@@ -117,6 +164,7 @@ def _interface(cls: type) -> dict[str, Any]:
             hints = get_type_hints(raw)
         except Exception:  # noqa: BLE001 - annotations are optional metadata
             hints = {}
+        description, param_docs, return_doc = _split_method_doc(_method_doc(raw))
         parameters = []
         for pname, param in sig.parameters.items():
             if pname in {"self", "cls", "ctx"}:
@@ -126,15 +174,21 @@ def _interface(cls: type) -> dict[str, Any]:
                 {
                     "name": pname,
                     "type": _type_name(annotation),
+                    "description": param_docs.get(pname, ""),
                     "required": param.default is inspect.Parameter.empty,
                     "default": None
                     if param.default is inspect.Parameter.empty
                     else param.default,
                 }
             )
+        returns_annotation = hints.get("return", sig.return_annotation)
         methods[name] = {
-            "description": _method_doc(raw),
+            "description": description,
             "parameters": parameters,
+            "returns": {
+                "type": _type_name(returns_annotation),
+                "description": return_doc,
+            },
         }
     return {"description": inspect.getdoc(cls) or "", "methods": methods}
 
@@ -146,6 +200,23 @@ def _instructions(name: str, cls: type, interface: dict[str, Any]) -> str:
         lines.extend(["", "## Methods"])
         for method_name, method in methods.items():
             lines.extend(["", f"### `{method_name}`", "", method.get("description", "")])
+            parameters = method.get("parameters", [])
+            if parameters:
+                lines.extend(["", "Parameters:"])
+                for parameter in parameters:
+                    required = "required" if parameter.get("required") else "optional"
+                    detail = parameter.get("description", "")
+                    lines.append(
+                        f"- `{parameter['name']}` ({parameter['type']}, {required}): {detail}"
+                    )
+            returns = method.get("returns", {})
+            if returns.get("type") or returns.get("description"):
+                lines.extend(
+                    [
+                        "",
+                        f"Returns `{returns.get('type', 'any')}`: {returns.get('description', '')}",
+                    ]
+                )
     return "\n".join(lines).strip()
 
 

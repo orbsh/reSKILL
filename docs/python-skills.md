@@ -59,6 +59,8 @@ The loader only considers classes marked with `@skill` (or `@expose`), and only 
 
 Every method marked with `@skill` is an executable operation, unless its name starts with `_` or is the reserved name `execute`. Unmarked methods are ordinary Python helpers and do not appear in `SkillSpec.scripts` or the generated interface. The provider exposes marked methods as `scripts`; `run_skill_script` calls one of them.
 
+Method docstrings may use the Google-style `Args:` and `Returns:` sections. The descriptions are attached to `interface.methods.<name>.parameters[].description` and `.returns.description`; parameter and return types come from the annotations, never from the docstring text. `ctx` is injected and is omitted from both the parameters and the return metadata.
+
 Use `run` as the default operation when a skill has several marked methods:
 
 ```python
