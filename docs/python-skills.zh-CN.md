@@ -61,21 +61,18 @@ loader 只考虑用 `@skill`（或 `@expose`）标记的类，只有同样标记
 
 方法 docstring 可以使用 Google 风格的 `Args:` 和 `Returns:` 段。描述会写入 `interface.methods.<name>.parameters[].description` 和 `.returns.description`；参数类型和返回类型来自类型注解，不从 docstring 文本解析。`ctx` 是注入参数，不会出现在参数列表或返回元数据中。
 
-更推荐把描述直接挂在类型注解上，这样参数名不用再写一遍：
+磁盘上的 `skill.py` 最干净的写法是参数行尾注释：参数名只在签名里出现一次，类型保持注解，描述就在默认值旁边，不用在两处保持同步：
 
 ```python
-from typing import Annotated
-
-
 def lookup(
     self,
-    order_id: Annotated[str, "公开订单号。"],
-    limit: Annotated[int, "最多返回行数。"] = 1,
-) -> Annotated[dict, "匹配的订单行。"]:
-    ...
+    order_id: str,  # 公开订单号。
+    limit: int = 1,  # 最多返回行数。
+) -> dict:  # 匹配的订单行。
+    """查询订单。"""
 ```
 
-`Annotated` 元数据优先于 `Args:`/`Returns:` 里的描述；带 `.description` 属性的元数据对象也可以。
+loader 会从 `skill.py` 读取这些注释。`Annotated[T, "描述"]` 也支持且优先；`Returns:` docstring 也可以；同一种技能内保持一致。
 
 技能有多个标记方法时，用 `run` 作为默认操作：
 

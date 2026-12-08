@@ -98,6 +98,48 @@ def _annotation_description(annotation: Any) -> str:
     return ""
 
 
+def _source_method_docs(method: Any, sig: inspect.Signature) -> tuple[dict[str, str], str]:
+    """Read `# ...` comments next to a method's parameters and return annotation.
+
+    Comments are not runtime metadata, but they are the least repetitive place to document a typed
+    parameter: the name appears once in the signature, the type stays an annotation, and the prose
+    sits beside the default. `inspect.getsource` is available for local `skill.py` modules; a dynamically
+    compiled method falls back to the docstring parser.
+    """
+    try:
+        source = inspect.getsource(method)
+    except (OSError, TypeError):
+        return {}, ""
+    docs: dict[str, str] = {}
+    return_doc = ""
+    pending_comment: str | None = None
+    in_signature = False
+    for raw_line in source.splitlines():
+        if not in_signature:
+            if re.search(r"\bdef\s+", raw_line):
+                in_signature = True
+            else:
+                continue
+        code, _, comment = raw_line.partition("#")
+        code = code.rstrip()
+        comment = comment.strip()
+        if not code and comment:
+            pending_comment = comment
+            continue
+        for pname in sig.parameters:
+            if re.match(rf"^\s*{re.escape(pname)}\s*:", code):
+                description = comment or pending_comment
+                if description:
+                    docs[pname] = description
+                pending_comment = None
+                break
+        if comment and ("->" in code or re.match(r"^\s*\)\s*:", code)):
+            return_doc = comment
+        if re.match(r"^\s*\)\s*(?:->.*)?:", code):
+            break
+    return docs, return_doc
+
+
 def _coerce(value: Any, annotation: Any) -> Any:
     if annotation is inspect.Parameter.empty or value is None:
         return value
@@ -180,6 +222,7 @@ def _interface(cls: type) -> dict[str, Any]:
         except Exception:  # noqa: BLE001 - annotations are optional metadata
             hints = {}
         description, param_docs, return_doc = _split_method_doc(_method_doc(raw))
+        source_param_docs, source_return_doc = _source_method_docs(raw, sig)
         parameters = []
         for pname, param in sig.parameters.items():
             if pname in {"self", "cls", "ctx"}:
@@ -190,6 +233,7 @@ def _interface(cls: type) -> dict[str, Any]:
                     "name": pname,
                     "type": _type_name(annotation),
                     "description": _annotation_description(annotation)
+                    or source_param_docs.get(pname, "")
                     or param_docs.get(pname, ""),
                     "required": param.default is inspect.Parameter.empty,
                     "default": None
@@ -203,7 +247,9 @@ def _interface(cls: type) -> dict[str, Any]:
             "parameters": parameters,
             "returns": {
                 "type": _type_name(returns_annotation),
-                "description": _annotation_description(returns_annotation) or return_doc,
+                "description": _annotation_description(returns_annotation)
+                or source_return_doc
+                or return_doc,
             },
         }
     return {"description": inspect.getdoc(cls) or "", "methods": methods}
