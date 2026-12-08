@@ -36,6 +36,7 @@ The core is already decoupled from FastAPI: `engine/`, `ext/`, `session.py`, and
 | Auth | `reskill/extensions/auth/` (built-in) | reflux login seam, credential verification, user information |
 | Chat | `reskill/extensions/chat/` (built-in) | Session page, islands, and adaptation of agent events to slots |
 | Skills | `reskill/extensions/skills` + `reskill/skills/` | Format detection, loading, execution, prompts, and tools; the flat provider |
+| CGI format | `reskill/extensions/cgi/` | Extension-owned CGI/PHP format; registers itself, no provider edits |
 | Skill tree | `reskill/extensions/skills_tree/` | Hierarchical prompt, leaf-name index, BM25 discovery, and dynamic loading |
 | Views | `reskill/views/` | Native node construction: messages, forms, tables, charts, tool state |
 | Store | `reskill/store.py` | Sessions, messages, native view nodes, history reads |

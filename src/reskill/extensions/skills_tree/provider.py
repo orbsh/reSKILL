@@ -27,7 +27,13 @@ import structlog
 
 from reskill.core.ext.skill import SkillNotFound, SkillSpec
 from reskill.core.ext.tools import ToolSpec
-from reskill.skills import ClassicSkillFormat, PythonSkillFormat, available_formats, detect_format
+from reskill.skills import (
+    CGI_MARKERS,
+    ClassicSkillFormat,
+    PythonSkillFormat,
+    available_formats,
+    detect_format,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -47,7 +53,7 @@ DEFAULT_PRUNE = (
     "target",
 )
 
-MARKERS = ("SKILL.md", "skill.md", "skill.py")
+MARKERS = ("SKILL.md", "skill.md", "skill.py", *CGI_MARKERS)
 
 
 def _clip(text: str, limit: int) -> str:

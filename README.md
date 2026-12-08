@@ -6,7 +6,7 @@ reSKILL is an agent application on reflux: pages, routing, devices, connections,
 
 It keeps no FastAPI, exposes no OpenAI-compatible API, and maintains no second frontend. The browser protocol, authentication, session entry, and UI output all belong to reSKILL's own reflux application.
 
-Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2 authentication has landed; features are now extensions: packaged built-ins `chat` (page, island, uplink), `auth` (login seam), `skills_tree` (hierarchical skill provider), and `settings` (page-options editor). The flat `skills` provider remains available as an alternative. Real writes from the memory extension have not yet been integration-tested. This document, together with `docs/DESIGN.md`, `docs/PLAN.md`, and `docs/adr/`, is the basis for further implementation.
+Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2 authentication has landed; features are now extensions: packaged built-ins `chat` (page, island, uplink), `auth` (login seam), `cgi` (CGI/PHP format), `skills_tree` (hierarchical skill provider), and `settings` (page-options editor). The flat `skills` provider remains available as an alternative. Real writes from the memory extension have not yet been integration-tested. This document, together with `docs/DESIGN.md`, `docs/PLAN.md`, and `docs/adr/`, is the basis for further implementation.
 
 ## Position
 
@@ -23,8 +23,9 @@ Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2
 | Pages and connections | reflux | Routing, shell, device, socket, slots, and frames; pages are the composition root |
 | View models | reflux `@app.island` | Each island has its own scope, signals, and lifecycle; it can be placed at any node position |
 | Agent | `reskill.core` | LLM tool loop, event stream, and session binding; no dependency on an HTTP framework |
-| Extensions | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.uplink` / `api.shell` / `api.login` / `api.skill_format`; chat, auth, skills_tree, and settings are themselves extensions |
+| Extensions | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.uplink` / `api.shell` / `api.login` / `api.skill_format`; chat, auth, cgi, skills_tree, and settings are themselves extensions |
 | Skills | `reskill/extensions/skills` (built-in) | Flat provider: `skill.py` / `SKILL.md` type detection, loading, and execution; Python skills can be exported to the classic format |
+| CGI format | `reskill/extensions/cgi` (built-in) | Extension-owned `SkillFormat`: `skill.cgi` / `index.php` entrypoints; CGI environment and JSON stdin; PHP runtime is external |
 | Skill tree | `reskill/extensions/skills_tree` (built-in) | Hierarchical provider: branch descriptions in the prompt, leaf names only, BM25 discovery over leaf descriptions |
 | Settings | `reskill/extensions/settings` (built-in) | Page-options editor for core.css tokens; throttled persistence in `.reskill-settings.json` |
 | Auth | `reskill/extensions/auth` (built-in) | The static/token verification flow and login view in `flow.py`; reflux stores identity and tokens |
@@ -40,7 +41,7 @@ reSKILL (reflux App)
   ├─ page: routing + shell + h.island(...)
   ├─ island: forms / charts / messages / tool state
   ├─ agent adapter: LLMAgent.arun() → slot writes
-  └─ extensions: skills_tree / memory / history
+  └─ extensions: cgi / skills_tree / memory / history
         │
         └─ PostgreSQL
 ```
@@ -49,15 +50,15 @@ Classic skill scripts remain subprocesses. `skill.py` is the trusted in-process 
 
 ## Extensions
 
-Extension roots belong to the project; reSKILL ships `auth`, `chat`, `skills`, `skills_tree`, and `settings` in the package. `[extensions]` in `config.toml` is the enablement source:
+Extension roots belong to the project; reSKILL ships `auth`, `chat`, `cgi`, `skills`, `skills_tree`, and `settings` in the package. `[extensions]` in `config.toml` is the enablement source:
 
 ```toml
 [extensions]
 paths = ["extensions"]
-enabled = ["auth", "chat", "skills_tree", "settings", "hello"]
+enabled = ["auth", "chat", "cgi", "skills_tree", "settings", "hello"]
 ```
 
-Load order: project `paths` are searched first, then packaged built-ins. A project can therefore provide its own `extensions/hello`; if a project defines `auth`, `chat`, `skills`, `skills_tree`, or `settings` with the same name, the project version overrides the built-in. Two extensions with the same name in the same project layer raise an error instead of silently picking one. `extensions.path` is the legacy single-root field and remains supported; new projects should use `paths`.
+Load order: project `paths` are searched first, then packaged built-ins. A project can therefore provide its own `extensions/hello`; if a project defines `auth`, `cgi`, `chat`, `skills`, `skills_tree`, or `settings` with the same name, the project version overrides the built-in. Two extensions with the same name in the same project layer raise an error instead of silently picking one. `extensions.path` is the legacy single-root field and remains supported; new projects should use `paths`.
 
 An extension declares default configuration in its own `ext.toml`:
 
@@ -119,7 +120,11 @@ The provider detects the type first, then loads the directory with the matching 
 |---|---|---|
 | `skill.py` | Python class | Trusted, in-process; `@skill.island` can register a reflux island |
 | `SKILL.md` / `skill.md` | Classic language-neutral format | Subprocess `scripts/`; `references/` read on demand |
-| Both present | Conflict | Refuse to load; never guess a priority |
+| `skill.cgi` / `index.cgi` | CGI entrypoint | Subprocess with CGI variables and JSON stdin; any executable script |
+| `skill.php` / `index.php` | CGI/PHP entrypoint | Subprocess through `php-cgi` (or `skill.json` interpreter); runtime is external |
+| Both `skill.py` and `SKILL.md` | Conflict | Refuse to load; never guess a priority |
+
+A CGI/PHP entrypoint is an extension-owned format (`extensions/cgi`), not code inside `skills`. Enable `cgi` before `skills_tree` or `skills`; the format extension only registers the format and does not edit the provider. When `SKILL.md` and a CGI entrypoint coexist, the entrypoint wins and `SKILL.md` supplies metadata.
 
 For the Python format, the class name prefers `Skill`; otherwise the first public class is used. The class docstring is the description, and public methods plus type annotations generate the interface. More formats can be registered from an extension with `api.skill_format(...)`; the format interface is only `detect(directory)` and `load(directory)`.
 
@@ -210,7 +215,7 @@ uv run reskill --port 8000
 - `examples/demo/skills/hello_py/`: a Python `skill.py` class; `greet` is an operation and `greeting` is a `@skill.island`.
 - `examples/demo/skills/hello_md/`: a classic `SKILL.md` + `scripts/run.py`; the script runs in a subprocess.
 
-`auth`, `chat`, `skills_tree`, and `settings` come from the packaged built-ins; `hello` comes from the project directory. Project and built-in extensions are merged by name, with the project taking precedence.
+`auth`, `cgi`, `chat`, `skills_tree`, and `settings` come from the packaged built-ins; `hello` comes from the project directory. Project and built-in extensions are merged by name, with the project taking precedence.
 
 ## Exporting Python skills
 

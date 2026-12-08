@@ -1,0 +1,4 @@
+name = "cgi"
+namespace = "cgi"
+api = 1
+entry = "extension.py"

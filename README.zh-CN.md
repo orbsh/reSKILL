@@ -6,7 +6,7 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 
 它不保留 FastAPI，不提供 OpenAI 兼容 API，也不维护第二套前端。浏览器协议、认证、会话入口和 UI 输出都归 reSKILL 自己的 reflux 应用。
 
-当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 的认证已落地；功能已经改为扩展：包内 built-in `chat`（页面、island、uplink）、`auth`（login seam）、`skills_tree`（树形技能 provider）和 `settings`（页面选项设置）。扁平的 `skills` provider 仍作为替代保留。记忆扩展的真实写入尚未做集成测试。本文与 `docs/DESIGN.zh-CN.md`、`docs/PLAN.zh-CN.md`、`docs/adr/` 是后续实现的依据。
+当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 的认证已落地；功能已经改为扩展：包内 built-in `chat`（页面、island、uplink）、`auth`（login seam）、`cgi`（CGI/PHP 格式）、`skills_tree`（树形技能 provider）和 `settings`（页面选项设置）。扁平的 `skills` provider 仍作为替代保留。记忆扩展的真实写入尚未做集成测试。本文与 `docs/DESIGN.zh-CN.md`、`docs/PLAN.zh-CN.md`、`docs/adr/` 是后续实现的依据。
 
 ## 定位
 
@@ -23,8 +23,9 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 | 页面与连接 | reflux | 路由、shell、device、socket、槽与帧；页面是组合根 |
 | 视图模型 | reflux `@app.island` | 每个 island 有自己的作用域、信号、生命周期，可嵌在任意节点位置 |
 | Agent | `reskill.core` | LLM 工具循环、事件流、会话绑定，不依赖 HTTP 框架 |
-| 扩展 | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.uplink` / `api.shell` / `api.login` / `api.skill_format`；聊天、认证、技能树和设置本身就是扩展 |
+| 扩展 | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.uplink` / `api.shell` / `api.login` / `api.skill_format`；chat、auth、cgi、skills_tree、settings 自身就是扩展 |
 | 技能（扁平） | `reskill/extensions/skills`（内置） | `skill.py` / `SKILL.md` 类型检测、加载、执行；Python 技能可导出为经典格式 |
+| CGI 格式 | `reskill/extensions/cgi`（内置） | 扩展自带的 `SkillFormat`：`skill.cgi` / `index.php` 入口；CGI 环境 + JSON stdin；PHP 运行时外部提供 |
 | 技能树 | `reskill/extensions/skills_tree`（内置） | 树形 provider：枝节点描述进 prompt，叶节点只放名字，叶描述用 BM25 发现 |
 | 设置 | `reskill/extensions/settings`（内置） | core.css 令牌的页面选项编辑器；节流写入 `.reskill-settings.json` |
 | 认证 | `reskill/extensions/auth/`（内置） | `flow.py` 的 static/token 校验流程与登录视图；reflux 保存身份和 token |
@@ -40,7 +41,7 @@ reSKILL（reflux App）
   ├─ page: 路由 + shell + h.island(...)
   ├─ island: 表单 / 图表 / 消息 / 工具状态
   ├─ agent adapter: LLMAgent.arun() → 槽写入
-  └─ extensions: skills_tree / memory / history
+  └─ extensions: cgi / skills_tree / memory / history
         │
         └─ PostgreSQL
 ```
@@ -49,15 +50,15 @@ reSKILL（reflux App）
 
 ## 扩展
 
-扩展根目录属于项目；reSKILL 包内自带 `auth`、`chat`、`skills`、`skills_tree`、`settings`。`config.toml` 的 `[extensions]` 是启用来源：
+扩展根目录属于项目；reSKILL 包内自带 `auth`、`cgi`、`chat`、`skills`、`skills_tree`、`settings`。`config.toml` 的 `[extensions]` 是启用来源：
 
 ```toml
 [extensions]
 paths = ["extensions"]
-enabled = ["auth", "chat", "skills_tree", "settings", "hello"]
+enabled = ["auth", "chat", "cgi", "skills_tree", "settings", "hello"]
 ```
 
-加载顺序是：先查项目 `paths`，再查包内 built-ins。因此项目可以提供自己的 `extensions/hello`；如果项目里出现同名 `auth`、`chat`、`skills`、`skills_tree` 或 `settings`，项目版本覆盖内置版本。同一项目层里出现两个同名扩展会报错，不会静默选一个。`extensions.path` 是旧的单路径字段，仍兼容；新项目用 `paths`。
+加载顺序是：先查项目 `paths`，再查包内 built-ins。因此项目可以提供自己的 `extensions/hello`；如果项目里出现同名 `auth`、`cgi`、`chat`、`skills`、`skills_tree` 或 `settings`，项目版本覆盖内置版本。同一项目层里出现两个同名扩展会报错，不会静默选一个。`extensions.path` 是旧的单路径字段，仍兼容；新项目用 `paths`。
 
 扩展在自己的 `ext.toml` 中声明默认配置：
 
@@ -119,7 +120,11 @@ provider 先做类型检测，再按格式加载；目录只能命中一个格�
 |---|---|---|
 | `skill.py` | Python 类 | 受信任、进程内；`@skill.island` 可注册 reflux island |
 | `SKILL.md` / `skill.md` | 经典语言无关格式 | 子进程 `scripts/`；`references/` 按需读取 |
-| 两者同时存在 | 冲突 | 拒绝加载，不猜优先级 |
+| `skill.cgi` / `index.cgi` | CGI 入口 | 子进程带 CGI 变量与 JSON stdin；任意可执行脚本 |
+| `skill.php` / `index.php` | CGI/PHP 入口 | 通过 `php-cgi`（或 `skill.json` 指定的解释器）子进程执行；运行时外部安装 |
+| `skill.py` 与 `SKILL.md` 同时存在 | 冲突 | 拒绝加载，不猜优先级 |
+
+CGI/PHP 入口是扩展自带的格式（`extensions/cgi`），不在 `skills` 扩展里实现。启用 `cgi` 要先于 `skills_tree` 或 `skills`；格式扩展只注册格式，不改 provider。`SKILL.md` 与 CGI 入口同时存在时，入口优先，`SKILL.md` 作为元数据。
 
 Python 格式的类名优先 `Skill`，否则取第一个公开类；类文档字符串是描述，公开方法和类型标注生成接口。更多格式可以在扩展里用 `api.skill_format(...)` 注册，接口只有 `detect(directory)` 和 `load(directory)` 两个方法。
 
@@ -210,7 +215,7 @@ uv run reskill --port 8000
 - `examples/demo/skills/hello_py/`：`skill.py` Python 类，`greet` 是操作，`greeting` 是 `@skill.island`。
 - `examples/demo/skills/hello_md/`：经典 `SKILL.md` + `scripts/run.py`，脚本在子进程执行。
 
-`auth`、`chat`、`skills_tree`、`settings` 来自包内 built-ins；`hello` 来自项目目录。项目扩展与内置扩展按名字合并，项目优先。
+`auth`、`cgi`、`chat`、`skills_tree`、`settings` 来自包内 built-ins；`hello` 来自项目目录。项目扩展与内置扩展按名字合并，项目优先。
 
 ## 导出 Python 技能
 

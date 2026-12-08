@@ -9,6 +9,7 @@ from __future__ import annotations
 from .base import LoadedSkill, SkillFormat, SkillFormatConflictError, SkillFormatError
 from .classic import ClassicSkill, ClassicSkillFormat
 from .export import export_python_skill
+from .markers import CGI_MARKERS
 from .provider import SkillsProvider
 from .python import PythonSkill, PythonSkillFormat, island, skill
 from .registry import (
@@ -19,6 +20,7 @@ from .registry import (
 )
 
 __all__ = [
+    "CGI_MARKERS",
     "ClassicSkill",
     "ClassicSkillFormat",
     "LoadedSkill",

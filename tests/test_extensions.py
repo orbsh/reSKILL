@@ -57,11 +57,13 @@ class TestHostExtensions(unittest.TestCase):
     def test_the_product_wires_chat_and_auth_through_extensions(self) -> None:
         from reskill.app import build_app
         from reskill.ext.loader import extension_infos
+        from reskill.skills import available_formats
 
         app = build_app(auth=False)
         names = {item["name"] for item in extension_infos() if item["status"] == "loaded"}
 
-        self.assertTrue({"auth", "chat", "skills_tree", "settings"} <= names)
+        self.assertTrue({"auth", "chat", "cgi", "skills_tree", "settings"} <= names)
+        self.assertIn("cgi", {fmt.name for fmt in available_formats()})
         self.assertIn("composer", app.islands)
         self.assertIsNotNone(app.routes.match("/chat"))
 

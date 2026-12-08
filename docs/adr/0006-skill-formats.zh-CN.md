@@ -3,7 +3,7 @@
 [English](0006-skill-formats.md) | 简体中文
 
 - 状态：Accepted（2026-12-08）
-- 范围：`src/reskill/extensions/skills`、`src/reskill/skills/`
+- 范围：`src/reskill/extensions/skills`、`src/reskill/extensions/cgi`、`src/reskill/skills/`
 
 ## 背景
 
@@ -23,8 +23,9 @@ class SkillFormat(Protocol):
 - `detect` 只判断目录布局，不做加载；
 - `load` 把目录变成 `LoadedSkill`，统一暴露 `spec`、`read(kind, path)`、`execute(...)`；
 - `SkillsProvider` 对每个目录调用所有已注册格式，恰好一个匹配才加载；多个匹配是配置错误，直接报冲突，不按顺序猜；
-- 内置 `python`（`skill.py`）与 `classic`（`SKILL.md`/`skill.md`）两种格式；
-- 其他扩展可在 `register(api)` 里调用 `api.skill_format(fmt)` 注册新格式。
+- 内置 `python`（`skill.py`）、`classic`（`SKILL.md`/`skill.md`）与扩展自带的 `cgi`（`skill.cgi` / `index.php`）格式；
+- 格式可以放在扩展里：`cgi` 由 `src/reskill/extensions/cgi/` 实现，自己调用 `api.skill_format` 注册，不需要修改 `skills` 或 `skills_tree`；
+- 格式扩展必须先于 provider 扩展启用，因为 provider 在 `register(api)` 阶段就会扫描并建 catalog。
 
 `SkillSpec.format` 记录最终格式，`catalog` 与 UI 不需要再探测文件。
 
@@ -32,11 +33,12 @@ class SkillFormat(Protocol):
 
 - `classic`：语言无关，脚本在子进程执行；表单等交互仍走 §4.4 的声明式 view 适配层。
 - `python`：受信任的第一方代码，在宿主进程执行；类文档字符串描述，公开方法生成 `scripts` 与 `interface`。同步方法用线程，异步方法在独立事件循环执行。`@skill.island` 只是注册标记，最终调用 `api.island`，不另建 MVVM 运行时。
+- `cgi`：以 CGI/PHP 入口（`skill.cgi`、`index.cgi`、`skill.php` 或 `index.php`）为技能，子进程带标准 CGI 变量和 JSON stdin 运行。有 `SKILL.md` 时作为元数据；显式 CGI 入口优先于 classic 格式。PHP 运行时的安装和配置不属于 reSKILL；解释器缺失按执行错误返回。
 - 同一目录同时有 `skill.py` 和 `SKILL.md` 是错误。Python 格式目录保持唯一事实源；需要经典分发时用 `reskill-skill export` 生成到独立目录。
 
 ## 后果
 
-- 新增格式只需实现两个方法，不需要改 provider 或扫描逻辑。
+- 新增格式只需实现两个方法并启用对应扩展，不需要改 provider 或扫描逻辑。
 - `skill.py` 的导入发生在宿主启动阶段；导入失败只影响该技能，被记录到 provider.errors，不阻断其他技能。
 - Python 格式的依赖进入宿主环境，第三方技能仍应使用 classic 子进程；这是明确的信任边界，不是兼容层。
 

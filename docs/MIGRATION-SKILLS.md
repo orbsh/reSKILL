@@ -340,6 +340,8 @@ class Skill:
 
 The built-in `reskill/extensions/skills` detects the directory first: `skill.py` → Python format, `SKILL.md`/`skill.md` → classic format; both present is a configuration error, not a priority guess. Python classes execute in this process, suitable for trusted first-party skills; the classic format remains a subprocess, suitable for third-party/language-neutral skills. The two cannot each own half of a directory: there must be one source of truth. A `skill.py` class name prefers `Skill`; otherwise the first public class is used; public methods generate `SkillSpec.scripts` and `interface`.
 
+The CGI/PHP format is an extension-owned format at `extensions/cgi`, not code in `skills`. A directory with `skill.cgi`, `index.cgi`, `skill.php`, or `index.php` loads as `cgi`; `SKILL.md` supplies metadata/instructions, and an explicit entrypoint wins over classic. Enable `cgi` before `skills`/`skills_tree` so the provider sees the format during scanning. The entrypoint runs as a subprocess with CGI variables and a JSON payload on stdin; PHP runtime installation and `php-cgi` availability are outside reSKILL.
+
 **`@skill.island` is only valid in an in-process Python-format skill.** Classic-format skills are subprocesses; the decorator cannot register views across the process boundary or pass a Python closure as `sink` back to the main process. Classic skills still use only the declarative form description and generic adapter from §4.4.
 
 Python-format `@skill.island` is implemented, but it is only a **registration marker**:

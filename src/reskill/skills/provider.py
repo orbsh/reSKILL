@@ -12,6 +12,7 @@ from reskill.core.ext.skill import SkillNotFound, SkillSpec
 from reskill.core.ext.tools import ToolSpec
 
 from .base import SkillFormat, SkillFormatError
+from .markers import CGI_MARKERS
 from .registry import available_formats, detect_format
 
 logger = structlog.get_logger(__name__)
@@ -66,7 +67,7 @@ class SkillsProvider:
     @staticmethod
     def _is_skill(directory: Path) -> bool:
         return (directory / "skill.py").is_file() or any(
-            (directory / name).is_file() for name in ("SKILL.md", "skill.md")
+            (directory / name).is_file() for name in (*CGI_MARKERS, "SKILL.md", "skill.md")
         )
 
     def _add(self, directory: Path, formats: tuple[SkillFormat, ...]) -> None:

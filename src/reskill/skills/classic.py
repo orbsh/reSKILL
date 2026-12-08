@@ -13,6 +13,7 @@ from typing import Any
 from reskill.core.ext.skill import SkillNotFound, SkillSpec
 
 from .base import SkillFormatError
+from .markers import CGI_MARKERS
 
 __all__ = ["ClassicSkill", "ClassicSkillFormat", "parse_frontmatter"]
 
@@ -216,7 +217,10 @@ class ClassicSkillFormat:
     name = "classic"
 
     def detect(self, directory: Path) -> bool:
-        return _skill_md(directory) is not None
+        if _skill_md(directory) is None:
+            return False
+        # An explicit CGI/PHP entrypoint owns the directory; SKILL.md is then metadata.
+        return not any((directory / name).is_file() for name in CGI_MARKERS)
 
     def load(self, directory: Path, *, api: Any = None) -> ClassicSkill:
         skill_md = _skill_md(directory)

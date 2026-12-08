@@ -36,6 +36,7 @@ reflux 只接管第 2、3 件中的页面与连接部分。第 1 件的 API 面�
 | 设置 | `reskill/extensions/settings/`（内置） | core.css 令牌的页面选项编辑器；节流持久化 |
 | Chat | `reskill/extensions/chat/`（内置） | 会话页面、island、agent 事件到槽的适配 |
 | Skills | `reskill/extensions/skills` + `reskill/skills/` | 格式检测、加载、执行、提示词与工具；扁平 provider |
+| CGI 格式 | `reskill/extensions/cgi/` | 扩展自带的 CGI/PHP 格式；自行注册，不修改 provider |
 | 技能树 | `reskill/extensions/skills_tree/` | 树形提示词、叶节点索引、BM25 发现与动态加载 |
 | Views | `reskill/views/` | 原生节点构造：消息、表单、表格、图表、工具状态 |
 | Store | `reskill/store.py` | 会话、消息、原生视图节点、历史读取 |

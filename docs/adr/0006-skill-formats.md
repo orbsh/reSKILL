@@ -3,7 +3,7 @@
 English | [简体中文](0006-skill-formats.zh-CN.md)
 
 - Status: Accepted (2026-12-08)
-- Scope: `src/reskill/extensions/skills`, `src/reskill/skills/`
+- Scope: `src/reskill/extensions/skills`, `src/reskill/extensions/cgi`, `src/reskill/skills/`
 
 ## Context
 
@@ -23,8 +23,9 @@ class SkillFormat(Protocol):
 - `detect` only inspects the directory layout and does not load;
 - `load` turns the directory into a `LoadedSkill` exposing `spec`, `read(kind, path)`, and `execute(...)`;
 - `SkillsProvider` calls every registered format for each directory; exactly one match is loaded. Multiple matches are a configuration error and raise a conflict instead of guessing by order;
-- Built-in formats are `python` (`skill.py`) and `classic` (`SKILL.md`/`skill.md`);
-- Other extensions can register new formats by calling `api.skill_format(fmt)` in `register(api)`.
+- Built-in formats are `python` (`skill.py`), `classic` (`SKILL.md`/`skill.md`), and the extension-owned `cgi` (`skill.cgi` / `index.php`);
+- Formats may live in an extension: `cgi` is implemented by `src/reskill/extensions/cgi/`, registers itself with `api.skill_format`, and requires no edit to `skills` or `skills_tree`;
+- A format extension must be enabled before the provider extension scans its roots, because providers build their catalogs during `register(api)`.
 
 `SkillSpec.format` records the final format, so the catalog and UI do not need to inspect files again.
 
@@ -32,11 +33,12 @@ class SkillFormat(Protocol):
 
 - `classic`: language-neutral; scripts run in a subprocess; interactive forms still use the declarative view adapter from §4.4.
 - `python`: trusted first-party code executed in the host process; the class docstring is the description, and public methods generate `scripts` and `interface`. Synchronous methods run in a thread; asynchronous methods run in a separate event loop. `@skill.island` is only a registration marker that ultimately calls `api.island`; it does not create another MVVM runtime.
+- `cgi`: a CGI/PHP entrypoint (`skill.cgi`, `index.cgi`, `skill.php`, or `index.php`) runs as a subprocess with standard CGI variables and a JSON stdin payload. `SKILL.md` is metadata when present; an explicit CGI entrypoint wins over the classic format. PHP runtime installation and configuration are outside reSKILL; a missing interpreter is an execution error.
 - A directory containing both `skill.py` and `SKILL.md` is an error. A Python-format directory remains the single source of truth; when classic distribution is needed, use `reskill-skill export` to generate a separate directory.
 
 ## Consequences
 
-- Adding a format requires implementing only two methods; no provider or scanning changes are needed.
+- Adding a format requires implementing only two methods and enabling its extension; no provider or scanning changes are needed.
 - Importing `skill.py` happens during host startup; an import failure affects only that skill and is recorded in `provider.errors` without blocking other skills.
 - Python-format dependencies enter the host environment; third-party skills should still use classic subprocesses. This is an explicit trust boundary, not a compatibility layer.
 
