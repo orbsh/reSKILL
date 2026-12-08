@@ -12,7 +12,7 @@ demo/
   skills/hello_md/        # 经典 SKILL.md 技能
 ```
 
-`auth`、`chat`、`skills`、`settings` 来自 reSKILL 包内的 built-ins；`hello` 来自本项目。项目目录先查，
+`auth`、`chat`、`skills_tree`、`settings` 来自 reSKILL 包内的 built-ins；`hello` 来自本项目。项目目录先查，
 内置目录后查；同名扩展由项目覆盖内置。
 
 从 demo 目录启动：

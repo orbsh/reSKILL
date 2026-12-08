@@ -1,0 +1,11 @@
+name = "skills_tree"
+namespace = "skills_tree"
+api = 1
+entry = "extension.py"
+
+[setting]
+index_path = ".reskill/skills_tree.sqlite3"
+branch_description_limit = 240
+result_description_limit = 500
+top_k = 8
+prune = [".git", ".hg", ".svn", ".venv", "venv", "node_modules", "__pycache__", ".mypy_cache", ".pytest_cache", ".ruff_cache", "dist", "build", "target"]

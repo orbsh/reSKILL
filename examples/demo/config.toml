@@ -1,6 +1,6 @@
 [extensions]
 paths = ["extensions"]
-enabled = ["auth", "chat", "skills", "settings", "hello"]
+enabled = ["auth", "chat", "skills_tree", "settings", "hello"]
 
 [skills]
 path = ["skills"]

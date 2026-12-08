@@ -12,7 +12,7 @@ demo/
   skills/hello_md/        # classic SKILL.md skill
 ```
 
-`auth`, `chat`, `skills`, and `settings` come from the built-ins in the reSKILL package; `hello` comes from this project. Project directories are searched first, then the built-in directory; a same-name extension in the project overrides the built-in.
+`auth`, `chat`, `skills_tree`, and `settings` come from the built-ins in the reSKILL package; `hello` comes from this project. Project directories are searched first, then the built-in directory; a same-name extension in the project overrides the built-in.
 
 Start from the demo directory:
 

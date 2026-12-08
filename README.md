@@ -6,7 +6,7 @@ reSKILL is an agent application on reflux: pages, routing, devices, connections,
 
 It keeps no FastAPI, exposes no OpenAI-compatible API, and maintains no second frontend. The browser protocol, authentication, session entry, and UI output all belong to reSKILL's own reflux application.
 
-Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2 authentication has landed; features are now extensions: packaged built-ins `chat` (page, island, uplink), `auth` (login seam), `skills` (skill formats), and `settings` (page-options editor). Real writes from the memory extension have not yet been integration-tested. This document, together with `docs/DESIGN.md`, `docs/PLAN.md`, and `docs/adr/`, is the basis for further implementation.
+Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2 authentication has landed; features are now extensions: packaged built-ins `chat` (page, island, uplink), `auth` (login seam), `skills_tree` (hierarchical skill provider), and `settings` (page-options editor). The flat `skills` provider remains available as an alternative. Real writes from the memory extension have not yet been integration-tested. This document, together with `docs/DESIGN.md`, `docs/PLAN.md`, and `docs/adr/`, is the basis for further implementation.
 
 ## Position
 
@@ -23,8 +23,9 @@ Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2
 | Pages and connections | reflux | Routing, shell, device, socket, slots, and frames; pages are the composition root |
 | View models | reflux `@app.island` | Each island has its own scope, signals, and lifecycle; it can be placed at any node position |
 | Agent | `reskill.core` | LLM tool loop, event stream, and session binding; no dependency on an HTTP framework |
-| Extensions | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.uplink` / `api.shell` / `api.login` / `api.skill_format`; chat, auth, skills, and settings are themselves extensions |
-| Skills | `reskill/extensions/skills` (built-in) | `skill.py` / `SKILL.md` type detection, loading, and execution; Python skills can be exported to the classic format |
+| Extensions | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.uplink` / `api.shell` / `api.login` / `api.skill_format`; chat, auth, skills_tree, and settings are themselves extensions |
+| Skills | `reskill/extensions/skills` (built-in) | Flat provider: `skill.py` / `SKILL.md` type detection, loading, and execution; Python skills can be exported to the classic format |
+| Skill tree | `reskill/extensions/skills_tree` (built-in) | Hierarchical provider: branch descriptions in the prompt, leaf names only, BM25 discovery over leaf descriptions |
 | Settings | `reskill/extensions/settings` (built-in) | Page-options editor for core.css tokens; throttled persistence in `.reskill-settings.json` |
 | Auth | `reskill/extensions/auth` (built-in) | The static/token verification flow and login view in `flow.py`; reflux stores identity and tokens |
 | Storage | PostgreSQL | Sessions, messages, and native view nodes; the old block model is migrated once |
@@ -39,7 +40,7 @@ reSKILL (reflux App)
   ├─ page: routing + shell + h.island(...)
   ├─ island: forms / charts / messages / tool state
   ├─ agent adapter: LLMAgent.arun() → slot writes
-  └─ extensions: skills / memory / history
+  └─ extensions: skills_tree / memory / history
         │
         └─ PostgreSQL
 ```
@@ -48,15 +49,15 @@ Classic skill scripts remain subprocesses. `skill.py` is the trusted in-process 
 
 ## Extensions
 
-Extension roots belong to the project; reSKILL ships `auth`, `chat`, `skills`, and `settings` in the package. `[extensions]` in `config.toml` is the enablement source:
+Extension roots belong to the project; reSKILL ships `auth`, `chat`, `skills`, `skills_tree`, and `settings` in the package. `[extensions]` in `config.toml` is the enablement source:
 
 ```toml
 [extensions]
 paths = ["extensions"]
-enabled = ["auth", "chat", "skills", "settings", "hello"]
+enabled = ["auth", "chat", "skills_tree", "settings", "hello"]
 ```
 
-Load order: project `paths` are searched first, then packaged built-ins. A project can therefore provide its own `extensions/hello`; if a project defines `auth`, `chat`, `skills`, or `settings` with the same name, the project version overrides the built-in. Two extensions with the same name in the same project layer raise an error instead of silently picking one. `extensions.path` is the legacy single-root field and remains supported; new projects should use `paths`.
+Load order: project `paths` are searched first, then packaged built-ins. A project can therefore provide its own `extensions/hello`; if a project defines `auth`, `chat`, `skills`, `skills_tree`, or `settings` with the same name, the project version overrides the built-in. Two extensions with the same name in the same project layer raise an error instead of silently picking one. `extensions.path` is the legacy single-root field and remains supported; new projects should use `paths`.
 
 An extension declares default configuration in its own `ext.toml`:
 
@@ -88,9 +89,31 @@ def register(api):
 
 The core `build_app()` only creates the reflux App and applies contributions; it knows nothing about concrete pages or auth implementations. New features do not require changing the core. See `examples/demo/` for a complete project with its own `config.toml`, `extensions/`, and `skills/` that consumes the reSKILL package.
 
-## Skill provider
+## Skill providers
 
-The built-in `skills` extension scans skill directories from `[skills] path`. The provider detects the type first, then loads the directory with the matching format. A directory may match only one format:
+reSKILL ships two providers; enable exactly one:
+
+- `skills_tree` (default): the directory hierarchy is the catalog. Branch descriptions enter the system prompt; leaf names enter it without descriptions, and leaf descriptions are indexed for BM25 discovery.
+- `skills`: the flat provider. Every skill directory is a sibling; all descriptions enter the prompt and there is no discovery step.
+
+The tree is not a separately authored index. It is built from the skill roots themselves:
+
+```text
+skills/
+├── frontend/                 # branch: description goes into the prompt
+│   ├── SKILL.md             # description: Frontend project skills
+│   ├── react/
+│   │   └── SKILL.md         # leaf: only the name goes into the prompt
+│   └── excel/
+│       └── SKILL.md         # leaf description is indexed for BM25
+└── backend/
+    └── api/
+        └── SKILL.md
+```
+
+A directory may contain `SKILL.md`/`skill.md` or `skill.py`. Directories with children are branches; directories without children are leaves. Grouping directories may have no skill file and still appear in the tree. There is no fixed depth limit; hidden and pruned directories are skipped. The index is rebuilt at startup, so adding or changing skills requires a restart.
+
+The provider detects the type first, then loads the directory with the matching format. A directory may match only one format:
 
 | Directory contents | Format | Execution |
 |---|---|---|
@@ -99,6 +122,18 @@ The built-in `skills` extension scans skill directories from `[skills] path`. Th
 | Both present | Conflict | Refuse to load; never guess a priority |
 
 For the Python format, the class name prefers `Skill`; otherwise the first public class is used. The class docstring is the description, and public methods plus type annotations generate the interface. More formats can be registered from an extension with `api.skill_format(...)`; the format interface is only `detect(directory)` and `load(directory)`.
+
+The tree exposes `discover_skills`, `get_skill_instructions`, `get_skill_reference`, and `run_skill_script` tools. `discover_skills` uses SQLite FTS5 BM25 and falls back to in-memory substring matching for short queries. Configure it under `[extension.skills_tree]`:
+
+```toml
+[extension.skills_tree]
+index_path = ".reskill/skills_tree.sqlite3"
+top_k = 8
+max_depth = 0          # 0 / omit: unlimited
+branch_description_limit = 240
+```
+
+To use the flat provider instead, enable `skills` and disable `skills_tree`; the two cannot be enabled together.
 
 ## Using @island
 
@@ -175,7 +210,7 @@ uv run reskill --port 8000
 - `examples/demo/skills/hello_py/`: a Python `skill.py` class; `greet` is an operation and `greeting` is a `@skill.island`.
 - `examples/demo/skills/hello_md/`: a classic `SKILL.md` + `scripts/run.py`; the script runs in a subprocess.
 
-`auth`, `chat`, `skills`, and `settings` come from the packaged built-ins; `hello` comes from the project directory. Project and built-in extensions are merged by name, with the project taking precedence.
+`auth`, `chat`, `skills_tree`, and `settings` come from the packaged built-ins; `hello` comes from the project directory. Project and built-in extensions are merged by name, with the project taking precedence.
 
 ## Exporting Python skills
 

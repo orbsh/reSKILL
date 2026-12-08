@@ -6,7 +6,7 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 
 它不保留 FastAPI，不提供 OpenAI 兼容 API，也不维护第二套前端。浏览器协议、认证、会话入口和 UI 输出都归 reSKILL 自己的 reflux 应用。
 
-当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 的认证已落地；功能已经改为扩展：包内 built-in `chat`（页面、island、uplink）、`auth`（login seam）、`skills`（技能格式）和 `settings`（页面选项设置）。记忆扩展的真实写入尚未做集成测试。本文与 `docs/DESIGN.zh-CN.md`、`docs/PLAN.zh-CN.md`、`docs/adr/` 是后续实现的依据。
+当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 的认证已落地；功能已经改为扩展：包内 built-in `chat`（页面、island、uplink）、`auth`（login seam）、`skills_tree`（树形技能 provider）和 `settings`（页面选项设置）。扁平的 `skills` provider 仍作为替代保留。记忆扩展的真实写入尚未做集成测试。本文与 `docs/DESIGN.zh-CN.md`、`docs/PLAN.zh-CN.md`、`docs/adr/` 是后续实现的依据。
 
 ## 定位
 
@@ -23,8 +23,9 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 | 页面与连接 | reflux | 路由、shell、device、socket、槽与帧；页面是组合根 |
 | 视图模型 | reflux `@app.island` | 每个 island 有自己的作用域、信号、生命周期，可嵌在任意节点位置 |
 | Agent | `reskill.core` | LLM 工具循环、事件流、会话绑定，不依赖 HTTP 框架 |
-| 扩展 | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.uplink` / `api.shell` / `api.login` / `api.skill_format`；聊天、认证、技能和设置本身就是扩展 |
-| 技能 | `reskill/extensions/skills`（内置） | `skill.py` / `SKILL.md` 类型检测、加载、执行；Python 技能可导出为经典格式 |
+| 扩展 | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.uplink` / `api.shell` / `api.login` / `api.skill_format`；聊天、认证、技能树和设置本身就是扩展 |
+| 技能（扁平） | `reskill/extensions/skills`（内置） | `skill.py` / `SKILL.md` 类型检测、加载、执行；Python 技能可导出为经典格式 |
+| 技能树 | `reskill/extensions/skills_tree`（内置） | 树形 provider：枝节点描述进 prompt，叶节点只放名字，叶描述用 BM25 发现 |
 | 设置 | `reskill/extensions/settings`（内置） | core.css 令牌的页面选项编辑器；节流写入 `.reskill-settings.json` |
 | 认证 | `reskill/extensions/auth/`（内置） | `flow.py` 的 static/token 校验流程与登录视图；reflux 保存身份和 token |
 | 存储 | PostgreSQL | 会话、消息、原生视图节点；旧 block 一次性迁移 |
@@ -39,7 +40,7 @@ reSKILL（reflux App）
   ├─ page: 路由 + shell + h.island(...)
   ├─ island: 表单 / 图表 / 消息 / 工具状态
   ├─ agent adapter: LLMAgent.arun() → 槽写入
-  └─ extensions: skills / memory / history
+  └─ extensions: skills_tree / memory / history
         │
         └─ PostgreSQL
 ```
@@ -48,15 +49,15 @@ reSKILL（reflux App）
 
 ## 扩展
 
-扩展根目录属于项目；reSKILL 包内自带 `auth`、`chat`、`skills`、`settings`。`config.toml` 的 `[extensions]` 是启用来源：
+扩展根目录属于项目；reSKILL 包内自带 `auth`、`chat`、`skills`、`skills_tree`、`settings`。`config.toml` 的 `[extensions]` 是启用来源：
 
 ```toml
 [extensions]
 paths = ["extensions"]
-enabled = ["auth", "chat", "skills", "settings", "hello"]
+enabled = ["auth", "chat", "skills_tree", "settings", "hello"]
 ```
 
-加载顺序是：先查项目 `paths`，再查包内 built-ins。因此项目可以提供自己的 `extensions/hello`；如果项目里出现同名 `auth`、`chat`、`skills` 或 `settings`，项目版本覆盖内置版本。同一项目层里出现两个同名扩展会报错，不会静默选一个。`extensions.path` 是旧的单路径字段，仍兼容；新项目用 `paths`。
+加载顺序是：先查项目 `paths`，再查包内 built-ins。因此项目可以提供自己的 `extensions/hello`；如果项目里出现同名 `auth`、`chat`、`skills`、`skills_tree` 或 `settings`，项目版本覆盖内置版本。同一项目层里出现两个同名扩展会报错，不会静默选一个。`extensions.path` 是旧的单路径字段，仍兼容；新项目用 `paths`。
 
 扩展在自己的 `ext.toml` 中声明默认配置：
 
@@ -90,7 +91,29 @@ def register(api):
 
 ## 技能 provider
 
-内置 `skills` 扩展从 `[skills] path` 扫描技能目录。provider 先做类型检测，再按格式加载；目录只能命中一个格式：
+reSKILL 自带两个 provider，只启用其中一个：
+
+- `skills_tree`（默认）：目录层级就是技能目录树。枝节点的描述进入系统提示词；叶节点只放名字，叶节点的描述进入 BM25 索引供动态发现。
+- `skills`：扁平 provider。每个技能目录都是同级；所有描述都进入提示词，没有发现步骤。
+
+树不是另外维护的索引，而是直接由技能根目录生成：
+
+```text
+skills/
+├── frontend/                 # 枝节点：描述进入提示词
+│   ├── SKILL.md             # description: 前端项目技能
+│   ├── react/
+│   │   └── SKILL.md         # 叶节点：提示词里只有名字
+│   └── excel/
+│       └── SKILL.md         # 叶节点描述进入 BM25 索引
+└── backend/
+    └── api/
+        └── SKILL.md
+```
+
+目录可以放 `SKILL.md`/`skill.md` 或 `skill.py`；有子目录的是枝节点，没有子目录的是叶节点。分组目录可以没有技能文件，仍会出现在树里。层级没有固定上限；隐藏目录和 `prune` 中的目录会跳过。索引在启动时重建，新增或修改技能后需要重启。
+
+provider 先做类型检测，再按格式加载；目录只能命中一个格式：
 
 | 目录内容 | 格式 | 执行 |
 |---|---|---|
@@ -99,6 +122,18 @@ def register(api):
 | 两者同时存在 | 冲突 | 拒绝加载，不猜优先级 |
 
 Python 格式的类名优先 `Skill`，否则取第一个公开类；类文档字符串是描述，公开方法和类型标注生成接口。更多格式可以在扩展里用 `api.skill_format(...)` 注册，接口只有 `detect(directory)` 和 `load(directory)` 两个方法。
+
+树提供 `discover_skills`、`get_skill_instructions`、`get_skill_reference`、`run_skill_script` 四个工具。`discover_skills` 使用 SQLite FTS5 的 BM25，短查询退回内存子串匹配。配置写在 `[extension.skills_tree]`：
+
+```toml
+[extension.skills_tree]
+index_path = ".reskill/skills_tree.sqlite3"
+top_k = 8
+max_depth = 0          # 0 / 省略：不限层级
+branch_description_limit = 240
+```
+
+要改回扁平 provider，启用 `skills` 并停用 `skills_tree`；两者不能同时启用。
 
 ## @island 使用
 
@@ -175,7 +210,7 @@ uv run reskill --port 8000
 - `examples/demo/skills/hello_py/`：`skill.py` Python 类，`greet` 是操作，`greeting` 是 `@skill.island`。
 - `examples/demo/skills/hello_md/`：经典 `SKILL.md` + `scripts/run.py`，脚本在子进程执行。
 
-`auth`、`chat`、`skills`、`settings` 来自包内 built-ins；`hello` 来自项目目录。项目扩展与内置扩展按名字合并，项目优先。
+`auth`、`chat`、`skills_tree`、`settings` 来自包内 built-ins；`hello` 来自项目目录。项目扩展与内置扩展按名字合并，项目优先。
 
 ## 导出 Python 技能
 
