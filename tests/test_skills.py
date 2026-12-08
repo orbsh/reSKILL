@@ -150,6 +150,19 @@ class OrderSkill(Skill):
         self.assertEqual(card.__reskill_island__, "product_card")
         self.assertEqual(card.__reflux_island__, "product_card")
 
+        @island
+        def bare_card(ctx, scope, props):
+            return None
+
+        self.assertEqual(getattr(bare_card, "__reskill_island__"), "bare_card")
+        self.assertEqual(getattr(bare_card, "__reflux_island__"), "bare_card")
+
+        @island()
+        def empty_card(ctx, scope, props):
+            return None
+
+        self.assertEqual(getattr(empty_card, "__reskill_island__"), "empty_card")
+
     def test_python_skill_requires_a_marked_class(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "plain"

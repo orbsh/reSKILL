@@ -16,7 +16,7 @@ import sys
 import threading
 import types
 from pathlib import Path
-from typing import Annotated, Any, get_args, get_origin, get_type_hints
+from typing import Annotated, Any, Callable, get_args, get_origin, get_type_hints
 
 from reskill.core.ext.skill import SkillNotFound, SkillSpec
 from reskill.skills.context import SkillCtx
@@ -40,17 +40,17 @@ def _mark_island(fn: Any, name: str) -> Any:
     return fn
 
 
-def island(name: str | None = None):
+def island(name: str | Callable[..., Any] | None = None):
     """Mark a Python-skill method as a reflux island registration.
 
-    The marker is only honored when the Python format is loaded with the host API; classic
-    subprocess skills cannot register reflux views. This is a registration marker, not a second
-    MVVM runtime.
+    Both forms are supported: `@island` uses the function name, and `@island("name")` overrides
+    it. An empty `@island()` also uses the function name. The marker is only honored when the
+    Python format is loaded with the host API; classic subprocess skills cannot register reflux
+    views. This is a registration marker, not a second MVVM runtime.
     """
 
-    if not isinstance(name, str):
-        fn: Any = name
-        return _mark_island(fn, getattr(fn, "__name__", "island"))
+    if callable(name):
+        return _mark_island(name, getattr(name, "__name__", "island"))
 
     def decorate(fn):
         return _mark_island(fn, name or fn.__name__)
