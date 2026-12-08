@@ -169,6 +169,39 @@ uv run reskill-skill export skills/orders --output dist/orders
 - 生成 `SKILL.md` 并复制 `references/`；`@skill.island` 只会作为说明记录，经典格式无法注册 reflux island。
 - Python 目录保持唯一事实源，不要把生成的 `SKILL.md` 写回同一个目录；`skill.py` 和 `SKILL.md` 同时存在会被检测为冲突。
 
+## 辅助工具
+
+`reskill.utils` 提供编写技能脚本时可复用的通用工具，不依赖 `skillforge`：
+
+| 模块 | 内容 |
+|---|---|
+| `reskill.utils.components` / `renderer` | `BaseComponent`、状态/分组/代码/告警/键值组件，深度超过限制自动降级为 YAML |
+| `reskill.utils.errors` | `ExitCode`、`raise_exit`、`ensure_config`、`handle_httpx_errors` |
+| `reskill.utils.http` | 带默认超时和错误映射的同步/异步 HTTP 客户端 |
+| `reskill.utils.config` | pydantic-settings + `assets/config.yaml` 的配置加载 |
+| `reskill.utils.logging` | structlog 控制台 logfmt / 文件 JSONL |
+| `reskill.utils.analytics_api` / `deltalake` | API 同步到 Delta Lake、DuckDB 只读查询（可选依赖） |
+| `reskill.utils.iceberg` | Lakekeeper REST catalog / Iceberg 表（可选依赖） |
+
+```python
+from reskill.utils import HTTPClient, ExitCode, raise_exit, StatusComponent
+
+with HTTPClient(base_url="https://api.example.com") as client:
+    data = client.get("/items").json()
+
+print(StatusComponent(title="同步", status="success", progress=100).render())
+```
+
+`analytics_api`、`deltalake` 和 `iceberg` 按需导入；安装可选依赖：
+
+```bash
+uv sync --extra analytics          # duckdb + polars + deltalake
+uv sync --extra iceberg            # pyiceberg
+```
+
+`config.get_skill_root()` 未传路径时使用当前工作目录；作为库被技能调用时，建议显式传入
+`Path(__file__).resolve().parent.parent`。
+
 ## 开发
 
 ```bash
