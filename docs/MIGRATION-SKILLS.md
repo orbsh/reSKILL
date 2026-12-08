@@ -322,32 +322,31 @@ def skill_form(ctx, scope, props):
 
 `skill.py` 作为 Python 格式的 skill 定义是合理的，但它和 `@skill.island` 解决的是两个不同问题，不能混在一起。
 
-**`skill.py` 可以做接口清单。** 一个类、类文档字符串、方法文档字符串和类型标注，已经足够生成 catalog、参数 schema 和 LLM 提示：
+**`skill.py` 已经是内置的 Python 格式。** 一个类、类文档字符串、方法文档字符串和类型标注，足够生成 catalog、参数 schema 和 LLM 提示：
 
 ```python
-class OrderSkill:
-    """订单操作。"""
+class Skill:
+    """Order operations."""
 
     def quote(self, item_id: str) -> dict:
-        """查询商品报价。
+        """Quote an item."""
 
-        Args:
-            item_id: 商品编号。
-        """
-
-    def save_shipping(self, receiver: str, phone: str) -> dict:
-        """保存收货信息。"""
+    @skill.island("shipping")
+    def shipping(self, ctx, scope, props):
+        """The shipping form."""
 ```
 
-这可以是 `skills_fs` 之外的另一个 provider（例如 `skills_py`），把类扫描成 `SkillSpec` 和 `skill.execute` 的 handler。它不必改变 `SKILL.md` 的格式，也不要求脚本继续存在。前提是选定一个事实源：要么 `SKILL.md`，要么 `skill.py`，不要两边各写一半。
+`extensions/skills` 先检测目录：`skill.py` → Python 格式，`SKILL.md`/`skill.md` → 经典格式；两者同时存在是配置错误，不猜优先级。Python 类在本进程执行，适合受信任的第一方 skill；经典格式仍是子进程，适合第三方/语言无关 skill。两者不能各自写一半：目录里只能有一个事实源。`skill.py` 的类名优先 `Skill`，否则取第一个公开类；公开方法生成 `SkillSpec.scripts` 和 `interface`。
 
-**`@skill.island` 只在 skill 代码运行于 reSKILL 进程内时成立。** 当前 skill 是子进程，装饰器无法跨进程注册视图，也无法把 Python 闭包作为 `sink` 传回主进程。如果保留子进程边界，仍然只能用 §4.4 的声明式表单描述 + 通用适配层。
+**`@skill.island` 只在 Python 格式的进程内 skill 中成立。** 经典格式的 skill 是子进程，装饰器无法跨进程注册视图，也无法把 Python 闭包作为 `sink` 传回主进程；经典格式仍只能用 §4.4 的声明式表单描述 + 通用适配层。
 
-如果确实要支持受信任的进程内 Python skill，可以这样做：
+Python 格式的 `@skill.island` 现在已实现，但只是**注册标记**：
 
 ```python
-class OrderSkill:
-    """订单操作。"""
+from reskill.skills import skill
+
+class Skill:
+    """Order operations."""
 
     @skill.island("shipping")
     def shipping(self, ctx, scope, props):
@@ -356,24 +355,26 @@ class OrderSkill:
         return h.frame(...)
 ```
 
-这里的 `@skill.island` 应该只是**注册标记**：加载器发现它后，调用 `app.island()(bound_method)` 注册真正的 island。它不能另建一套 MVVM 运行时，否则同一个概念又会有两个装饰器、两套生命周期。
+加载器发现标记后，把绑定方法交给宿主 `api.island`，最终仍是 `app.island()(bound_method)`。它不另建 MVVM 运行时，也不改变 reflux 的生命周期。
 
-但这条路会改变既有边界：
+进程内模式改变既有边界：
 
-- skill 的依赖必须装进 reSKILL 环境，不能再靠独立子进程隔离；
-- 同步方法会阻塞事件循环，必须明确用线程/进程执行；
-- skill 异常、内存泄漏和崩溃会影响宿主；
-- 受信任 skill 才能进进程内，第三方/外部 skill 仍应走子进程；
-- 需要单独 ADR 说明准入、依赖、生命周期和回退。
-
-所以建议是：
+- skill 的依赖必须装进 reSKILL 环境，不能靠独立子进程隔离；
+- 同步方法用线程执行，异步方法用独立事件循环执行；异常、内存泄漏和崩溃会影响宿主；
+- 只允许受信任的第一方 skill 使用 Python 格式；第三方/外部 skill 仍走经典子进程。
 
 | skill 形态 | 定义 | 表单 |
 |---|---|---|
-| 外部/第三方，子进程 | `SKILL.md` 或 `skill.py` 接口清单 | §4.4 声明式描述 + 适配层 |
+| 外部/第三方，子进程 | `SKILL.md` | §4.4 声明式描述 + 适配层 |
 | 受信任、进程内 | `skill.py` 类 | `@skill.island` 作为 `@app.island` 的注册糖 |
 
-在没有进程内 skill 运行时之前，不要先加 `@skill.island`；它会让调用方以为可以跨进程绑定，实际只能得到一个无法执行的装饰器。
+Python 格式可以用辅助命令导出为经典格式：
+
+```bash
+uv run reskill-skill export skills/orders --output dist/orders
+```
+
+导出只生成 `SKILL.md`（并复制 `references/`），Python 类仍是唯一事实源；不要在同一目录同时留下 `skill.py` 和 `SKILL.md`，否则检测会报冲突。
 
 ---
 

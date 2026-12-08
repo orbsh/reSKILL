@@ -1,0 +1,259 @@
+"""The skill provider: discovers directories, delegates to a format, and exposes hooks/tools."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import structlog
+
+from reskill.core.ext.skill import SkillNotFound, SkillSpec
+from reskill.core.ext.tools import ToolSpec
+
+from .base import SkillFormat, SkillFormatError
+from .registry import available_formats, detect_format
+
+logger = structlog.get_logger(__name__)
+
+__all__ = ["SkillsProvider"]
+
+
+class SkillsProvider:
+    """One skill catalog assembled from configured roots and registered formats."""
+
+    def __init__(
+        self,
+        roots: list[str] | str,
+        *,
+        formats: tuple[SkillFormat, ...] | None = None,
+        api: Any = None,
+    ) -> None:
+        self.roots = [roots] if isinstance(roots, str) else list(roots)
+        self.formats = formats
+        self.api = api
+        self._skills: dict[str, Any] = {}
+        self.errors: list[str] = []
+        self._loaded = False
+
+    # ── catalog ──────────────────────────────────────────────
+    def build(self) -> None:
+        self._skills.clear()
+        self.errors.clear()
+        formats = self.formats if self.formats is not None else available_formats()
+        for root in self.roots:
+            self._scan_root(Path(root), formats)
+        self._loaded = True
+
+    def _scan_root(self, root: Path, formats: tuple[SkillFormat, ...]) -> None:
+        if not root.is_dir():
+            return
+        if self._is_skill(root):
+            self._add(root, formats)
+            return
+        for item in sorted(root.iterdir()):
+            if not item.is_dir():
+                continue
+            if self._is_skill(item):
+                self._add(item, formats)
+                continue
+            nested = item / "skills"
+            if nested.is_dir():
+                for child in sorted(nested.iterdir()):
+                    if child.is_dir() and self._is_skill(child):
+                        self._add(child, formats)
+
+    @staticmethod
+    def _is_skill(directory: Path) -> bool:
+        return (directory / "skill.py").is_file() or any(
+            (directory / name).is_file() for name in ("SKILL.md", "skill.md")
+        )
+
+    def _add(self, directory: Path, formats: tuple[SkillFormat, ...]) -> None:
+        try:
+            fmt = detect_format(directory, formats)
+            if fmt is None:
+                return
+            loaded = fmt.load(directory, api=self.api)
+        except SkillFormatError as exc:
+            self.errors.append(str(exc))
+            logger.warning("skill-format-error", directory=str(directory), error=str(exc))
+            return
+        except Exception as exc:  # noqa: BLE001 - one bad skill must not kill the catalog
+            self.errors.append(f"{directory}: {exc}")
+            logger.exception("skill-load-error", directory=str(directory), error=str(exc))
+            return
+        if loaded.spec.name in self._skills:
+            logger.warning("skill-name-duplicate", name=loaded.spec.name, directory=str(directory))
+        self._skills[loaded.spec.name] = loaded
+
+    def catalog(self) -> list[SkillSpec]:
+        if not self._loaded:
+            self.build()
+        return [loaded.spec for loaded in self._skills.values()]
+
+    def get(self, name: str) -> Any:
+        if not self._loaded:
+            self.build()
+        loaded = self._skills.get(name)
+        if loaded is None:
+            raise SkillNotFound(name)
+        return loaded
+
+    # ── read / execute ──────────────────────────────────────
+    def load(self, skill: str, kind: str, path: str | None = None) -> str:
+        return self.get(skill).read(kind, path)
+
+    async def execute(
+        self,
+        *,
+        skill: str,
+        script: str | None,
+        args: list[str],
+        params: dict[str, Any],
+        context: Any,
+    ) -> dict[str, Any]:
+        loaded = self.get(skill)
+        return await loaded.execute(script=script, args=args, params=params, context=context)
+
+    def execute_sync(
+        self,
+        *,
+        skill: str,
+        script: str | None,
+        args: list[str],
+        params: dict[str, Any],
+        context: Any,
+    ) -> dict[str, Any]:
+        loaded = self.get(skill)
+        return loaded.execute_sync(script=script, args=args, params=params, context=context)
+
+    # ── prompt / tools ──────────────────────────────────────
+    def system_prompt_snippet(self, specs: list[SkillSpec]) -> str:
+        if not specs:
+            return ""
+        lines = [
+            "<skills_system>",
+            "",
+            "## Skills",
+            "Skills are packages of instructions, scripts and references. A skill name is not a",
+            "callable function; load its instructions first, then use its scripts when needed.",
+            "",
+            "## Available Skills",
+        ]
+        for spec in specs:
+            lines.extend(
+                [
+                    "<skill>",
+                    f"  <name>{spec.name}</name>",
+                    f"  <format>{spec.format}</format>",
+                    f"  <description>{spec.description}</description>",
+                    f"  <scripts>{', '.join(spec.scripts) if spec.scripts else 'none'}</scripts>",
+                    f"  <references>{', '.join(spec.references) if spec.references else 'none'}</references>",
+                    "</skill>",
+                ]
+            )
+        lines.append("</skills_system>")
+        return "\n".join(lines)
+
+    def tool_specs(self, agent: Any | None = None) -> list[ToolSpec]:
+        return [
+            ToolSpec(
+                name="get_skill_instructions",
+                description="Load the full instructions for a skill.",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "skill_name": {"type": "string", "description": "Skill name."},
+                    },
+                    "required": ["skill_name"],
+                },
+                handler=lambda args: self._tool_instructions(args),
+            ),
+            ToolSpec(
+                name="get_skill_reference",
+                description="Load a reference document from a skill.",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "skill_name": {"type": "string"},
+                        "reference_path": {"type": "string"},
+                    },
+                    "required": ["skill_name", "reference_path"],
+                },
+                handler=lambda args: self._tool_reference(args),
+            ),
+            ToolSpec(
+                name="run_skill_script",
+                description=(
+                    "Run a skill operation. For classic skills this executes a script; for Python "
+                    "skills it calls a public method. Pass args for positional values."
+                ),
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "skill_name": {"type": "string"},
+                        "script_path": {
+                            "type": "string",
+                            "description": "Script filename or Python method name.",
+                        },
+                        "readSource": {"type": "boolean"},
+                        "args": {"type": "array", "items": {"type": "string"}},
+                        "task_id": {"type": "integer"},
+                    },
+                    "required": ["skill_name"],
+                },
+                handler=lambda args: self._tool_run_script(args, agent),
+                uses_quota=True,
+            ),
+        ]
+
+    def _tool_instructions(self, args: dict[str, Any]) -> str:
+        name = str(args.get("skill_name", ""))
+        try:
+            return json.dumps(
+                {"skill_name": name, "instructions": self.load(name, "instructions")},
+                ensure_ascii=False,
+            )
+        except SkillNotFound:
+            return json.dumps(
+                {"error": f"Skill '{name}' not found", "available": [s.name for s in self.catalog()]}
+            )
+
+    def _tool_reference(self, args: dict[str, Any]) -> str:
+        name = str(args.get("skill_name", ""))
+        path = str(args.get("reference_path", ""))
+        try:
+            spec = self.get(name).spec
+        except SkillNotFound:
+            return json.dumps({"error": f"Skill '{name}' not found"})
+        if path not in spec.references:
+            return json.dumps(
+                {"error": f"Reference '{path}' not found", "available": spec.references}
+            )
+        return self.load(name, "reference", path)
+
+    def _tool_run_script(self, args: dict[str, Any], agent: Any | None) -> str | tuple[str, bool]:
+        name = str(args.get("skill_name", ""))
+        script = str(args["script_path"]) if args.get("script_path") else None
+        if args.get("readSource"):
+            try:
+                return self.load(name, "source", script)
+            except Exception as exc:  # noqa: BLE001 - tool errors are textual
+                return json.dumps({"error": str(exc)})
+
+        argv = [str(item) for item in (args.get("args") or [])]
+        task_id = int(args["task_id"]) if args.get("task_id") is not None else None
+        try:
+            result = self.execute_sync(
+                skill=name,
+                script=script,
+                args=argv,
+                params={},
+                context=getattr(agent, "context", None),
+            )
+        except Exception as exc:  # noqa: BLE001 - tool errors are textual
+            return json.dumps({"error": str(exc), "code": -1})
+        if task_id is not None and isinstance(result, dict):
+            result.setdefault("task_id", task_id)
+        return json.dumps(result, ensure_ascii=False)

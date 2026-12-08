@@ -57,7 +57,7 @@ class TestHostExtensions(unittest.TestCase):
         app = build_app(auth=False)
         names = {item["name"] for item in extension_infos() if item["status"] == "loaded"}
 
-        self.assertTrue({"auth", "chat"} <= names)
+        self.assertTrue({"auth", "chat", "skills"} <= names)
         self.assertIn("composer", app.islands)
         self.assertIsNotNone(app.routes.match("/chat"))
 

@@ -1,0 +1,38 @@
+"""Skill formats, discovery and export.
+
+The host extension `extensions/skills` is the wiring layer; this package contains the reusable
+provider and formats so a CLI or a test can load skills without starting reflux.
+"""
+
+from __future__ import annotations
+
+from .base import LoadedSkill, SkillFormat, SkillFormatConflictError, SkillFormatError
+from .classic import ClassicSkill, ClassicSkillFormat
+from .export import export_python_skill
+from .provider import SkillsProvider
+from .python import PythonSkill, PythonSkillFormat, island, skill
+from .registry import (
+    available_formats,
+    detect_format,
+    register_skill_format,
+    reset_skill_formats,
+)
+
+__all__ = [
+    "ClassicSkill",
+    "ClassicSkillFormat",
+    "LoadedSkill",
+    "PythonSkill",
+    "PythonSkillFormat",
+    "SkillFormat",
+    "SkillFormatConflictError",
+    "SkillFormatError",
+    "SkillsProvider",
+    "available_formats",
+    "detect_format",
+    "export_python_skill",
+    "island",
+    "skill",
+    "register_skill_format",
+    "reset_skill_formats",
+]

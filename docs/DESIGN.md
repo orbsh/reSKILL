@@ -32,10 +32,11 @@ reflux 只接管第 2、3 件中的页面与连接部分。第 1 件的 API 面�
 | Ext API | `reskill/ext/` | `api.page` / `api.island` / `api.uplink` / `api.login`，加载与贡献应用 |
 | Auth | `extensions/auth/` | reflux login seam、凭据校验、用户信息 |
 | Chat | `extensions/chat/` | 会话页面、island、agent 事件到槽的适配 |
+| Skills | `extensions/skills` + `reskill/skills/` | 格式检测、加载、执行、提示词与工具 |
 | Views | `reskill/views/` | 原生节点构造：消息、表单、表格、图表、工具状态 |
 | Store | `reskill/store.py` | 会话、消息、原生视图节点、历史读取 |
 | Extensions | `reskill/ext` + `reskill/core/ext` + `extensions/` | 页面、island、uplink、认证与 hooks |
-| Agent | 复用的 agent 代码 | LLM 工具循环与事件流 |
+| Agent | `reskill/core` | LLM 工具循环与事件流 |
 
 页面不持有领域对象，只持有节点与槽。island 持有自己的视图模型作用域；领域状态在应用自己的会话与扩展里。
 

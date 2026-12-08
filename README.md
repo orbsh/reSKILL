@@ -40,7 +40,7 @@ reSKILL（reflux App）
         └─ PostgreSQL
 ```
 
-技能脚本仍是子进程。同步结果由工具返回节点；需要实时推送时，走 reSKILL 的内部 ingress，不恢复 FastAPI。
+经典技能脚本仍是子进程。`skill.py` 是受信任的进程内 Python 格式，可以直接注册 `@skill.island`；同步结果由工具返回节点，需要实时推送时走 reSKILL 的内部 ingress，不恢复 FastAPI。
 
 ## 扩展
 
@@ -49,7 +49,7 @@ reSKILL（reflux App）
 ```toml
 [extensions]
 path = "extensions"
-enabled = ["auth", "chat"]
+enabled = ["auth", "chat", "skills"]
 ```
 
 扩展拿到 `ReskillAPI`，除了 core 的 hooks/events/config，还可以声明页面、island、uplink 和登录接缝：
@@ -63,6 +63,26 @@ def register(api):
 ```
 
 核心的 `build_app()` 只创建 reflux App 并应用贡献，不认识具体页面或认证实现。新增功能不需要改核心。`examples/hello/` 是一个可复制的页面+island 示例；复制到 `extensions/hello` 并加入 enabled 即可。
+
+## 技能 provider
+
+`extensions/skills` 从 `[skills] path` 扫描技能目录。provider 先做类型检测，再按格式加载；目录只能命中一个格式：
+
+| 目录内容 | 格式 | 执行 |
+|---|---|---|
+| `skill.py` | Python 类 | 受信任、进程内；`@skill.island` 可注册 reflux island |
+| `SKILL.md` / `skill.md` | 经典语言无关格式 | 子进程 `scripts/`；`references/` 按需读取 |
+| 两者同时存在 | 冲突 | 拒绝加载，不猜优先级 |
+
+Python 格式的类名优先 `Skill`，否则取第一个公开类；类文档字符串是描述，公开方法和类型标注生成接口。更多格式可以在扩展里用 `api.skill_format(...)` 注册，接口只有 `detect(directory)` 和 `load(directory)` 两个方法。
+
+把 Python 技能导出成经典格式：
+
+```bash
+uv run reskill-skill export skills/orders --output dist/orders
+```
+
+导出生成 `SKILL.md` 并复制 `references/`；Python 目录保持唯一事实源，不要把 `SKILL.md` 写回同一个目录。
 
 ## 开发
 
@@ -84,6 +104,7 @@ Python 3.14。reflux 用本地开发安装；agent/扩展代码已经搬入 `src
 - [`docs/adr/0003-native-view-nodes.md`](docs/adr/0003-native-view-nodes.md) — 用 reflux 节点替代旧 block
 - [`docs/adr/0004-auth-in-reflux.md`](docs/adr/0004-auth-in-reflux.md) — 认证搬到 reflux
 - [`docs/adr/0005-extensions-own-the-host.md`](docs/adr/0005-extensions-own-the-host.md) — 聊天与认证作为扩展，核心只保留宿主
+- [`docs/adr/0006-skill-formats.md`](docs/adr/0006-skill-formats.md) — 技能格式检测与加载插件
 - [`examples/hello/`](examples/hello/extension.py) — 一个页面 + island 的宿主扩展示例
 
 ## 非目标

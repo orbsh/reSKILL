@@ -1,0 +1,319 @@
+"""The Python skill format: a `skill.py` module with one class.
+
+The class docstring is the skill description. Public method docstrings and signatures become the
+interface. This format runs in the host process and is therefore trusted code; the classic
+`SKILL.md` format remains the default for untrusted/third-party skills.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import importlib.util
+import inspect
+import re
+import sys
+import threading
+import types
+from pathlib import Path
+from typing import Any, get_type_hints
+
+from reskill.core.ext.skill import SkillNotFound, SkillSpec
+
+from .base import SkillFormatError
+
+__all__ = ["PythonSkill", "PythonSkillFormat", "island", "skill"]
+
+
+def island(name: str | None = None):
+    """Mark a Python-skill method as a reflux island registration.
+
+    The marker is only honored when the Python format is loaded with the host API; classic
+    subprocess skills cannot register reflux views. This is a registration marker, not a second
+    MVVM runtime.
+    """
+
+    if not isinstance(name, str):
+        fn: Any = name
+        setattr(fn, "__reskill_island__", getattr(fn, "__name__", "island"))
+        return fn
+
+    def decorate(fn):
+        setattr(fn, "__reskill_island__", name or fn.__name__)
+        return fn
+
+    return decorate
+
+
+class _SkillNamespace:
+    """Allow the `@skill.island(...)` spelling inside a Python skill."""
+
+    island = staticmethod(island)
+
+
+skill = _SkillNamespace()
+
+
+def _type_name(annotation: Any) -> str:
+    if annotation is inspect.Parameter.empty:
+        return "any"
+    return getattr(annotation, "__name__", str(annotation).replace("typing.", ""))
+
+
+def _coerce(value: Any, annotation: Any) -> Any:
+    if annotation is inspect.Parameter.empty or value is None:
+        return value
+    name = _type_name(annotation).lower()
+    try:
+        if "bool" in name and isinstance(value, str):
+            return value.strip().lower() in {"1", "true", "yes", "on"}
+        if "int" in name and not isinstance(value, bool):
+            return int(value)
+        if "float" in name:
+            return float(value)
+        if "str" in name:
+            return str(value)
+    except (TypeError, ValueError):
+        return value
+    return value
+
+
+def _method_doc(method: Any) -> str:
+    return inspect.getdoc(method) or ""
+
+
+def _interface(cls: type) -> dict[str, Any]:
+    methods: dict[str, Any] = {}
+    for name, raw in inspect.getmembers(cls, predicate=inspect.isfunction):
+        if name.startswith("_") or name in {"execute"}:
+            continue
+        sig = inspect.signature(raw)
+        try:
+            hints = get_type_hints(raw)
+        except Exception:  # noqa: BLE001 - annotations are optional metadata
+            hints = {}
+        parameters = []
+        for pname, param in sig.parameters.items():
+            if pname in {"self", "cls"}:
+                continue
+            annotation = hints.get(pname, param.annotation)
+            parameters.append(
+                {
+                    "name": pname,
+                    "type": _type_name(annotation),
+                    "required": param.default is inspect.Parameter.empty,
+                    "default": None
+                    if param.default is inspect.Parameter.empty
+                    else param.default,
+                }
+            )
+        methods[name] = {
+            "description": _method_doc(raw),
+            "parameters": parameters,
+        }
+    return {"description": inspect.getdoc(cls) or "", "methods": methods}
+
+
+def _instructions(name: str, cls: type, interface: dict[str, Any]) -> str:
+    lines = [f"# {name}", "", inspect.getdoc(cls) or ""]
+    methods = interface.get("methods", {})
+    if methods:
+        lines.extend(["", "## Methods"])
+        for method_name, method in methods.items():
+            lines.extend(["", f"### `{method_name}`", "", method.get("description", "")])
+    return "\n".join(lines).strip()
+
+
+def _run_coroutine_sync(coro):
+    """Run an async skill method from sync code (tool handlers run in the event loop)."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+
+    box: dict[str, Any] = {}
+
+    def runner() -> None:
+        try:
+            box["value"] = asyncio.run(coro)
+        except BaseException as exc:  # noqa: BLE001 - re-raised in the caller thread
+            box["error"] = exc
+
+    thread = threading.Thread(target=runner, daemon=True)
+    thread.start()
+    thread.join()
+    if "error" in box:
+        raise box["error"]
+    return box["value"]
+
+
+class PythonSkill:
+    """A trusted, in-process Python skill."""
+
+    format = "python"
+
+    def __init__(
+        self,
+        directory: Path,
+        module: types.ModuleType,
+        cls: type,
+        *,
+        api: Any = None,
+    ) -> None:
+        self.directory = directory
+        self.module = module
+        self.cls = cls
+        self.instance = cls()
+        self.interface = _interface(cls)
+        self.instructions = _instructions(directory.name, cls, self.interface)
+        self.islands: dict[str, Any] = {}
+        self._discover_islands()
+        if api is not None:
+            for name, member in self.islands.items():
+                api.island(name)(member)
+
+        methods = self.interface.get("methods", {})
+        metadata = dict(getattr(module, "SKILL_METADATA", {}) or {})
+        metadata.update({"format": "python", "class": cls.__name__})
+        if self.islands:
+            metadata["islands"] = sorted(self.islands)
+        self.spec = SkillSpec(
+            name=directory.name,
+            description=(inspect.getdoc(cls) or "").strip().splitlines()[0]
+            if inspect.getdoc(cls)
+            else "",
+            scripts=sorted(name for name in methods if name not in self.islands),
+            references=sorted(
+                path.name for path in (directory / "references").glob("*") if path.is_file()
+            )
+            if (directory / "references").is_dir()
+            else [],
+            interface=self.interface,
+            source="py",
+            format=self.format,
+            metadata=metadata,
+        )
+
+    def _discover_islands(self) -> None:
+        for name, member in inspect.getmembers(self.instance, predicate=callable):
+            marker = getattr(member, "__reskill_island__", None)
+            if marker:
+                self.islands[str(marker)] = member
+
+    def read(self, kind: str, path: str | None = None) -> str:
+        if kind == "instructions":
+            return self.instructions
+        if kind == "reference":
+            if path not in self.spec.references:
+                raise SkillNotFound(str(path), "reference")
+            return (self.directory / "references" / str(path)).read_text(
+                encoding="utf-8", errors="replace"
+            )
+        if kind == "source":
+            if path and path != "skill.py":
+                raise SkillNotFound(str(path), "script")
+            return (self.directory / "skill.py").read_text(encoding="utf-8", errors="replace")
+        raise ValueError(f"unknown skill load kind: {kind!r}")
+
+    async def execute(
+        self,
+        *,
+        script: str | None,
+        args: list[str],
+        params: dict[str, Any],
+        context: Any,
+    ) -> dict[str, Any]:
+        return await asyncio.to_thread(
+            self.execute_sync,
+            script=script,
+            args=args,
+            params=params,
+            context=context,
+        )
+
+    def execute_sync(
+        self,
+        *,
+        script: str | None,
+        args: list[str],
+        params: dict[str, Any],
+        context: Any,
+    ) -> dict[str, Any]:
+        methods = self.interface.get("methods", {})
+        method_name = script
+        if not method_name:
+            if "run" in methods:
+                method_name = "run"
+            elif len(methods) == 1:
+                method_name = next(iter(methods))
+        if not method_name or method_name not in methods or method_name in self.islands:
+            return {
+                "error": f"method {method_name!r} is not an executable operation",
+                "available": sorted(name for name in methods if name not in self.islands),
+                "code": -1,
+            }
+
+        method = getattr(self.instance, method_name)
+        signature = inspect.signature(method)
+        try:
+            hints = get_type_hints(method)
+        except Exception:  # noqa: BLE001 - annotations are optional
+            hints = {}
+        call_args = list(args)
+        call_params = dict(params)
+        argv = call_params.pop("argv", None)
+        if isinstance(argv, list):
+            call_args = [str(item) for item in argv]
+        for key, value in list(call_params.items()):
+            if key in signature.parameters:
+                call_params[key] = _coerce(value, hints.get(key, signature.parameters[key].annotation))
+
+        try:
+            if inspect.iscoroutinefunction(method):
+                result = _run_coroutine_sync(method(*call_args, **call_params))
+            else:
+                result = method(*call_args, **call_params)
+        except Exception as exc:  # noqa: BLE001 - method errors are part of the result
+            return {"data": None, "error": str(exc), "code": -1}
+
+        if isinstance(result, dict) and {"data", "error", "code"} & set(result):
+            return result
+        return {"data": result, "error": "", "code": 0}
+
+
+class PythonSkillFormat:
+    """`skill.py` is the Python-class format."""
+
+    name = "python"
+
+    def detect(self, directory: Path) -> bool:
+        return (directory / "skill.py").is_file()
+
+    def load(self, directory: Path, *, api: Any = None) -> PythonSkill:
+        path = directory / "skill.py"
+        if not path.is_file():
+            raise SkillFormatError(f"{directory}: skill.py not found")
+        module_name = "reskill_skill_" + re.sub(r"\W+", "_", directory.name)
+        spec = importlib.util.spec_from_file_location(module_name, path)
+        if spec is None or spec.loader is None:
+            raise SkillFormatError(f"{path}: cannot load module")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[module_name] = module
+        try:
+            spec.loader.exec_module(module)
+        except Exception as exc:
+            raise SkillFormatError(f"{path}: {exc}") from exc
+
+        classes = [
+            value
+            for value in vars(module).values()
+            if inspect.isclass(value) and value.__module__ == module_name
+        ]
+        cls = next((value for value in classes if value.__name__ == "Skill"), None)
+        if cls is None:
+            cls = next((value for value in classes if not value.__name__.startswith("_")), None)
+        if cls is None:
+            raise SkillFormatError(f"{path}: no public class found")
+        try:
+            return PythonSkill(directory, module, cls, api=api)
+        except Exception as exc:
+            raise SkillFormatError(f"{path}: {exc}") from exc

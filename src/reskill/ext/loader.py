@@ -28,6 +28,7 @@ from reskill.core.ext.hooks import (
 from reskill.core.ext.loader import ExtensionInfo
 from reskill.core.ext.manifest import ExtensionManifest
 from reskill.core.settings import load_config_file, resolve_config_path
+from reskill.skills.registry import reset_skill_formats
 
 from .api import ReskillAPI
 from .contributions import HOST, reset_host
@@ -197,3 +198,4 @@ def reset_extensions() -> None:
     reset_host()
     reset_hooks()
     reset_events()
+    reset_skill_formats()

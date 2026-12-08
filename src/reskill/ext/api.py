@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from reskill.core.ext.api import ExtensionAPI
+from reskill.skills.registry import register_skill_format
 
 from .contributions import AuthGate, Contributions, Island, Page, Uplink
 
@@ -85,6 +86,10 @@ class ReskillAPI(ExtensionAPI):
             return fn
 
         return decorator
+
+    def skill_format(self, fmt: Any) -> None:
+        """Register a skill format plugin (`detect` + `load`) for the shared provider."""
+        register_skill_format(fmt)
 
     def login(
         self,

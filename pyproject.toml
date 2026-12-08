@@ -19,6 +19,7 @@ dependencies = [
 
 [project.scripts]
 reskill = "reskill.__main__:main"
+reskill-skill = "reskill.skills.export:main"
 
 [build-system]
 requires = ["hatchling"]

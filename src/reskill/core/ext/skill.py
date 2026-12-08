@@ -28,6 +28,7 @@ class SkillSpec:
     references: list[str] = field(default_factory=list)
     interface: dict[str, Any] = field(default_factory=dict)
     source: str = "fs"
+    format: str = "classic"
     metadata: dict[str, Any] = field(default_factory=dict)
 
 

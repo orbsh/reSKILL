@@ -1,0 +1,162 @@
+"""Skill format detection, loading and exporting."""
+
+from __future__ import annotations
+
+import asyncio
+import tempfile
+import unittest
+from pathlib import Path
+
+from reskill.skills import (
+    ClassicSkillFormat,
+    PythonSkillFormat,
+    SkillFormatConflictError,
+    SkillsProvider,
+    detect_format,
+    export_python_skill,
+    register_skill_format,
+    reset_skill_formats,
+)
+
+
+class SkillFormatCase(unittest.TestCase):
+    def setUp(self) -> None:
+        reset_skill_formats()
+        register_skill_format(PythonSkillFormat())
+        register_skill_format(ClassicSkillFormat())
+
+    def tearDown(self) -> None:
+        reset_skill_formats()
+
+
+class TestDetection(SkillFormatCase):
+    def test_skill_py_is_python_and_skill_md_is_classic(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            python = root / "python_one"
+            python.mkdir()
+            (python / "skill.py").write_text("class Skill:\n    pass\n")
+            classic = root / "classic_one"
+            classic.mkdir()
+            (classic / "SKILL.md").write_text("# Classic\n")
+
+            self.assertEqual(detect_format(python).name, "python")
+            self.assertEqual(detect_format(classic).name, "classic")
+
+    def test_two_formats_for_one_directory_is_an_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "skill.py").write_text("class Skill:\n    pass\n")
+            (root / "SKILL.md").write_text("# Both\n")
+
+            with self.assertRaises(SkillFormatConflictError):
+                detect_format(root)
+
+
+class TestClassicSkills(SkillFormatCase):
+    def test_classic_skill_loads_frontmatter_and_runs_a_script(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "echo"
+            (root / "scripts").mkdir(parents=True)
+            (root / "SKILL.md").write_text(
+                "---\ndescription: Echo input\n---\n# Echo\n\nUse the script.\n"
+            )
+            (root / "scripts" / "run.py").write_text(
+                "import json, sys\nprint(json.dumps({'args': sys.argv[1:]}))\n"
+            )
+
+            provider = SkillsProvider([str(Path(tmp))])
+            spec = provider.get("echo").spec
+            self.assertEqual(spec.format, "classic")
+            self.assertEqual(spec.description, "Echo input")
+            self.assertEqual(provider.load("echo", "instructions"), "# Echo\n\nUse the script.")
+
+            result = asyncio.run(
+                provider.execute(
+                    skill="echo", script="run.py", args=["hello"], params={}, context=None
+                )
+            )
+            self.assertEqual(result["code"], 0)
+            self.assertEqual(result["data"], {"args": ["hello"]})
+
+
+class TestPythonSkills(SkillFormatCase):
+    def _write_python_skill(self, root: Path) -> None:
+        (root / "skill.py").write_text(
+            '''"""Order operations."""
+
+from reskill.skills import island
+
+
+class Skill:
+    """Order operations."""
+
+    def quote(self, item_id: str) -> dict:
+        """Quote an item."""
+        return {"item_id": item_id}
+
+    @island("shipping")
+    def shipping(self, ctx, scope, props):
+        """The shipping form."""
+        return None
+'''
+        )
+
+    def test_python_skill_builds_interface_and_executes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "orders"
+            root.mkdir()
+            self._write_python_skill(root)
+
+            provider = SkillsProvider([str(Path(tmp))])
+            spec = provider.get("orders").spec
+            self.assertEqual(spec.format, "python")
+            self.assertEqual(spec.scripts, ["quote"])
+            self.assertIn("quote", spec.interface["methods"])
+            self.assertEqual(spec.metadata["islands"], ["shipping"])
+
+            result = asyncio.run(
+                provider.execute(
+                    skill="orders", script="quote", args=[], params={"item_id": "42"}, context=None
+                )
+            )
+            self.assertEqual(result, {"data": {"item_id": "42"}, "error": "", "code": 0})
+
+    def test_python_skill_registers_its_islands_with_the_host_api(self) -> None:
+        class FakeAPI:
+            def __init__(self) -> None:
+                self.islands: list[tuple[str, object]] = []
+
+            def island(self, name=None):
+                def add(fn):
+                    self.islands.append((name or fn.__name__, fn))
+                    return fn
+
+                return add
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "orders"
+            root.mkdir()
+            self._write_python_skill(root)
+            api = FakeAPI()
+            PythonSkillFormat().load(root, api=api)
+
+            self.assertEqual([name for name, _ in api.islands], ["shipping"])
+
+    def test_python_skill_exports_to_classic_skill_md(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "orders"
+            root.mkdir()
+            self._write_python_skill(root)
+            target = export_python_skill(root, output=Path(tmp) / "orders-classic")
+
+            text = (target / "SKILL.md").read_text()
+            self.assertIn("name: orders", text)
+            self.assertIn("description: Order operations.", text)
+            self.assertIn("### `quote`", text)
+            self.assertIn("## Islands", text)
+            self.assertIn("`shipping`", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
