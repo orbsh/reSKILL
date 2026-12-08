@@ -24,15 +24,15 @@ from reskill.skills.runtime import CURRENT_RUNTIME
 
 from .base import SkillFormatError
 
-__all__ = ["PythonSkill", "PythonSkillFormat", "expose", "island", "skill"]
+__all__ = ["PythonSkill", "PythonSkillFormat", "Skill", "expose", "island", "skill"]
 
 
 def expose(obj: Any) -> Any:
-    """Mark a class or method as part of the Python skill surface.
+    """Mark a method as an executable skill operation.
 
-    The Python format no longer guesses from the class name or from "public" methods: a class must
-    carry this marker and every executable method must carry it too. A module with an unmarked class
-    or method is not indexed.
+    The Python format discovers skill classes by their `Skill` base class. Methods must carry this
+    marker (the `@skill` spelling) to become operations; unmarked methods are ordinary helpers. A
+    class-level marker is accepted only as a legacy discovery path.
     """
     setattr(obj, "__reskill_expose__", True)
     return obj
@@ -64,17 +64,31 @@ def island(name: str | None = None):
 
 
 class _SkillNamespace:
-    """Allow the `@skill.island(...)` spelling inside a Python skill."""
+    """Allow `@skill` and `@skill.island(...)` inside a Python skill."""
 
     island = staticmethod(island)
     expose = staticmethod(expose)
 
     def __call__(self, obj: Any) -> Any:
-        """Use `@skill` on a class or method as the expose marker."""
+        """Mark a method as an operation; a class is accepted for legacy discovery."""
         return expose(obj)
 
 
 skill = _SkillNamespace()
+
+
+class Skill:
+    """Base class for a Python skill.
+
+    Inherit from this class to be discovered by the Python format and to get `self.ctx` for the
+    current execution. The class name is free; methods still need the `@skill` marker to become
+    operations.
+    """
+
+    @property
+    def ctx(self) -> SkillCtx:
+        """The UI context for the current execution; unavailable outside a chat turn."""
+        return SkillCtx(CURRENT_RUNTIME.get())
 
 
 def _type_name(annotation: Any) -> str:
@@ -314,6 +328,18 @@ def _island_view(name: str, bound):
     return view
 
 
+def _install_ctx_property(cls: type) -> None:
+    """Expose the per-execution skill context as `self.ctx` on the skill instance.
+
+    The runtime is already ambient in a ContextVar. A property keeps `ctx` out of every method
+    signature and gives each access the runtime for the current execution, without storing a shared
+    mutable context on the long-lived skill instance.
+    """
+    if hasattr(cls, "ctx"):
+        return
+    setattr(cls, "ctx", property(lambda _instance: SkillCtx(CURRENT_RUNTIME.get())))
+
+
 class PythonSkill:
     """A trusted, in-process Python skill."""
 
@@ -330,6 +356,7 @@ class PythonSkill:
         self.directory = directory
         self.module = module
         self.cls = cls
+        _install_ctx_property(cls)
         self.instance = cls()
         self.interface = _interface(cls)
         self.instructions = _instructions(directory.name, cls, self.interface)
@@ -444,13 +471,6 @@ class PythonSkill:
                 runtime = getter("skill_runtime")
             token = CURRENT_RUNTIME.set(runtime)
             try:
-                ctx_param = signature.parameters.get("ctx")
-                if ctx_param is not None:
-                    positional = list(signature.parameters.values())
-                    if positional and positional[0].name == "ctx":
-                        call_args.insert(0, SkillCtx(runtime))
-                    else:
-                        call_params["ctx"] = SkillCtx(runtime)
                 if inspect.iscoroutinefunction(method):
                     result = _run_coroutine_sync(method(*call_args, **call_params))
                 else:
@@ -493,14 +513,18 @@ class PythonSkillFormat:
             for value in vars(module).values()
             if inspect.isclass(value) and value.__module__ == module_name
         ]
-        marked = [value for value in classes if getattr(value, "__reskill_expose__", False)]
+        marked = [value for value in classes if issubclass(value, Skill)]
+        if not marked:
+            # Compatibility for skills written before the base class: a class-level `@skill` still
+            # marks a class for discovery.
+            marked = [value for value in classes if getattr(value, "__reskill_expose__", False)]
         if not marked:
             raise SkillFormatError(
-                f"{path}: no class marked with @skill (or @expose) found"
+                f"{path}: no class deriving from Skill (or marked with @skill) found"
             )
         if len(marked) > 1:
             names = ", ".join(value.__name__ for value in marked)
-            raise SkillFormatError(f"{path}: multiple classes marked with @skill: {names}")
+            raise SkillFormatError(f"{path}: multiple skill classes found: {names}")
         cls = marked[0]
         try:
             return PythonSkill(directory, module, cls, api=api)

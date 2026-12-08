@@ -29,11 +29,10 @@ Python 格式面向受信任的第一方代码，不适合不受信任的第三�
 ```python
 from __future__ import annotations
 
-from reskill.skills import skill
+from reskill.skills import Skill, skill
 
 
-@skill
-class OrderLookup:
+class OrderLookup(Skill):
     """按公开订单号查询订单。"""
 
     @skill
@@ -53,7 +52,7 @@ class OrderLookup:
 
 类 docstring 是技能描述。第一行会进入 provider 的 catalog，也是 `skills_tree` 做发现时使用的描述。方法 docstring 会进入自动生成的 instructions。
 
-loader 只考虑用 `@skill`（或 `@expose`）标记的类，只有同样标记的方法才会成为操作。没有类名约定：`Skill`、`ProductSearch` 或其他名字都可以。没有标记类、或标记了多个类的模块无法加载。类也可以写成 `@skill.expose`；三种写法设置同一个标记。
+loader 只考虑继承 `Skill` 的类；类名自由（`ProductSearch`、`OrderLookup` 或其他名字），每个模块只允许一个子类。类级 `@skill` 标记仍兼容旧技能，但继承是正式写法。只有用 `@skill` 标记的方法才会成为操作。
 
 ## 操作与方法发现
 
@@ -77,8 +76,7 @@ loader 会从 `skill.py` 读取这些注释。`Annotated[T, "描述"]` 也支持
 技能有多个标记方法时，用 `run` 作为默认操作：
 
 ```python
-@skill
-class OrderSkills:
+class OrderSkills(Skill):
     """订单操作。"""
 
     @skill
@@ -91,23 +89,22 @@ class OrderSkills:
 
 方法可以是同步或异步的。异步方法会被运行时 await；需要异步客户端时可以用异步方法。
 
-## 技能上下文：`ctx.send_ui` 和 `ctx.wait_ui`
+## 技能上下文：`self.ctx.send_ui` 和 `self.ctx.wait_ui`
 
-声明名为 `ctx` 参数的脚本方法会收到运行时注入的 `SkillCtx`。这个参数不会进入生成的 interface 和 tool schema：
+标记的方法通过 `self.ctx` 取得当前执行的 `SkillCtx`。它是属性，不是方法参数，所以每个方法签名保持干净，不需要层层传 `ctx`；也不会进入生成的 interface 和 tool schema：
 
 ```python
-from reskill.skills import SkillCtx, skill
+from reskill.skills import Skill, skill
 
 
-@skill
-class ProductSearch:
+class ProductSearch(Skill):
     """商品操作。"""
 
     @skill
-    def search(self, ctx: SkillCtx, query: str = "") -> list[dict]:
+    def search(self, query: str = "") -> list[dict]:
         cards = self._query(query)
         for card in cards:
-            ctx.send_ui(
+            self.ctx.send_ui(
                 self.product_card,
                 key=f"product:{card['id']}",
                 props={"card": card},
@@ -115,16 +112,16 @@ class ProductSearch:
         return cards
 ```
 
-`ctx.send_ui(view, key=..., props=...)` 立即发送一个视图，可以按技能需要调用任意多次。`view` 可以是：
+`self.ctx.send_ui(view, key=..., props=...)` 立即发送一个视图，可以按技能需要调用任意多次。`view` 可以是：
 
 - `@skill.island` 组件（如上）；
 - 原始 reflux 节点或节点列表；
 - 视图引用，如 `{"island": "product_card", "key": ..., "props": {...}}`。
 
-`ctx.wait_ui(...)` 是阻塞表单。它发出表单并返回用户提交的值：
+`self.ctx.wait_ui(...)` 是阻塞表单。它发出表单并返回用户提交的值：
 
 ```python
-values = ctx.wait_ui(
+values = self.ctx.wait_ui(
     fields=[
         {"name": "receiver", "label": "收件人"},
         {"name": "phone", "label": "电话"},
@@ -137,9 +134,9 @@ values = ctx.wait_ui(
 
 `wait_ui` 把技能 worker 线程停在表单 sink 解析的 future 上；它不轮询，也不阻塞 reflux 连接循环。超时后抛 `UISubmitTimeoutError`，消息可以直接给 LLM，例如 `用户没有操作，填写收件信息超时（300 秒），本次技能执行已中断`。同步方法可以阻塞自己的 worker；异步方法运行在独立事件循环线程里，chat 连接仍能服务其他请求。
 
-`ctx`、`ctx.send_ui`、`ctx.wait_ui` 需要活跃的 chat turn。CLI/直接 provider 调用、classic 子进程、CGI 技能没有 delivery；这些方法会抛出明确错误，而不是挂起。只发送 UI 后返回 `None` 或空 data，tool loop 会忽略，LLM 不会收到无意义的结果。
+`self.ctx`、`self.ctx.send_ui`、`self.ctx.wait_ui` 需要活跃的 chat turn。CLI/直接 provider 调用、classic 子进程、CGI 技能没有 delivery；这些方法会抛出明确错误，而不是挂起；`self.ctx.available` 为 false。只发送 UI 后返回 `None` 或空 data，tool loop 会忽略，LLM 不会收到无意义的结果。
 
-`ctx.wait_ui(view=...)` 用于技能自己拥有表单 markup 的情况：传一个带 sink 的 `h.frame`/`h.loom` 节点，运行时会替换该 sink 为等待器。`fields=` 是通用表单构建入口。
+`self.ctx.wait_ui(view=...)` 用于技能自己拥有表单 markup 的情况：传一个带 sink 的 `h.frame`/`h.loom` 节点，运行时会替换该 sink 为等待器。`fields=` 是通用表单构建入口。
 
 ## 参数与类型转换
 
@@ -158,7 +155,7 @@ values = ctx.wait_ui(
 - `int`、`bool`、`float`、`str` 注解会尽量转换；
 - 没有传的值保留 Python 默认值；
 - `_` 开头的方法不是操作；
-- 名为 `ctx` 的参数会注入 `SkillCtx`，不进入 tool schema；
+- `self.ctx` 提供当前执行的技能上下文，不进入 tool schema；
 - 直接调用执行 API 时，`params` 字典可以传关键字参数；
 - `params["argv"]` 是列表时，会替换位置参数 `args`。
 
@@ -186,7 +183,7 @@ return {"data": None, "error": "order not found", "code": 3}
 {"data": null, "error": "<exception message>", "code": -1}
 ```
 
-Python 格式只在方法声明名为 `ctx` 的参数时注入 `SkillCtx`。它不会把 agent context 作为隐藏参数传入；`ctx.send_ui` 和 `ctx.wait_ui` 是显式的技能 API。
+Python 格式把当前执行的 `SkillCtx` 暴露为 `self.ctx`。它不会把 agent context 作为隐藏参数传入；`self.ctx.send_ui` 和 `self.ctx.wait_ui` 是显式的技能 API。
 
 ## 返回值与 UI
 
@@ -198,17 +195,17 @@ def search(self, query: str = "") -> list[dict]:
     return cards
 ```
 
-UI 用注入的 `ctx`：
+UI 用 `self.ctx`：
 
 ```python
-def search(self, ctx: SkillCtx, query: str = "") -> list[dict]:
+def search(self, query: str = "") -> list[dict]:
     cards = self._query(query)
     for card in cards:
-        ctx.send_ui(self.product_card, key=f"product:{card['id']}", props={"card": card})
+        self.ctx.send_ui(self.product_card, key=f"product:{card['id']}", props={"card": card})
     return cards
 ```
 
-`ctx.send_ui(...)` 立即发送，可以重复调用，接受 `@skill.island` 组件、原始节点/列表或视图引用。`ctx.wait_ui(...)` 是阻塞表单。两者都不属于返回信封；返回只回答 LLM。
+`self.ctx.send_ui(...)` 立即发送，可以重复调用，接受 `@skill.island` 组件、原始节点/列表或视图引用。`self.ctx.wait_ui(...)` 是阻塞表单。两者都不属于返回信封；返回只回答 LLM。
 
 异常会变成 `{"data": null, "error": "<exception message>", "code": -1}`。只发送 UI 的技能可以返回 `None` 或空 data；tool loop 随后不发送 tool 内容。
 
@@ -220,7 +217,7 @@ def search(self, ctx: SkillCtx, query: str = "") -> list[dict]:
 SKILL_METADATA = {"owner": "company", "version": "1.2.0"}
 ```
 
-运行时会额外加入 `format="python"`、`class="<标记类>"`，有 island 时加入 `islands`。业务 metadata 保持精简；描述放在类/方法 docstring。
+运行时会额外加入 `format="python"`、`class="<技能类>"`，有 island 时加入 `islands`。业务 metadata 保持精简；描述放在类/方法 docstring。
 
 ## References
 
@@ -245,11 +242,10 @@ island 是带身份的服务端视图模型，放在页面里。Python 格式分
 ```python
 from reflux import signals
 from reflux.sdk import h
-from reskill.skills import skill
+from reskill.skills import Skill, skill
 
 
-@skill
-class GreetingSkill:
+class GreetingSkill(Skill):
     """带 greeting island 的技能。"""
 
     @skill.island("greeting")
@@ -320,11 +316,11 @@ island 方法不会进入 `scripts`；它是视图注册，不是可调用的技
 
 ### 技能输出与 island
 
-运行中的 Python 技能用 `ctx.send_ui(...)` 发送视图，绝不把节点放进返回值。组件可以用 `@skill.island` 声明：
+运行中的 Python 技能用 `self.ctx.send_ui(...)` 发送视图，绝不把节点放进返回值。组件可以用 `@skill.island` 声明：
 
 ```python
-def product_cards(self, ctx: SkillCtx, sku: str) -> dict:
-    ctx.send_ui(
+def product_cards(self, sku: str) -> dict:
+    self.ctx.send_ui(
         self.product_card,
         key=f"product:{sku}",
         props={"card": self._card(sku)},
@@ -332,13 +328,13 @@ def product_cards(self, ctx: SkillCtx, sku: str) -> dict:
     return {"sku": sku}
 ```
 
-组件和框架 island 是同一个视图模型；`@skill.island` 只改变由谁声明它。`ctx.send_ui` 也可以接受原始节点/列表，或 `{"island": ..., "key": ..., "props": ...}` 引用。它使用聊天 delivery；tool 方法不能调用 `h.island(...)`，因为没有页面绘制。
+组件和框架 island 是同一个视图模型；`@skill.island` 只改变由谁声明它。`self.ctx.send_ui` 也可以接受原始节点/列表，或 `{"island": ..., "key": ..., "props": ...}` 引用。它使用聊天 delivery；tool 方法不能调用 `h.island(...)`，因为没有页面绘制。
 
-经典/CGI 子进程技能不能使用 `ctx`，也不能注册 island；它们的声明式表单适配仍是独立、未接通的一层。
+经典/CGI 子进程技能不能使用 `self.ctx`，也不能注册 island；它们的声明式表单适配仍是独立、未接通的一层。
 
 ### 已弃用的 `ask()` 别名
 
-`reskill.skills.ask(...)` 保留为 `ctx.wait_ui(fields=...)` 的兼容别名。新技能应使用注入的 `ctx`；只有已经 import 它的旧技能才需要别名。两者都需要活跃的 chat turn。
+`reskill.skills.ask(...)` 保留为 `self.ctx.wait_ui(fields=...)` 的兼容别名。新技能应使用 `self.ctx`；只有已经 import 它的旧技能才需要别名。两者都需要活跃的 chat turn。
 
 ## 导出为经典格式
 
@@ -640,7 +636,7 @@ from reskill.utils.iceberg import load_iceberg_table
 ## 新技能检查清单
 
 1. 创建 `<skill-name>/skill.py`；不要在同一目录放 `SKILL.md`。
-2. 加一个用 `@skill` 标记的类，写一行类 docstring。
+2. 加一个继承 `Skill` 的类，写一行类 docstring。
 3. 每个可执行方法加 `@skill` 标记，使用类型注解和默认值。
 4. 直接返回数据，或返回显式的 `data`/`error`/`code` 信封。
 5. 参考文件直接放在 `references/` 下。

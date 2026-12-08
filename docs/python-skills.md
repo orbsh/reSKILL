@@ -29,11 +29,10 @@ The directory name is the skill name. A skill name must be unique in the provide
 ```python
 from __future__ import annotations
 
-from reskill.skills import skill
+from reskill.skills import Skill, skill
 
 
-@skill
-class OrderLookup:
+class OrderLookup(Skill):
     """Look up orders by their public order id."""
 
     @skill
@@ -53,13 +52,13 @@ class OrderLookup:
 
 The class docstring is the skill description. Its first line is what the provider shows in the catalog and what `skills_tree` uses for discovery. A method docstring becomes part of the generated instructions.
 
-The loader only considers classes marked with `@skill` (or `@expose`), and only methods marked the same way become operations. There is no class-name convention: `Skill`, `ProductSearch`, or any other name works. A module with no marked class, or with more than one marked class, cannot be loaded. A class may also be marked with `@skill.expose`; the three spellings set the same marker.
+The loader only considers classes that inherit `Skill`; the class name is free (`ProductSearch`, `OrderLookup`, or anything else). One subclass per module is allowed. A class-level `@skill` marker remains supported for older skills, but inheritance is the canonical form. Only methods marked with `@skill` become operations.
 
 ## Operations and method discovery
 
 Every method marked with `@skill` is an executable operation, unless its name starts with `_` or is the reserved name `execute`. Unmarked methods are ordinary Python helpers and do not appear in `SkillSpec.scripts` or the generated interface. The provider exposes marked methods as `scripts`; `run_skill_script` calls one of them.
 
-Method docstrings may use the Google-style `Args:` and `Returns:` sections. The descriptions are attached to `interface.methods.<name>.parameters[].description` and `.returns.description`; parameter and return types come from the annotations, never from the docstring text. `ctx` is injected and is omitted from both the parameters and the return metadata.
+Method docstrings may use the Google-style `Args:` and `Returns:` sections. The descriptions are attached to `interface.methods.<name>.parameters[].description` and `.returns.description`; parameter and return types come from the annotations, never from the docstring text. `self.ctx` is injected and is omitted from both the parameters and the return metadata.
 
 For a `skill.py` on disk, the cleanest form is an inline comment beside the parameter; the name appears once in the signature, the type remains an annotation, and nothing has to stay in sync in two places:
 
@@ -77,8 +76,7 @@ The loader reads these comments from `skill.py`. `Annotated[T, "description"]` i
 Use `run` as the default operation when a skill has several marked methods:
 
 ```python
-@skill
-class OrderSkills:
+class OrderSkills(Skill):
     """Order operations."""
 
     @skill
@@ -91,23 +89,22 @@ If `script_path` is omitted, the runtime chooses `run` when it exists; otherwise
 
 Methods may be synchronous or asynchronous. Async methods are awaited by the runtime and are safe to use when the skill needs an async client.
 
-## Skill context: `ctx.send_ui` and `ctx.wait_ui`
+## Skill context: `self.ctx.send_ui` and `self.ctx.wait_ui`
 
-A script method that declares a parameter named `ctx` receives a `SkillCtx` from the runtime. The parameter is injected; it is hidden from the generated interface and tool schema:
+A marked method gets the per-execution `SkillCtx` through `self.ctx`; it is a property, not a method parameter, so every signature stays clean and no method has to thread `ctx` through. It is not part of the generated interface or tool schema:
 
 ```python
-from reskill.skills import SkillCtx, skill
+from reskill.skills import Skill, skill
 
 
-@skill
-class ProductSearch:
+class ProductSearch(Skill):
     """Product operations."""
 
     @skill
-    def search(self, ctx: SkillCtx, query: str = "") -> list[dict]:
+    def search(self, query: str = "") -> list[dict]:
         cards = self._query(query)
         for card in cards:
-            ctx.send_ui(
+            self.ctx.send_ui(
                 self.product_card,
                 key=f"product:{card['id']}",
                 props={"card": card},
@@ -115,16 +112,16 @@ class ProductSearch:
         return cards
 ```
 
-`ctx.send_ui(view, key=..., props=...)` sends a view immediately and can be called as many times as the skill needs. `view` may be:
+`self.ctx.send_ui(view, key=..., props=...)` sends a view immediately and can be called as many times as the skill needs. `view` may be:
 
 - an `@skill.island` component (as above);
 - a raw reflux node or a list of nodes;
 - a view reference such as `{"island": "product_card", "key": ..., "props": {...}}`.
 
-`ctx.wait_ui(...)` is the blocking form. It sends a form and returns the values the user submitted:
+`self.ctx.wait_ui(...)` is the blocking form. It sends a form and returns the values the user submitted:
 
 ```python
-values = ctx.wait_ui(
+values = self.ctx.wait_ui(
     fields=[
         {"name": "receiver", "label": "收件人"},
         {"name": "phone", "label": "电话"},
@@ -137,9 +134,9 @@ values = ctx.wait_ui(
 
 `wait_ui` parks the skill's worker thread on a future resolved by the form's sink; it does not poll and does not block the reflux connection loop. When the timeout expires it raises `UISubmitTimeoutError` with a message suitable for the LLM, for example `用户没有操作，填写收件信息超时（300 秒），本次技能执行已中断`. A sync method can block its worker; an async method runs on its own event loop thread, so the chat connection still serves other requests.
 
-`ctx`, `ctx.send_ui`, and `ctx.wait_ui` need a live chat turn. A CLI/direct provider call, a classic subprocess, or a CGI skill has no delivery; the methods raise a clear error instead of hanging. Returning `None` or an empty data value after sending only UI is ignored by the tool loop; the LLM receives no meaningless result.
+`self.ctx`, `self.ctx.send_ui`, and `self.ctx.wait_ui` need a live chat turn. A CLI/direct provider call, a classic subprocess, or a CGI skill has no delivery; the methods raise a clear error instead of hanging. `self.ctx.available` is false when no delivery is attached. Returning `None` or an empty data value after sending only UI is ignored by the tool loop; the LLM receives no meaningless result.
 
-`ctx.wait_ui(view=...)` is available when the skill owns the form markup: pass an `h.frame`/`h.loom` node with a sink; the runtime replaces that sink with its waiter. `fields=` is the common form builder.
+`self.ctx.wait_ui(view=...)` is available when the skill owns the form markup: pass an `h.frame`/`h.loom` node with a sink; the runtime replaces that sink with its waiter. `fields=` is the common form builder.
 
 ## Parameters and coercion
 
@@ -158,7 +155,7 @@ The runtime inspects the method signature and coerces values according to annota
 - `int`/`bool`/`float`/`str` annotations are converted when possible;
 - missing values are left alone and Python defaults apply;
 - names beginning with `_` are not operations;
-- a parameter named `ctx` is injected as `SkillCtx` and is not part of the tool schema;
+- `self.ctx` is injected for the current execution and is not part of the tool schema;
 - a `params` dictionary can supply keyword arguments when a caller uses the execution API directly;
 - `params["argv"]` replaces the positional `args` list when it is a list.
 
@@ -186,7 +183,7 @@ An exception raised by a method is converted to:
 {"data": null, "error": "<exception message>", "code": -1}
 ```
 
-The Python format injects a `SkillCtx` only when the method declares a parameter named `ctx`. It does not pass the agent context as a hidden argument; `ctx.send_ui` and `ctx.wait_ui` are the explicit skill-facing API.
+The Python format exposes the per-execution `SkillCtx` as `self.ctx`. It does not pass the agent context as a hidden argument; `self.ctx.send_ui` and `self.ctx.wait_ui` are the explicit skill-facing API.
 
 ## Return value and UI
 
@@ -198,17 +195,17 @@ def search(self, query: str = "") -> list[dict]:
     return cards
 ```
 
-Use the injected `ctx` for UI:
+Use `self.ctx` for UI:
 
 ```python
-def search(self, ctx: SkillCtx, query: str = "") -> list[dict]:
+def search(self, query: str = "") -> list[dict]:
     cards = self._query(query)
     for card in cards:
-        ctx.send_ui(self.product_card, key=f"product:{card['id']}", props={"card": card})
+        self.ctx.send_ui(self.product_card, key=f"product:{card['id']}", props={"card": card})
     return cards
 ```
 
-`ctx.send_ui(...)` sends immediately, can be called repeatedly, and accepts an `@skill.island` component, a raw node/list, or a view reference. `ctx.wait_ui(...)` is the blocking form. Neither is part of the return envelope; the return only answers the LLM.
+`self.ctx.send_ui(...)` sends immediately, can be called repeatedly, and accepts an `@skill.island` component, a raw node/list, or a view reference. `self.ctx.wait_ui(...)` is the blocking form. Neither is part of the return envelope; the return only answers the LLM.
 
 An exception becomes `{"data": null, "error": "<exception message>", "code": -1}`. A UI-only skill may return `None`/empty data; the tool loop then sends no tool content.
 
@@ -220,7 +217,7 @@ A module-level dictionary is merged into the generated metadata:
 SKILL_METADATA = {"owner": "company", "version": "1.2.0"}
 ```
 
-The runtime adds `format="python"`, `class="<marked class>"`, and an `islands` list when applicable. Keep business metadata small; descriptions belong in the class/method docstrings.
+The runtime adds `format="python"`, `class="<skill class>"`, and an `islands` list when applicable. Keep business metadata small; descriptions belong in the class/method docstrings.
 
 ## References
 
@@ -245,11 +242,10 @@ An island is a server-side view model with an identity, placed inside a page. Th
 ```python
 from reflux import signals
 from reflux.sdk import h
-from reskill.skills import skill
+from reskill.skills import Skill, skill
 
 
-@skill
-class GreetingSkill:
+class GreetingSkill(Skill):
     """A skill with a greeting island."""
 
     @skill.island("greeting")
@@ -320,11 +316,11 @@ An island method is excluded from `scripts`; it is a view registration, not a ca
 
 ### Skill output and islands
 
-A running Python skill sends a view with `ctx.send_ui(...)`; it never puts nodes in the return value. The component can be declared with `@skill.island`:
+A running Python skill sends a view with `self.ctx.send_ui(...)`; it never puts nodes in the return value. The component can be declared with `@skill.island`:
 
 ```python
-def product_cards(self, ctx: SkillCtx, sku: str) -> dict:
-    ctx.send_ui(
+def product_cards(self, sku: str) -> dict:
+    self.ctx.send_ui(
         self.product_card,
         key=f"product:{sku}",
         props={"card": self._card(sku)},
@@ -332,13 +328,13 @@ def product_cards(self, ctx: SkillCtx, sku: str) -> dict:
     return {"sku": sku}
 ```
 
-The component is the same view model as a framework island; `@skill.island` only changes who declares it. `ctx.send_ui` can also take a raw node/list or a `{"island": ..., "key": ..., "props": ...}` reference. It uses the chat delivery; a tool method cannot call `h.island(...)` because there is no page draw.
+The component is the same view model as a framework island; `@skill.island` only changes who declares it. `self.ctx.send_ui` can also take a raw node/list or a `{"island": ..., "key": ..., "props": ...}` reference. It uses the chat delivery; a tool method cannot call `h.island(...)` because there is no page draw.
 
-Classic/CGI subprocess skills cannot use `ctx` or register islands; their declarative form adapter remains a separate, unwired layer.
+Classic/CGI subprocess skills cannot use `self.ctx` or register islands; their declarative form adapter remains a separate, unwired layer.
 
 ### Deprecated `ask()` alias
 
-`reskill.skills.ask(...)` remains as a compatibility alias for `ctx.wait_ui(fields=...)`. New skills should use the injected `ctx`; the alias is useful only when a skill already imports it. Both require a live chat turn.
+`reskill.skills.ask(...)` remains as a compatibility alias for `self.ctx.wait_ui(fields=...)`. New skills should use `self.ctx`; the alias is useful only when a skill already imports it. Both require a live chat turn.
 
 ## Exporting to the classic format
 
@@ -640,7 +636,7 @@ Do not assume `from reskill.utils import query` exists; it does not.
 ## Checklist for a new skill
 
 1. Create `<skill-name>/skill.py`; do not add `SKILL.md` in the same directory.
-2. Add a class marked with `@skill` and a one-line class docstring.
+2. Add a class that inherits `Skill` and a one-line class docstring.
 3. Mark each executable method with `@skill`; add typed parameters and defaults.
 4. Return data directly or return an explicit `data`/`error`/`code` envelope.
 5. Put reference files directly under `references/`.

@@ -8,11 +8,10 @@ from __future__ import annotations
 
 from reflux.sdk import h
 
-from reskill.skills import skill
+from reskill.skills import Skill, skill
 
 
-@skill
-class HelloSkill:
+class HelloSkill(Skill):
     """Greet a person and show a small greeting island."""
 
     @skill

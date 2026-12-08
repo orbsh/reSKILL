@@ -212,15 +212,15 @@ h.island(order_form, key=f"order:{turn_id}", props=tool_result["shipping"])
 
 ### 4.2 需要直接产出节点的 skill
 
-子进程 skill 不能产出节点，只返回数据。进程内 Python 技能用注入的 `ctx.send_ui(...)`，不要把 `views` 变体放进返回值：
+子进程 skill 不能产出节点，只返回数据。进程内 Python 技能用 `self.ctx.send_ui(...)`，不要把 `views` 变体放进返回值：
 
 ```python
-def run(self, ctx):
-    ctx.send_ui(self.result_card, key="result", props={"data": result})
+def run(self):
+    self.ctx.send_ui(self.result_card, key="result", props={"data": result})
     return {"status": "done"}
 ```
 
-技能自己决定发送时机，可以发送多个视图；返回值始终是 LLM 数据。`ctx.wait_ui(...)` 是阻塞表单。reSKILL 负责校验节点、附加 turn 身份并写入消息视图。节点格式只使用 accrete 词表；未知 `type` 或非法字段应当被拒绝，不能静默降级成 HTML。经典/CGI 子进程没有 runtime，只能使用仍待接通的声明式 `view` 适配。
+技能自己决定发送时机，可以发送多个视图；返回值始终是 LLM 数据。`self.ctx.wait_ui(...)` 是阻塞表单。reSKILL 负责校验节点、附加 turn 身份并写入消息视图。节点格式只使用 accrete 词表；未知 `type` 或非法字段应当被拒绝，不能静默降级成 HTML。经典/CGI 子进程没有 runtime，只能使用仍待接通的声明式 `view` 适配。
 
 ### 4.3 异步：只给真正的长任务
 
@@ -306,7 +306,7 @@ def skill_form(ctx, scope, props):
 - 表单实例的 `key` 由适配层生成，不能用 skill 提供的任意字符串覆盖已有作用域。
 - `submit` 里重新走 `skill.execute`；直调路径传 `agent=None`，Agent 工具路径仍由 `LLMAgent` 处理。
 - 如果 skill 需要跨多次提交保存状态，把状态放在 skill 自己的存储/task memory，或把 `view_id` 传回去；不要依赖 island 能活过连接。
-- 如果只是展示型节点（表格、图表、图片），进程内 Python 技能用 `ctx.send_ui(...)`；子进程技能不能发送节点，仍走描述层。
+- 如果只是展示型节点（表格、图表、图片），进程内 Python 技能用 `self.ctx.send_ui(...)`；子进程技能不能发送节点，仍走描述层。
 
 如果 skill 是异步长任务，才把同样的 `view` 描述通过内部 ingress 发回来；ingress 的 token 必须由 reSKILL 生成并绑定 user/session/turn，不能由 skill 自己拼回调 URL。能同步返回的表单，不要走 ingress。
 
@@ -319,11 +319,10 @@ def skill_form(ctx, scope, props):
 **`skill.py` 已经是内置的 Python 格式。** 一个类、类文档字符串、方法文档字符串和类型标注，足够生成 catalog、参数 schema 和 LLM 提示：
 
 ```python
-from reskill.skills import skill
+from reskill.skills import Skill, skill
 
 
-@skill
-class OrderSkill:
+class OrderSkill(Skill):
     """Order operations."""
 
     @skill
@@ -335,7 +334,7 @@ class OrderSkill:
         """The shipping form."""
 ```
 
-内置 `reskill/extensions/skills` 先检测目录：`skill.py` → Python 格式，`SKILL.md`/`skill.md` → 经典格式；两者同时存在是配置错误，不猜优先级。Python 类在本进程执行，适合受信任的第一方 skill；经典格式仍是子进程，适合第三方/语言无关 skill。两者不能各自写一半：目录里只能有一个事实源。loader 只考虑用 `@skill`（或 `@expose`）标记的类，只有标记的方法才会生成 `SkillSpec.scripts` 和 `interface`；未标记的类或方法会被忽略。完整编写指南（含 `reskill.utils`）见 [`python-skills.zh-CN.md`](python-skills.zh-CN.md)。
+内置 `reskill/extensions/skills` 先检测目录：`skill.py` → Python 格式，`SKILL.md`/`skill.md` → 经典格式；两者同时存在是配置错误，不猜优先级。Python 类在本进程执行，适合受信任的第一方 skill；经典格式仍是子进程，适合第三方/语言无关 skill。两者不能各自写一半：目录里只能有一个事实源。loader 只考虑继承 `Skill` 的类；只有标记的方法才会生成 `SkillSpec.scripts` 和 `interface`，未标记方法会被忽略。完整编写指南（含 `reskill.utils`）见 [`python-skills.zh-CN.md`](python-skills.zh-CN.md)。
 
 CGI/PHP 格式是扩展自带的格式，位于 `extensions/cgi`，不在 `skills` 扩展里实现。只支持 `skill.php`，入口名配置为 `[extension.cgi] entry = "skill.php"`；`SKILL.md` 提供元数据和 instructions，入口优先于 classic。启用 `cgi` 要先于 `skills`/`skills_tree`，provider 扫描时才能看到该格式。`skill.php` 可以 require 现有项目代码，只暴露指定的操作；入口以子进程运行，带 CGI 变量、stdin JSON 和 `RESKILL_PROJECT_ROOT` / `RESKILL_SKILL_DIR`。PHP 运行时安装和 `php-cgi` 是否可用不属于 reSKILL。完整用法见 [`php-skills.zh-CN.md`](php-skills.zh-CN.md)。
 
@@ -344,11 +343,10 @@ CGI/PHP 格式是扩展自带的格式，位于 `extensions/cgi`，不在 `skill
 Python 格式的 `@skill.island` 现在已实现，但只是**注册标记**：
 
 ```python
-from reskill.skills import skill
+from reskill.skills import Skill, skill
 
 
-@skill
-class OrderSkill:
+class OrderSkill(Skill):
     """Order operations."""
 
     @skill.island("shipping")
@@ -457,7 +455,7 @@ reSKILL 的规则：
 
 1. **先搬目录**：把 `SKILL.md`、`scripts/`、`references/` 原样放进 reSKILL 的 skill 目录；确认 `skill.catalog` 能列出它。
 2. **跑通无 UI 路径**：在 CLI 或测试里直接调用 provider，确认参数、退出码、stderr 和任务 gate 与旧版一致。
-3. **删掉 push**：搜索 `push_back`、`push_back_call`、`/admin/push`、`callback_url`；逐个改成“返回数据”；需要 UI 的进程内 Python 技能改用 `ctx.send_ui`。
+3. **删掉 push**：搜索 `push_back`、`push_back_call`、`/admin/push`、`callback_url`；逐个改成“返回数据”；需要 UI 的进程内 Python 技能改用 `self.ctx.send_ui`。
 4. **改视图**：
    - form → island；
    - table → `tiles` / `frame`；

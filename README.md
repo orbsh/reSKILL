@@ -125,7 +125,7 @@ The provider detects the type first, then loads the directory with the matching 
 
 The CGI/PHP format is an extension-owned format (`extensions/cgi`), not code inside `skills`. It claims only `skill.php`; the entry name is configured as `[extension.cgi] entry = "skill.php"`. Enable `cgi` before `skills_tree` or `skills`; the format extension only registers the format and does not edit the provider. `skill.php` can `require` existing project code; reSKILL passes `RESKILL_PROJECT_ROOT` and `RESKILL_SKILL_DIR`. When `SKILL.md` and `skill.php` coexist, the entrypoint wins and `SKILL.md` supplies metadata.
 
-For the Python format, the class must be marked with `@skill` (or `@expose`); its name is free and exactly one marked class is allowed. The class docstring is the description, and marked methods plus type annotations generate the interface; unmarked methods are ignored. More formats can be registered from an extension with `api.skill_format(...)`; the format interface is only `detect(directory)` and `load(directory)`.
+For the Python format, the class must inherit `Skill`; its name is free and exactly one subclass is allowed. The class docstring is the description, and methods marked with `@skill` plus type annotations generate the interface; unmarked methods are ignored. More formats can be registered from an extension with `api.skill_format(...)`; the format interface is only `detect(directory)` and `load(directory)`.
 
 The tree exposes `discover_skills`, `get_skill_instructions`, `get_skill_reference`, and `run_skill_script` tools. `discover_skills` uses SQLite FTS5 BM25 and falls back to in-memory substring matching for short queries. Configure it under `[extension.skills_tree]`:
 
@@ -180,10 +180,9 @@ When a handler appends or updates an island after the page has been drawn, use `
 Python skills can also use `@skill.island`, but only inside a trusted in-process `skill.py`:
 
 ```python
-from reskill.skills import skill
+from reskill.skills import Skill, skill
 
-@skill
-class OrderSkill:
+class OrderSkill(Skill):
     """Order operations."""
 
     @skill.island("shipping")
@@ -191,7 +190,7 @@ class OrderSkill:
         return h.frame(..., id="shipping")
 ```
 
-Classic `SKILL.md` skills run in a subprocess and cannot use `@island`, `ctx`, or Python closures; they can only return the declared view description. `@skill.island` remains a registration marker for `api.island` and does not create a second MVVM runtime.
+Classic `SKILL.md` skills run in a subprocess and cannot use `@island`, `self.ctx`, or Python closures; they can only return the declared view description. `@skill.island` remains a registration marker for `api.island` and does not create a second MVVM runtime.
 
 ## Examples
 

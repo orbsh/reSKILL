@@ -19,6 +19,11 @@ class SkillCtx:
     def __init__(self, runtime: Any) -> None:
         self._runtime = runtime
 
+    @property
+    def available(self) -> bool:
+        """True when this execution has a chat delivery for send_ui/wait_ui."""
+        return self._runtime is not None
+
     def _require(self) -> Any:
         if self._runtime is None:
             raise RuntimeError(

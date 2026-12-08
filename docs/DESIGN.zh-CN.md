@@ -173,16 +173,16 @@ async def login(ctx, credentials, mode):
 3. 历史页优先读 `node`；转换失败时按旧结构只读降级。
 4. 新消息只写 `node`，不双写。
 
-技能输出同步改为节点。注入 `ctx` 的 Python 技能用 `ctx.send_ui(...)` 增量发送视图，用 `ctx.wait_ui(...)` 做阻塞表单。返回值只给 LLM，不携带节点或 `views` 变体。`@skill.island` 是进程内声明技能自有组件的方式；子进程技能没有 runtime，不能发送节点。子进程技能的声明式 `view` 表单适配仍是后续一层。
+技能输出同步改为节点。Python 技能用 `self.ctx.send_ui(...)` 增量发送视图，用 `self.ctx.wait_ui(...)` 做阻塞表单。返回值只给 LLM，不携带节点或 `views` 变体。`@skill.island` 是进程内声明技能自有组件的方式；子进程技能没有 runtime，不能发送节点。子进程技能的声明式 `view` 表单适配仍是后续一层。
 
 ## 8. 技能子进程与推送
 
 技能脚本是子进程，不能直接调用 reflux 的 Python 对象。两种合法路径：
 
-- **同步**：注入 `ctx` 的 Python 技能用 `ctx.send_ui`/`ctx.wait_ui` 发送 UI；返回值是给 LLM 的数据。子进程技能只返回数据；它的声明式表单适配未接通。
+- **同步**：Python 技能用 `self.ctx.send_ui`/`self.ctx.wait_ui` 发送 UI；返回值是给 LLM 的数据。子进程技能只返回数据；它的声明式表单适配未接通。
 - **异步**：reSKILL 挂一个内部 HTTP ingress（reflux `app.mount`），技能子进程 POST 目标 user/session 与节点；reSKILL 找到 device 和 island key，写入对应槽。
 
-技能不能在 tool 方法里直接调用 `h.island`：那里没有页面绘制，也没有 delivery。注入 `ctx` 的 Python 技能用 `ctx.send_ui(...)` 增量发送视图，用 `ctx.wait_ui(...)` 让 tool call 停在表单上，提交后带 values 继续；子进程技能没有这个 runtime，只返回数据。
+技能不能在 tool 方法里直接调用 `h.island`：那里没有页面绘制，也没有 delivery。Python 技能用 `self.ctx.send_ui(...)` 增量发送视图，用 `self.ctx.wait_ui(...)` 让 tool call 停在表单上，提交后带 values 继续；子进程技能没有这个 runtime，只返回数据。
 
 内部 ingress 不是兼容 API，不承诺形状稳定；它只解决进程边界。能同步就不要异步。
 

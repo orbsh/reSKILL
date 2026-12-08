@@ -87,11 +87,10 @@ class TestPythonSkills(SkillFormatCase):
         (root / "skill.py").write_text(
             '''"""Order operations."""
 
-from reskill.skills import island, skill
+from reskill.skills import Skill, island, skill
 
 
-@skill
-class OrderSkill:
+class OrderSkill(Skill):
     """Order operations."""
 
     @skill
@@ -190,11 +189,10 @@ class OrderSkill:
                 '''"""Card skill."""
 
 
-from reskill.skills import skill
+from reskill.skills import Skill, skill
 
 
-@skill
-class CardSkill:
+class CardSkill(Skill):
     """Card skill."""
 
     @skill
@@ -228,11 +226,10 @@ class CardSkill:
             root.mkdir()
             (root / "skill.py").write_text(
                 '''"""Ask skill."""
-from reskill.skills import ask, skill
+from reskill.skills import Skill, ask, skill
 
 
-@skill
-class AskSkill:
+class AskSkill(Skill):
     """Ask skill."""
 
     @skill
@@ -270,17 +267,16 @@ class AskSkill:
                 '''"""UI skill."""
 
 
-from reskill.skills import skill
+from reskill.skills import Skill, skill
 
 
-@skill
-class UISkill:
+class UISkill(Skill):
     """UI skill."""
 
     @skill
-    def greet(self, ctx, name: str = "world") -> dict:
+    def greet(self, name: str = "world") -> dict:
         """Send a greeting and return the name."""
-        ctx.send_ui({"type": "text", "source": {"default": f"hi {name}"}})
+        self.ctx.send_ui({"type": "text", "source": {"default": f"hi {name}"}})
         return {"name": name}
 '''
             )
