@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -45,6 +46,8 @@ class TestChannelPage(unittest.TestCase):
         self.old_factory = chat.settings.model_factory
         chat.settings.model_factory = lambda ctx: FakeModel()
         self.app = build_app(auth=False)
+        self.ext = sys.modules["reskill_ext_channel"]
+        setattr(self.ext, "store", self.store)
         channel.store = self.store
         chat.settings.channel_store = self.store
         chat.settings.channel_view = None
@@ -53,6 +56,8 @@ class TestChannelPage(unittest.TestCase):
         chat.settings.model_factory = self.old_factory
         chat.settings.channel_store = None
         chat.settings.channel_view = None
+        chat.settings.channel_refresh = None
+        setattr(self.ext, "store", None)
         channel.store = None
         self.tmp.cleanup()
 
@@ -78,13 +83,28 @@ class TestChannelPage(unittest.TestCase):
         self.assertIn("channel-sidebar", ids)
         self.assertIn("channel-new", ids)
 
+        signal = device.data["channel_list_signal"]
+        self.assertEqual([item[1][1] for item in signal.value], ["新对话"])
+
         async def scenario() -> None:
             await chat.send(ctx, first, "hello")
 
         run_sync(scenario())
         self.assertEqual(self.store.messages(old_id, "u1", 10)[0].content, "hello")
+        self.assertEqual(self.store.list("u1")[0].title, "hello")
+        self.assertEqual([item[1][1] for item in signal.value], ["hello"])
 
         second = self.store.create("u1")
+        channel._refresh(ctx)
+        self.assertEqual(len(signal.value), 2)
+        actions = [
+            op.get("action")
+            for frame in device.frames
+            for op in frame
+            if isinstance(op, dict)
+        ]
+        self.assertIn("append", actions)
+
         ctx.data["channel_id"] = second.id
         ctx.data.pop("chat", None)
         switched = chat.state(ctx)

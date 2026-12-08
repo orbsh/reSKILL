@@ -38,6 +38,7 @@ class ChatSettings:
     delay: float = 0.0
     channel_store: ChannelStore | None = None
     channel_view: Callable[[Context], Any] | None = None
+    channel_refresh: Callable[[Context], None] | None = None
 
 
 settings = ChatSettings()
@@ -205,6 +206,11 @@ def _save(ctx: Context, chat: Chat, role: str, text: str) -> None:
         settings.channel_store.append(chat.session_id, ctx.user, role, text)
     except Exception:
         return
+    if settings.channel_refresh is not None:
+        try:
+            settings.channel_refresh(ctx)
+        except Exception:
+            return
 
 
 def _track(ctx: Context, message_id: str) -> None:
