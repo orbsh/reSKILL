@@ -1,8 +1,8 @@
-"""Authentication owned by reSKILL, presented through reflux's login seam.
+"""The built-in auth extension's login flow.
 
-The credential rules are copied (`mode=static` or `mode=token`, extractors, `auth.vars`); the
-door, token table and login surface are reflux's. No separate auth extension is registered, and no
-HTTP request adapter is involved: reflux hands `verify` the form's flat credentials and the query.
+The credential rules (`mode=static` or `mode=token`, extractors, `auth.vars`) live here, in the
+extension, not in the host. The door, token table and login surface are reflux's; this module
+provides the verifier and view that `extension.py` claims through `api.login`.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from reflux.protocol import LOGIN
 from reflux.sdk import h
 from reflux.sdk.types import Accrete
 
-from .core.config import (
+from ...core.config import (
     AuthConfig,
     BodyExtractor,
     CookieExtractor,
@@ -26,7 +26,7 @@ from .core.config import (
     TokenConfig,
     TokenExtractor,
 )
-from .core.ext.auth import AuthError, AuthRejected
+from ...core.ext.auth import AuthError, AuthRejected
 
 __all__ = ["AuthFlow", "HttpTokenResolver", "dig_path", "login_view"]
 

@@ -39,7 +39,7 @@
 ## P2 — 认证与记忆（认证已落地）
 
 - [x] reflux login seam：登录页、失败原因、logout
-- [x] 把静态/token 校验逻辑移入 `reskill/auth.py`，由包内 `reskill/extensions/auth` 认领
+- [x] 把静态/token 校验逻辑移入 `reskill/extensions/auth/flow.py`，由包内 `reskill/extensions/auth` 认领
 - [x] `ctx.user` / `session_id` → `AgentContext`（登录后 session key 改为 `reskill:<user>`）
 - [ ] `memory.open` 句柄在聊天轮次中注入（`ReskillModel` 已传 session；需真实扩展集成测试）
 - [x] 未认证发送被 reflux 门禁拦住

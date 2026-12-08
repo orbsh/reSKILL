@@ -23,7 +23,7 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 | Agent | `reskill.core` | LLM 工具循环、事件流、会话绑定，不依赖 HTTP 框架 |
 | 扩展 | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.uplink` / `api.login` / `api.skill_format`；聊天、认证和技能本身就是扩展 |
 | 技能 | `reskill/extensions/skills`（内置） | `skill.py` / `SKILL.md` 类型检测、加载、执行；Python 技能可导出为经典格式 |
-| 认证 | `reskill/extensions/auth`（内置） | 身份由 reflux 保存，凭据校验逻辑由扩展认领 |
+| 认证 | `reskill/extensions/auth`（内置） | `flow.py` 的 static/token 校验流程与登录视图；reflux 保存身份和 token |
 | 存储 | PostgreSQL | 会话、消息、原生视图节点；旧 block 一次性迁移 |
 
 ## 数据流

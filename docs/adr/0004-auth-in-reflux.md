@@ -1,6 +1,6 @@
 # 0004 — 认证归 reflux，SkillForge 的校验流程移入 reSKILL
 
-Status: **Accepted**（2026-12-07），**已落地**：`src/reskill/auth.py` 的 `AuthFlow`（static/token）、包内 `reskill/extensions/auth` 的 `api.login` 贡献、reflux `login` seam 与自定义登录页；auth 扩展不注册旧服务端路由，`/ext/call` 不保留。集成测试见 `tests/test_auth.py`。认证实现由扩展认领，见 ADR 0005。
+Status: **Accepted**（2026-12-07），**已落地**：`src/reskill/extensions/auth/flow.py` 的 `AuthFlow`（static/token）、包内 `reskill/extensions/auth` 的 `api.login` 贡献、reflux `login` seam 与自定义登录页；auth 扩展不注册旧服务端路由，`/ext/call` 不保留。集成测试见 `tests/test_auth.py`。认证实现由扩展认领，见 ADR 0005。
 
 ## 1. 背景
 
@@ -16,8 +16,8 @@ reflux 有自己的 login seam、token 表、`auth=True` 门禁和设备身份�
 ## 2. 决定
 
 - 身份、token、登录页面、logout 全部归 reflux。
-- 参数校验逻辑从 SkillForge 的 auth 扩展移入 `reskill/auth.py`，由 `@app.hooks.login()` 调用。
-- 不再注册 `auth` 扩展；`auth:request:me` 没有等价物。
+- 参数校验逻辑从 SkillForge 的 auth 扩展移入 `reskill/extensions/auth/flow.py`，由 `@app.hooks.login()` 调用。
+- 不再把 `auth` 作为核心注册分支；认证实现由包内 `reskill/extensions/auth` 认领，`auth:request:me` 没有等价物。
 - `ctx.user` 与 `ctx.session` 作为 `AgentContext` 的身份来源。
 - 需要外部令牌的部署，在 reflux 的登录表单或 `ctx.query` 里传入令牌；不保留 header 直读路径。
 

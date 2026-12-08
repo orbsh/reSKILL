@@ -145,7 +145,7 @@ async def login(ctx, credentials, mode):
 ```
 
 - reflux 负责登录界面、token 表、`auth=True` 门禁、logout。
-- 静态身份/token 校验逻辑在 `reskill/auth.py`；包内 `reskill/extensions/auth` 认领 reflux 登录接缝。
+- 静态身份/token 校验逻辑在 `reskill/extensions/auth/flow.py`；包内 `reskill/extensions/auth` 认领 reflux 登录接缝。
 - `ctx.user` 映射为 `AgentContext.user_id`；`ctx.session` 保存扩展需要的元数据。
 - `ctx.query`、`ctx.data` 可用于把外部令牌带进登录；reflux 的 verify 不直接暴露原始 HTTP headers/cookies，依赖 header 的认证需要在登录表单或 query 中传令牌。
 - `/ext/call` 没有等价物；认证状态通过页面与 `ctx` 获取。

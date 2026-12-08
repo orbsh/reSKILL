@@ -8,9 +8,9 @@ from types import SimpleNamespace
 from reflux import AUTH_SLOT
 
 from reskill.app import build_app
-from reskill.auth import AuthFlow
 from reskill.core.config import AuthConfig, HeaderExtractor, TokenConfig
 from reskill.core.ext.auth import AuthRejected
+from reskill.extensions.auth import AuthFlow
 from tests.fakes import FakeDevice, run_sync
 
 
