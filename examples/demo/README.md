@@ -1,33 +1,33 @@
-# demo 项目
+# Demo project
 
-这是一个“引用 reSKILL 库、自己带 `config.toml` + `extensions/` + `skills/`”的示例项目。
+English | [简体中文](README.zh-CN.md)
+
+This is an example project that consumes the reSKILL library and brings its own `config.toml` + `extensions/` + `skills/`.
 
 ```text
 demo/
   config.toml
-  extensions/hello/       # 项目自己的扩展
-  skills/hello_py/        # Python 技能
-  skills/hello_md/        # 经典 SKILL.md 技能
+  extensions/hello/       # project extension
+  skills/hello_py/        # Python skill
+  skills/hello_md/        # classic SKILL.md skill
 ```
 
-`auth`、`chat`、`skills` 来自 reSKILL 包内的 built-ins；`hello` 来自本项目。项目目录先查，
-内置目录后查；同名扩展由项目覆盖内置。
+`auth`, `chat`, and `skills` come from the built-ins in the reSKILL package; `hello` comes from this project. Project directories are searched first, then the built-in directory; a same-name extension in the project overrides the built-in.
 
-从 demo 目录启动：
+Start from the demo directory:
 
 ```bash
 cd examples/demo
 uv run reskill --port 8000
 ```
 
-打开 `http://127.0.0.1:8000/hello` 查看宿主扩展示例，`/chat` 是内置聊天页面。
+Open `http://127.0.0.1:8000/hello` for the host extension example; `/chat` is the built-in chat page.
 
-导出 Python 技能：
+Export a Python skill:
 
 ```bash
 cd examples/demo
 uv run reskill-skill export skills/hello_py --output dist/hello_py
 ```
 
-如果要覆盖内置扩展，在本项目 `extensions/` 下创建同名扩展（例如 `extensions/chat/`），
-把 `chat` 加进 `enabled` 后，加载器会优先使用项目版本。
+To override a built-in extension, create a same-name extension under this project's `extensions/` (for example `extensions/chat/`) and add `chat` to `enabled`; the loader will prefer the project version.

@@ -1,14 +1,15 @@
-# 技能示例
+# Skill examples
 
-- `hello_py/`：`skill.py` Python 格式；类文档字符串成为描述，`greet` 是操作，`greeting` 用
-  `@skill.island` 注册一个 reflux island。
-- `hello_md/`：经典 `SKILL.md` + `scripts/run.py`，脚本在子进程执行。
+English | [简体中文](README.zh-CN.md)
 
-demo 的 `config.toml` 已经把 `skills` 指到这里；从 demo 目录启动即可加载。
+- `hello_py/`: Python format via `skill.py`; the class docstring becomes the description, `greet` is an operation, and `greeting` registers a reflux island with `@skill.island`.
+- `hello_md/`: classic `SKILL.md` + `scripts/run.py`; the script runs in a subprocess.
 
-导出为经典格式：
+The demo's `config.toml` already points `skills` here; starting from the demo directory loads them.
+
+Export to the classic format:
 
 ```bash
 cd examples/demo
-uv run --project ../.. reskill-skill export skills/hello_py --output dist/hello_py
+uv run reskill-skill export skills/hello_py --output dist/hello_py
 ```

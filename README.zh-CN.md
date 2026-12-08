@@ -226,7 +226,7 @@ Python 3.14。reflux 用本地开发安装；agent/扩展代码已经搬入 `src
 - [`docs/adr/0005-extensions-own-the-host.zh-CN.md`](docs/adr/0005-extensions-own-the-host.zh-CN.md) — 聊天与认证作为扩展，核心只保留宿主
 - [`docs/adr/0006-skill-formats.zh-CN.md`](docs/adr/0006-skill-formats.zh-CN.md) — 技能格式检测与加载插件
 - [`docs/adr/0007-project-extension-roots.zh-CN.md`](docs/adr/0007-project-extension-roots.zh-CN.md) — 项目扩展与内置扩展的合并规则
-- [`examples/demo/`](examples/demo/README.md) — 完整的“库 + 项目 extensions/skills”示例
+- [`examples/demo/README.zh-CN.md`](examples/demo/README.zh-CN.md) — 完整的“库 + 项目 extensions/skills”示例
 - [`examples/demo/extensions/hello/`](examples/demo/extensions/hello/extension.py) — 项目扩展示例
 
 ## 非目标
