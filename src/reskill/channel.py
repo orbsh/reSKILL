@@ -29,6 +29,7 @@ class ChannelMessage:
 
     role: str
     content: str
+    id: str = ""
 
 
 class ChannelStore(Protocol):

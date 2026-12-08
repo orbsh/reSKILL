@@ -12,12 +12,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from reflux import Context
+from reflux import Context, VirtualSignal
 from reflux.sdk import h
 from reflux.sdk.types import Accrete
 from reflux.slots import Slot
 
-from .channel import ChannelStore
+from .channel import ChannelMessage, ChannelStore
 from .model import ReskillModel, Turn
 from .skill_runtime import ChatSkillRuntime
 
@@ -76,9 +76,10 @@ class Chat:
     total: int = 0
     seq: int = 0
     busy: bool = False
-    seeded: bool = False
     stop: asyncio.Event = field(default_factory=asyncio.Event)
     task: Any = None
+    messages: Any = None
+    live: Live | None = None
 
     def record(self, role: str, text: str) -> Turn:
         turn = Turn(role, text)
@@ -91,6 +92,14 @@ class Chat:
 
     def status(self) -> str:
         return f"就绪 · {self.model.name} · {self.total} 轮（窗口 {len(self.turns)}/{self.window}）"
+
+
+@dataclass
+class Live:
+    """The assistant row currently being streamed; its text lives in the reply slot."""
+
+    reply: Slot
+    views: Slot
 
 
 def state(ctx: Context) -> Chat:
@@ -128,6 +137,56 @@ def row(*children: Accrete, id: str) -> Accrete:
     return h.frame(*children, id=id)
 
 
+def _fallback_rows(chat: Chat) -> list[tuple[str, Turn]]:
+    return [(f"turn-{index}", turn) for index, turn in enumerate(chat.turns)]
+
+
+def _message_rows(ctx: Context, chat: Chat) -> list[tuple[str, Any]]:
+    if settings.channel_store is not None and ctx.user and chat.session_id:
+        try:
+            messages = settings.channel_store.messages(chat.session_id, ctx.user, chat.window)
+        except Exception:
+            rows: list[tuple[str, Any]] = _fallback_rows(chat)
+        else:
+            rows = [
+                (f"message-{message.id or index}", message)
+                for index, message in enumerate(messages)
+            ]
+    else:
+        rows = _fallback_rows(chat)
+    if chat.live is not None:
+        rows.append((f"live-{chat.seq}", chat.live))
+    return rows
+
+
+def _message_node(item: Any, row_id: str) -> Accrete:
+    if isinstance(item, Live):
+        return row(h.text(source=item.reply), h.tiles(source=item.views), id=row_id)
+    if isinstance(item, ChannelMessage):
+        return row(h.text(item.content), id=row_id)
+    return row(h.text(item.text), id=row_id)
+
+
+def _bind_messages(ctx: Context, chat: Chat) -> Any:
+    """Bind the message list to its backend; a channel switch refreshes the existing slot owner."""
+    signal = VirtualSignal(
+        load=lambda: _message_rows(ctx, chat),
+        render=_message_node,
+    )
+    bound = signal.bind(ctx.slot / "messages")
+    if bound is not signal:  # the slot already had a virtual signal; new chat, same slot
+        bound.refresh()
+    chat.messages = bound
+    return bound
+
+
+def _refresh_messages(ctx: Context, chat: Chat) -> None:
+    if chat.messages is None:
+        _bind_messages(ctx, chat)
+    else:
+        chat.messages.refresh()
+
+
 def composer(ctx: Context, scope: Any, props: dict[str, Any]) -> Accrete:
     """The composer island: it owns no signals yet, but its scope is the message form's home."""
     return h.frame(
@@ -154,17 +213,7 @@ def page(ctx: Context, match: Any) -> Accrete:
     """The chat page; the composer is placed as an island."""
     slots = ctx.slot
     chat = state(ctx)
-    if not chat.seeded:
-        chat.seeded = True
-        for old_id in ctx.data.pop("message_ids", []):
-            (slots / "messages").remove(old_id)
-        history = [
-            row(h.text(turn.text), id=f"history-{index}")
-            for index, turn in enumerate(chat.turns)
-        ]
-        for node in history:
-            (slots / "messages").append(node)
-        ctx.data["message_ids"] = [f"history-{index}" for index in range(len(history))]
+    _bind_messages(ctx, chat)
     if not ctx.data.get("status_seeded"):
         ctx.data["status_seeded"] = True
         (slots / "status").set(h.text("就绪"))
@@ -213,11 +262,6 @@ def _save(ctx: Context, chat: Chat, role: str, text: str) -> None:
             return
 
 
-def _track(ctx: Context, message_id: str) -> None:
-    """Remember the rows this device's message slot holds, for clearing on a channel switch."""
-    ctx.data.setdefault("message_ids", []).append(message_id)
-
-
 async def send(ctx: Context, chat: Chat, text: str) -> None:
     slots = ctx.slot
     if not text.strip():
@@ -239,16 +283,12 @@ async def send(ctx: Context, chat: Chat, text: str) -> None:
     context = list(chat.turns)
     reply = ctx.slot(f"reply.{seq}")
     views = ctx.slot(f"reply.{seq}.views")
+    chat.live = Live(reply, views)
     if hasattr(chat.model, "bind_runtime"):
         chat.model.bind_runtime(ChatSkillRuntime(ctx, views))
     with ctx.turn():
-        (slots / "messages").append(row(h.text(text), id=f"row-user-{seq}"))
-        _track(ctx, f"row-user-{seq}")
-        (slots / "messages").append(
-            row(h.text(source=reply), h.tiles(source=views), id=f"row-bot-{seq}")
-        )
-        _track(ctx, f"row-bot-{seq}")
         reply.set(h.text(""))
+        _refresh_messages(ctx, chat)
         (slots / "status").set(h.text(f"正在回答…（{chat.model.name}）"))
     chat.task = launch(stream(ctx, chat, reply, context))
 
@@ -284,15 +324,21 @@ async def stream(
             reply.patch(TEXT_VALUE, f"\n\n⚠️ 模型出错：{failure}", op="append")
             (slots / "status").set(h.text(f"出错：{type(failure).__name__} · 可以再发一条"))
         _save(ctx, chat, "assistant", f"\n\n⚠️ 模型出错：{failure}")
+        chat.live = None
+        _refresh_messages(ctx, chat)
         return
     if chat.stop.is_set():
         with ctx.turn():
             reply.patch(TEXT_VALUE, " ⏹", op="append")
             (slots / "status").set(h.text(f"已停止 · {chat.total} 轮"))
         _save(ctx, chat, "assistant", "".join(pieces) + " ⏹")
+        chat.live = None
+        _refresh_messages(ctx, chat)
         return
     chat.record("assistant", "".join(pieces))
     _save(ctx, chat, "assistant", "".join(pieces))
+    chat.live = None
+    _refresh_messages(ctx, chat)
     (slots / "status").set(h.text(chat.status()))
 
 

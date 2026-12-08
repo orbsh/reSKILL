@@ -67,7 +67,7 @@ Implementation: `AuthFlow` supports `mode=static` and `mode=token`; the packaged
 - [ ] Chart canvas islands
 - [ ] Image nodes
 - [ ] Old block → node migrator
-- [ ] Read-only rendering of historical messages
+- [x] Read-only rendering of historical messages
 
 Acceptance: all four old block kinds have migration samples; new skills no longer produce old blocks.
 

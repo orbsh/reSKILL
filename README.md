@@ -31,7 +31,7 @@ Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2
 | Skill tree | `reskill/extensions/skills_tree` (built-in) | Hierarchical provider: branch descriptions in the prompt, leaf names only, BM25 discovery over leaf descriptions |
 | Settings | `reskill/extensions/settings` (built-in) | Page-options editor for core.css tokens; throttled persistence in `.reskill-settings.json` |
 | Auth | `reskill/extensions/auth` (built-in) | The static/token verification flow and login view in `flow.py`; reflux stores identity and tokens |
-| Storage | Channel store: SQLite (default) or PostgreSQL | Channels and messages; the chat page still keeps its live window in memory. There is no separate memory extension in this build. |
+| Storage | Channel store: SQLite (default) or PostgreSQL | Channels and messages; the chat message list is a `VirtualSignal` read from the store, while the model keeps a bounded window for context. There is no separate memory extension in this build. |
 
 ## Data flow
 
@@ -175,8 +175,9 @@ dsn = ""                              # postgres: explicit DSN; blank falls back
 ```
 
 SQLite needs no service and is the local default. PostgreSQL is selected explicitly and needs the
-optional `psycopg` dependency (`uv sync --extra channel-postgres`). The chat page still holds its
-live window in memory; the channel store owns the durable channel list and messages.
+optional `psycopg` dependency (`uv sync --extra channel-postgres`). The channel store owns the durable
+channel list and messages; the chat message list is a `VirtualSignal` loaded from it, while the model
+still keeps a bounded window for context.
 
 ## Using @island
 

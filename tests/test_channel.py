@@ -93,6 +93,16 @@ class TestChannelPage(unittest.TestCase):
         self.assertEqual(self.store.messages(old_id, "u1", 10)[0].content, "hello")
         self.assertEqual(self.store.list("u1")[0].title, "hello")
         self.assertEqual([item[1][1] for item in signal.value], ["hello"])
+        self.assertEqual(first.messages.shown, ("message-1", "message-2"))
+        ids = [
+            node_id
+            for frame in device.frames
+            for op in frame
+            if isinstance(op, dict)
+            for node_id in all_ids(op.get("data"))
+        ]
+        self.assertIn("message-1", ids)
+        self.assertIn("message-2", ids)
 
         second = self.store.create("u1")
         channel._refresh(ctx)
@@ -111,6 +121,8 @@ class TestChannelPage(unittest.TestCase):
         self.assertEqual(switched.session_id, second.id)
         self.assertEqual(switched.turns, [])
         self.assertNotEqual(switched.session_id, old_id)
+        run_sync(self.app._draw(device))
+        self.assertEqual(switched.messages.shown, ())
 
 
 if __name__ == "__main__":

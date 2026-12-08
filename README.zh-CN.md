@@ -31,7 +31,7 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 | 技能树 | `reskill/extensions/skills_tree`（内置） | 树形 provider：枝节点描述进 prompt，叶节点只放名字，叶描述用 BM25 发现 |
 | 设置 | `reskill/extensions/settings`（内置） | core.css 令牌的页面选项编辑器；节流写入 `.reskill-settings.json` |
 | 认证 | `reskill/extensions/auth/`（内置） | `flow.py` 的 static/token 校验流程与登录视图；reflux 保存身份和 token |
-| 存储 | Channel store：SQLite（默认）或 PostgreSQL | 会话与消息；聊天页的实时窗口仍在内存中。本构建没有独立的 memory 扩展。 |
+| 存储 | Channel store：SQLite（默认）或 PostgreSQL | 会话与消息；聊天消息列表是从 store 读取的 `VirtualSignal`，模型仍保留一个有界窗口作上下文。本构建没有独立的 memory 扩展。 |
 
 ## 数据流
 
@@ -168,7 +168,7 @@ dsn = ""                              # postgres：显式 DSN；空值回退到 
 # dsn = "postgresql://user:pass@host/db"
 ```
 
-SQLite 不需要额外服务，是本地默认值。PostgreSQL 是显式选择，需要可选依赖 `psycopg`（`uv sync --extra channel-postgres`）。聊天页的实时窗口仍在内存中；channel store 负责持久化的会话列表与消息。
+SQLite 不需要额外服务，是本地默认值。PostgreSQL 是显式选择，需要可选依赖 `psycopg`（`uv sync --extra channel-postgres`）。channel store 负责持久化的会话列表与消息；聊天消息列表是从它读取的 `VirtualSignal`，模型仍保留一个有界窗口作上下文。
 
 ## @island 使用
 

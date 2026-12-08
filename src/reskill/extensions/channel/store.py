@@ -126,11 +126,14 @@ class SQLiteChannelStore:
     ) -> list[ChannelMessage]:
         with self._connection() as conn:
             rows = conn.execute(
-                "SELECT role, content FROM channel_messages "
+                "SELECT id, role, content FROM channel_messages "
                 "WHERE channel_id = ? AND user_id = ? ORDER BY id DESC LIMIT ?",
                 (channel_id, user_id, max(1, int(limit))),
             ).fetchall()
-        return [ChannelMessage(role=row["role"], content=row["content"]) for row in reversed(rows)]
+        return [
+            ChannelMessage(role=row["role"], content=row["content"], id=str(row["id"]))
+            for row in reversed(rows)
+        ]
 
     def append(self, channel_id: str, user_id: str, role: str, content: str) -> None:
         now = _now()
@@ -236,12 +239,15 @@ class PostgresChannelStore:
         self, channel_id: str, user_id: str, limit: int
     ) -> list[ChannelMessage]:
         rows = self._execute(
-            "SELECT role, content FROM channel_messages "
+            "SELECT id, role, content FROM channel_messages "
             "WHERE channel_id = %s AND user_id = %s ORDER BY id DESC LIMIT %s",
             (channel_id, user_id, max(1, int(limit))),
             fetch=True,
         )
-        return [ChannelMessage(role=row["role"], content=row["content"]) for row in reversed(rows)]
+        return [
+            ChannelMessage(role=row["role"], content=row["content"], id=str(row["id"]))
+            for row in reversed(rows)
+        ]
 
     def append(self, channel_id: str, user_id: str, role: str, content: str) -> None:
         rows = self._execute(
