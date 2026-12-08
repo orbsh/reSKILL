@@ -61,6 +61,22 @@ Every method marked with `@skill` is an executable operation, unless its name st
 
 Method docstrings may use the Google-style `Args:` and `Returns:` sections. The descriptions are attached to `interface.methods.<name>.parameters[].description` and `.returns.description`; parameter and return types come from the annotations, never from the docstring text. `ctx` is injected and is omitted from both the parameters and the return metadata.
 
+Prefer attaching metadata directly to the annotation so a parameter name is not repeated:
+
+```python
+from typing import Annotated
+
+
+def lookup(
+    self,
+    order_id: Annotated[str, "Public order identifier."],
+    limit: Annotated[int, "Maximum rows to return."] = 1,
+) -> Annotated[dict, "The matching order rows."]:
+    ...
+```
+
+`Annotated` metadata takes precedence over an `Args:`/`Returns:` description. A metadata object with a `.description` attribute works too.
+
 Use `run` as the default operation when a skill has several marked methods:
 
 ```python

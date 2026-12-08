@@ -16,7 +16,7 @@ import sys
 import threading
 import types
 from pathlib import Path
-from typing import Any, get_type_hints
+from typing import Annotated, Any, get_args, get_origin, get_type_hints
 
 from reskill.core.ext.skill import SkillNotFound, SkillSpec
 from reskill.skills.context import SkillCtx
@@ -78,9 +78,24 @@ skill = _SkillNamespace()
 
 
 def _type_name(annotation: Any) -> str:
-    if annotation is inspect.Parameter.empty:
+    if annotation in (inspect.Parameter.empty, inspect.Signature.empty):
         return "any"
+    if get_origin(annotation) is Annotated:
+        annotation = get_args(annotation)[0]
     return getattr(annotation, "__name__", str(annotation).replace("typing.", ""))
+
+
+def _annotation_description(annotation: Any) -> str:
+    """Read a description from `Annotated[T, "text"]` or an object with `.description`."""
+    if get_origin(annotation) is not Annotated:
+        return ""
+    for metadata in get_args(annotation)[1:]:
+        if isinstance(metadata, str):
+            return metadata
+        description = getattr(metadata, "description", None)
+        if description:
+            return str(description)
+    return ""
 
 
 def _coerce(value: Any, annotation: Any) -> Any:
@@ -161,7 +176,7 @@ def _interface(cls: type) -> dict[str, Any]:
             continue
         sig = inspect.signature(raw)
         try:
-            hints = get_type_hints(raw)
+            hints = get_type_hints(raw, include_extras=True)
         except Exception:  # noqa: BLE001 - annotations are optional metadata
             hints = {}
         description, param_docs, return_doc = _split_method_doc(_method_doc(raw))
@@ -174,7 +189,8 @@ def _interface(cls: type) -> dict[str, Any]:
                 {
                     "name": pname,
                     "type": _type_name(annotation),
-                    "description": param_docs.get(pname, ""),
+                    "description": _annotation_description(annotation)
+                    or param_docs.get(pname, ""),
                     "required": param.default is inspect.Parameter.empty,
                     "default": None
                     if param.default is inspect.Parameter.empty
@@ -187,7 +203,7 @@ def _interface(cls: type) -> dict[str, Any]:
             "parameters": parameters,
             "returns": {
                 "type": _type_name(returns_annotation),
-                "description": return_doc,
+                "description": _annotation_description(returns_annotation) or return_doc,
             },
         }
     return {"description": inspect.getdoc(cls) or "", "methods": methods}
