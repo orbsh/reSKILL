@@ -1,30 +1,32 @@
-# 0003 — UI 输出去旧 block，直接使用 reflux 节点
+# 0003 — UI output drops old blocks and uses reflux nodes directly
 
-Status: **Accepted**（2026-12-07），实现待 P3。
+English | [简体中文](0003-native-view-nodes.zh-CN.md)
 
-## 1. 背景
+Status: **Accepted** (2026-12-07); implementation pending P3.
 
-SkillForge 的聊天历史里，assistant 文本和结构化块是分开的：
+## 1. Context
 
-- `content` 存纯文本；
-- `session_message_blocks` 存 form / chart / table / image 四类 payload；
-- 技能子进程通过 `/admin/push` 实时推这些 block；
-- 前端按 `blocks` 约定自行渲染。
+In SkillForge chat history, assistant text and structured blocks are separate:
 
-这套结构是 FastAPI + 第三方前端方案留下来的。reSKILL 的页面本身就是 reflux 节点，再维护一套 block 语义会让同一份 UI 有两个格式、两次翻译。
+- `content` stores plain text;
+- `session_message_blocks` stores form / chart / table / image payloads;
+- skill subprocesses push these blocks in real time through `/admin/push`;
+- the frontend renders them according to the `blocks` convention.
 
-## 2. 决定
+This structure is a remnant of FastAPI plus a third-party frontend. reSKILL pages are themselves reflux nodes; maintaining another block semantics would give the same UI two formats and two translations.
 
-- 新消息的 UI 只存 reflux 节点（accrete JSON）。
-- 文本和 markdown 用 `h.text(source=..., format="md")`，不再走 text block。
-- 表格、图表、图片、表单分别用 `tiles`/`frame`、`canvas`、`image`、island + `loom` 表达。
-- 技能输出直接返回节点或节点列表，不再产生 `{event_type: "form", payload: ...}`。
-- 旧 block 只做一次性迁移，不双写、不维护双格式。
-- 旧 `normalize_block` / `chat_blocks` 从新链路移除，只作为迁移器参考。
+## 2. Decision
 
-## 3. 数据
+- New messages store UI only as reflux nodes (accrete JSON).
+- Text and Markdown use `h.text(source=..., format="md")` instead of a text block.
+- Tables, charts, images, and forms are expressed with `tiles`/`frame`, `canvas`, `image`, and island + `loom`, respectively.
+- Skill output returns nodes or node lists directly and no longer produces `{event_type: "form", payload: ...}`.
+- Old blocks are migrated once; do not dual-write or maintain two formats.
+- Remove the old `normalize_block` / `chat_blocks` from the new path; keep them only as references for the migrator.
 
-新增（或扩展现有表）：
+## 3. Data
+
+Add (or extend an existing table with):
 
 ```sql
 message_views (
@@ -40,62 +42,62 @@ message_views (
 )
 ```
 
-- `format` 是节点格式版本；渲染器/服务端升级时能判断。
-- `message_id` 在 assistant 消息落库时认领；与现有 block 的 `turn_id` 隔离语义一致。
-- 旧 `session_message_blocks` 保留只读，迁移完成后不再写入。
+- `format` is the node format version, allowing the renderer/server to decide on upgrades.
+- `message_id` is claimed when the assistant message is persisted; the turn-isolation semantics match the existing block `turn_id`.
+- Keep `session_message_blocks` read-only and stop writing it after migration.
 
-## 4. 迁移
+## 4. Migration
 
-顺序：
+Order:
 
-1. 建 `message_views`。
-2. 对 `session_message_blocks` 逐行转换：
-   - form → island 节点 + 表单字段节点
-   - table → `tiles`/`frame` 组合
-   - chart → `canvas` + 图表 spec
+1. Create `message_views`.
+2. Convert `session_message_blocks` row by row:
+   - form → island node + form-field nodes
+   - table → a `tiles`/`frame` composition
+   - chart → `canvas` + chart spec
    - image → `image`
-3. 记录转换失败的 id 与原因；历史页对这些行按旧结构只读降级。
-4. dry-run 输出：总数、成功、失败、失败类型。
-5. 确认后切换历史读取到 `message_views`；旧表停止写入。
+3. Record failed ids and reasons; the history page degrades those rows to read-only rendering of the old structure.
+4. Dry-run output: total, succeeded, failed, and failure types.
+5. After confirmation, switch history reads to `message_views` and stop writing the old table.
 
-转换器是单向的，不承诺把节点反解回旧 block。
+The converter is one-way and does not promise to reconstruct old blocks from nodes.
 
-## 5. 技能输出契约
+## 5. Skill output contract
 
-同步：
+Synchronous:
 
 ```python
 def run(...):
-    return {"views": [h.frame(...), h.text("完成", format="md")]}
+    return {"views": [h.frame(...), h.text("done", format="md")]}
 ```
 
-- agent 工具结果里的 `views` 直接进入聊天 island。
-- 纯文本结果继续走 assistant 文本事件，不必包节点。
+- The `views` in the agent tool result enter the chat island directly.
+- Plain text results continue through assistant text events and do not need to be wrapped in nodes.
 
-异步（仅长任务/进度）：
+Asynchronous (long tasks/progress only):
 
-- reSKILL 提供内部 ingress，按 user/session/turn 写节点。
-- 这是进程边界，不是对外 API；shape 不承诺稳定。
-- 没有实时需求的技能一律同步返回。
+- reSKILL provides an internal ingress that writes nodes by user/session/turn.
+- This is a process boundary, not a public API; its shape is not promised to be stable.
+- Skills without real-time requirements always return synchronously.
 
-## 6. 后果
+## 6. Consequences
 
-正面：
+Positive:
 
-- 历史与实时用同一套节点，页面渲染路径唯一。
-- markdown、表格、图表、表单都在 reflux 词表内，前端没有第二套 block 解释器。
-- 迁移后可以删除旧 formatter 与 push manager。
+- History and live output use the same nodes, so there is one page rendering path.
+- Markdown, tables, charts, and forms all live in the reflux vocabulary; the frontend has no second block interpreter.
+- After migration, the old formatter and push manager can be deleted.
 
-代价：
+Costs:
 
-- 所有产生结构化输出的技能都要改契约。
-- 旧历史需要迁移；转换失败的历史只能降级。
-- 节点 JSON 比旧的窄 block 大，需保留 256KB 级别的大小限制与截断标记。
-- 富文本/复杂表格受 accrete 词表限制；缺口应反馈到 reflux/fluxen，而不是在 reSKILL 里造第二个渲染器。
+- Every skill that produces structured output must change its contract.
+- Old history must be migrated; failed conversions can only degrade.
+- Node JSON is larger than the old narrow blocks, so keep a size limit around 256KB and a truncation marker.
+- Rich text and complex tables are limited by the accrete vocabulary; report gaps to reflux/fluxen instead of building a second renderer in reSKILL.
 
-## 7. 被否方案
+## 7. Rejected options
 
-- **保留旧 block，前端做适配层**：等于保留第二套 UI 语义，违背 A 形态。
-- **文本与节点双写**：两套格式会漂移，历史读取要选边，复杂度长期存在。
-- **让技能直接返回 HTML**：把渲染责任推回技能，破坏 reflux 的封闭词表。
-- **把旧 block 表改名继续用**：字段语义（form/chart/table）与节点不一致，迁移期会更难。
+- **Keep old blocks and add a frontend adapter**: this preserves a second UI semantics and violates shape A.
+- **Dual-write text and nodes**: two formats drift apart, history reads must choose a side, and the complexity persists.
+- **Let skills return HTML directly**: pushes rendering responsibility back to skills and breaks reflux's closed vocabulary.
+- **Rename the old block table and keep using it**: its field semantics (form/chart/table) do not match nodes, making migration harder.

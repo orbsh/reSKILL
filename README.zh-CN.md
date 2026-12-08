@@ -6,7 +6,7 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 
 它不保留 FastAPI，不提供 OpenAI 兼容 API，也不维护第二套前端。浏览器协议、认证、会话入口和 UI 输出都归 reSKILL 自己的 reflux 应用。
 
-当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 的认证已落地；功能已经改为扩展：包内 built-in `chat`（页面、island、uplink）、`auth`（login seam）和 `skills`（技能格式）。记忆扩展的真实写入尚未做集成测试。本文与 `docs/DESIGN.md`、`docs/PLAN.md`、`docs/adr/` 是后续实现的依据。
+当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 的认证已落地；功能已经改为扩展：包内 built-in `chat`（页面、island、uplink）、`auth`（login seam）和 `skills`（技能格式）。记忆扩展的真实写入尚未做集成测试。本文与 `docs/DESIGN.zh-CN.md`、`docs/PLAN.zh-CN.md`、`docs/adr/` 是后续实现的依据。
 
 ## 定位
 
@@ -216,16 +216,16 @@ Python 3.14。reflux 用本地开发安装；agent/扩展代码已经搬入 `src
 
 ## 文档
 
-- [`docs/DESIGN.md`](docs/DESIGN.md) — 架构、模块、数据与迁移
-- [`docs/PLAN.md`](docs/PLAN.md) — 分阶段实施计划与验收
-- [`docs/MIGRATION-SKILLS.md`](docs/MIGRATION-SKILLS.md) — SkillForge SKILL 到 reSKILL 的迁移指南（视图、表单、直调、认证）
-- [`docs/adr/0001-reflux-as-the-only-host.md`](docs/adr/0001-reflux-as-the-only-host.md) — 去掉 FastAPI
-- [`docs/adr/0002-island-view-models.md`](docs/adr/0002-island-view-models.md) — 页面只负责路由，MVVM 以 island 为单位
-- [`docs/adr/0003-native-view-nodes.md`](docs/adr/0003-native-view-nodes.md) — 用 reflux 节点替代旧 block
-- [`docs/adr/0004-auth-in-reflux.md`](docs/adr/0004-auth-in-reflux.md) — 认证搬到 reflux
-- [`docs/adr/0005-extensions-own-the-host.md`](docs/adr/0005-extensions-own-the-host.md) — 聊天与认证作为扩展，核心只保留宿主
-- [`docs/adr/0006-skill-formats.md`](docs/adr/0006-skill-formats.md) — 技能格式检测与加载插件
-- [`docs/adr/0007-project-extension-roots.md`](docs/adr/0007-project-extension-roots.md) — 项目扩展与内置扩展的合并规则
+- [`docs/DESIGN.zh-CN.md`](docs/DESIGN.zh-CN.md) — 架构、模块、数据与迁移
+- [`docs/PLAN.zh-CN.md`](docs/PLAN.zh-CN.md) — 分阶段实施计划与验收
+- [`docs/MIGRATION-SKILLS.zh-CN.md`](docs/MIGRATION-SKILLS.zh-CN.md) — SkillForge SKILL 到 reSKILL 的迁移指南（视图、表单、直调、认证）
+- [`docs/adr/0001-reflux-as-the-only-host.zh-CN.md`](docs/adr/0001-reflux-as-the-only-host.zh-CN.md) — 去掉 FastAPI
+- [`docs/adr/0002-island-view-models.zh-CN.md`](docs/adr/0002-island-view-models.zh-CN.md) — 页面只负责路由，MVVM 以 island 为单位
+- [`docs/adr/0003-native-view-nodes.zh-CN.md`](docs/adr/0003-native-view-nodes.zh-CN.md) — 用 reflux 节点替代旧 block
+- [`docs/adr/0004-auth-in-reflux.zh-CN.md`](docs/adr/0004-auth-in-reflux.zh-CN.md) — 认证搬到 reflux
+- [`docs/adr/0005-extensions-own-the-host.zh-CN.md`](docs/adr/0005-extensions-own-the-host.zh-CN.md) — 聊天与认证作为扩展，核心只保留宿主
+- [`docs/adr/0006-skill-formats.zh-CN.md`](docs/adr/0006-skill-formats.zh-CN.md) — 技能格式检测与加载插件
+- [`docs/adr/0007-project-extension-roots.zh-CN.md`](docs/adr/0007-project-extension-roots.zh-CN.md) — 项目扩展与内置扩展的合并规则
 - [`examples/demo/`](examples/demo/README.md) — 完整的“库 + 项目 extensions/skills”示例
 - [`examples/demo/extensions/hello/`](examples/demo/extensions/hello/extension.py) — 项目扩展示例
 

@@ -1,98 +1,100 @@
-# 0005 — 功能归扩展，reSKILL 只保留宿主
+# 0005 — Features belong to extensions; reSKILL keeps only the host
 
-Status: **Accepted**（2026-12-08），**已落地**：`src/reskill/ext/`、包内 `reskill/extensions/auth/`、`chat/`、`skills/`、`config.toml`、`tests/test_extensions.py`、`examples/demo/`。
+English | [简体中文](0005-extensions-own-the-host.zh-CN.md)
 
-## 1. 背景
+Status: **Accepted** (2026-12-08), **landed**: `src/reskill/ext/`, the packaged `reskill/extensions/auth/`, `chat/`, `skills/`, `config.toml`, `tests/test_extensions.py`, and `examples/demo/`.
 
-reSKILL 一开始把聊天页和认证直接写在 `build_app()` 里：
+## 1. Context
+
+reSKILL initially put the chat page and authentication directly in `build_app()`:
 
 ```python
 register(app, auth=auth)
 register_auth(app, AuthFlow(settings.auth))
 ```
 
-这让 host 知道两个具体功能，和扩展机制表达的方向相反。reSKILL 本身不是 SkillForge 的 server fork；它只是复用 SkillForge 的 agent/extension 代码（SkillForge 以后废弃），因此更不应该把“SkillForge 的功能表”固化成自己的核心。
+This makes the host aware of two concrete features, the opposite of what the extension mechanism expresses. reSKILL is not a server fork of SkillForge; it only reuses SkillForge's agent/extension code (SkillForge will be retired), so it should not hard-code SkillForge's feature table into its own core.
 
-需要的边界是：
+The required boundary is:
 
-- 扩展可以声明页面、island、uplink、登录接缝；
-- 核心只创建 reflux App，不 import 具体功能；
-- 扩展加载顺序就是贡献的应用顺序；
-- 认证也走同一条路，不再由核心直接调用 `register_auth`。
+- Extensions can declare pages, islands, uplinks, and login seams;
+- The core only creates the reflux App and does not import concrete features;
+- Extension load order is the order in which contributions are applied;
+- Authentication follows the same path instead of being called directly by the core via `register_auth`.
 
-## 2. 决定
+## 2. Decision
 
-### 2.1 核心只做 host
+### 2.1 The core is only the host
 
-`src/reskill/app.py` 只做三件事：
+`src/reskill/app.py` does only three things:
 
-1. `load_extensions()` 读 `config.toml` 的 enabled 白名单；
-2. `create_app()` 建 reflux 实例；
-3. `HOST.apply(app, auth=..., auth_flow=...)` 把已收集的贡献挂上。
+1. `load_extensions()` reads the enabled allowlist from `config.toml`.
+2. `create_app()` creates the reflux instance.
+3. `HOST.apply(app, auth=..., auth_flow=...)` attaches the collected contributions.
 
-核心不 import `chat`、`auth`，也不认识 `/chat` 或登录字段。
+The core does not import `chat` or `auth`, and does not know `/chat` or login fields.
 
-### 2.2 扩展 API 是本地 ExtensionAPI 加宿主贡献
+### 2.2 The extension API is the local ExtensionAPI plus host contributions
 
-`ReskillAPI` 继承 `reskill.core.ext.api.ExtensionAPI`，因此扩展继续拥有 hooks、events、config、spawn。它额外提供：
+`ReskillAPI` extends `reskill.core.ext.api.ExtensionAPI`, so extensions retain hooks, events, config, and spawn. It adds:
 
-| 方法 | 贡献 |
+| Method | Contribution |
 |---|---|
 | `api.page(path, title=, auth=)` | `app.page(...)` |
 | `api.island(name=None)` | `app.island(...)` |
-| `api.uplink(name, auth=, slot=)` | `app.on(...)`；`slot=False` 给 `disconnect` |
-| `api.login(verify, view=)` | reflux 的 login/login_request 接缝 |
+| `api.uplink(name, auth=, slot=)` | `app.on(...)`; `slot=False` for `disconnect` |
+| `api.login(verify, view=)` | reflux's login/login_request seam |
 
-这些方法在加载期只记录，不要求 App 已经存在；`Contributions.apply` 在 App 创建后按加载顺序应用。
+These methods only record during loading and do not require the App to exist yet; `Contributions.apply` applies them in load order after the App is created.
 
-### 2.3 认证是扩展点
+### 2.3 Authentication is an extension point
 
-包内 `reskill/extensions/auth/extension.py` 用 `api.login(flow.verify, view=login_view)` 认领登录接缝。核心不再有“认证注册”分支，也不 require 某个 auth 实现。一个部署可以换成另一个 auth 扩展，只要它占同一个 `auth` namespace；没有 auth 扩展时，`/chat` 页面可以画，但 uplink 的门禁无法登录，适合明确匿名的部署或测试。
+The packaged `reskill/extensions/auth/extension.py` claims the login seam with `api.login(flow.verify, view=login_view)`. The core no longer has an "auth registration" branch and does not require a particular auth implementation. A deployment can replace it with another auth extension as long as it occupies the same `auth` namespace; without an auth extension, `/chat` can be drawn, but the uplink gate cannot log in, which suits explicitly anonymous deployments or tests.
 
-### 2.4 聊天是扩展
+### 2.4 Chat is an extension
 
-包内 `reskill/extensions/chat/extension.py` 声明：
+The packaged `reskill/extensions/chat/extension.py` declares:
 
-- `/chat` 页面（`auth=True`）
+- `/chat` page (`auth=True`)
 - `composer` island
-- `chat.send` / `chat.stop` uplink（`auth=True`）
-- `disconnect` 生命周期 handler
+- `chat.send` / `chat.stop` uplinks (`auth=True`)
+- `disconnect` lifecycle handler
 
-`src/reskill/chat.py` 仍提供这些函数作为可复用代码，但不再有 `chat.register` 的直接挂载入口。
+`src/reskill/chat.py` still provides these functions as reusable code, but there is no longer a direct `chat.register` mounting entry point.
 
-### 2.5 reSKILL 不依赖 SkillForge 包或兼容性
+### 2.5 reSKILL does not depend on the SkillForge package or compatibility
 
-reSKILL 和 SkillForge 不共享产品形态，也不承诺 SkillForge API 的兼容。需要的 agent/扩展代码已经物理搬入 `reskill/core/`，因此：
+reSKILL and SkillForge do not share a product shape, and reSKILL does not promise SkillForge API compatibility. The required agent/extension code has been physically moved into `reskill/core/`, so:
 
-- 不 import 外部 SkillForge 包；
-- 不 import SkillForge 的 FastAPI server；
-- 不修改 SkillForge 来给 reSKILL 加钩子；
-- 不在 reSKILL 里保留 SkillForge 的 HTTP/WS 协议；
-- 以后对复制代码的修改直接发生在 reSKILL，不再跟随 SkillForge。
+- Do not import an external SkillForge package;
+- Do not import SkillForge's FastAPI server;
+- Do not modify SkillForge to add hooks for reSKILL;
+- Do not retain SkillForge's HTTP/WS protocols in reSKILL;
+- Future changes to the copied code happen directly in reSKILL and no longer track SkillForge.
 
-### 2.6 示例是扩展，不是第二个应用
+### 2.6 The example is an extension, not a second application
 
-`examples/demo/` 是一个完整项目示例，内含 `extensions/hello/` host extension：`ext.toml` + `extension.py`，只使用 `api.page` 和 `api.island`。它不 import `reskill.app`，也不在核心硬编码路由。在项目的 `extensions/hello` 启用即可打开 `/hello`。
+`examples/demo/` is a complete project example containing the `extensions/hello/` host extension: `ext.toml` + `extension.py`, using only `api.page` and `api.island`. It does not import `reskill.app` or hard-code routes in the core. Enabling `extensions/hello` in the project opens `/hello`.
 
-## 3. 后果
+## 3. Consequences
 
-正面：
+Positive:
 
-- 核心和功能解耦；新增页面/视图/认证不需要改 `build_app`。
-- 登录接缝只有一个贡献者，重复认领在启动期直接报错。
-- 扩展在加载期失败时回滚 hooks/events，核心仍然能启动（除非 `strict`）。
-- 示例和部署使用同一条扩展路径。
+- Core and features are decoupled; adding pages/views/auth does not require changing `build_app`.
+- The login seam has exactly one contributor; duplicate claims fail at startup.
+- If an extension fails during loading, its hooks/events are rolled back and the core can still start (unless `strict`).
+- Examples and deployments use the same extension path.
 
-代价：
+Costs:
 
-- 扩展不能直接拿到 App；必须在 `api` 上声明贡献。
-- 页面/uplink 的 auth 标记由贡献携带，`auth=False` 的测试开关会统一关闭它们。
-- 扩展加载器是 reSKILL 自己的一份，和 SkillForge loader 的语义要保持同步；不修改 SkillForge 是刻意的边界。
-- 贡献对象是进程级单例，测试重载扩展时要 `reset_extensions()`。
+- Extensions cannot access the App directly; they must declare contributions on `api`.
+- Auth markers for pages/uplinks are carried by contributions, and an `auth=False` test switch disables them uniformly.
+- The extension loader is reSKILL's own copy and must stay semantically aligned with SkillForge's loader; not modifying SkillForge is a deliberate boundary.
+- Contributions are process-level singletons; tests that reload extensions must call `reset_extensions()`.
 
-## 4. 被否方案
+## 4. Rejected options
 
-- **在 `build_app` 里保留 chat/auth 的 import**：核心仍然知道具体功能，扩展只是装饰。
-- **修改 SkillForge loader 传 api_factory**：为了 reSKILL 改 SkillForge，与“SkillForge 以后废弃、reSKILL 独立”相反。
-- **让扩展直接接收 App**：加载发生在 App 创建之前，且会绕过贡献的校验和统一 auth 开关。
-- **把 auth 做成核心配置分支**：认证实现、登录面和权限决定无法被另一个扩展替换。
+- **Keep chat/auth imports in `build_app`**: the core still knows concrete features, and extensions are only decoration.
+- **Modify SkillForge's loader to pass an api_factory**: modifying SkillForge for reSKILL contradicts "SkillForge will be retired; reSKILL is independent."
+- **Let extensions receive the App directly**: loading happens before the App exists, and it would bypass contribution validation and the unified auth switch.
+- **Make auth a core configuration branch**: the auth implementation, login surface, and permission decisions could not be replaced by another extension.

@@ -1,27 +1,29 @@
-# 0004 — 认证归 reflux，SkillForge 的校验流程移入 reSKILL
+# 0004 — Authentication belongs to reflux; SkillForge verification moves into reSKILL
 
-Status: **Accepted**（2026-12-07），**已落地**：`src/reskill/extensions/auth/flow.py` 的 `AuthFlow`（static/token）、包内 `reskill/extensions/auth` 的 `api.login` 贡献、reflux `login` seam 与自定义登录页；auth 扩展不注册旧服务端路由，`/ext/call` 不保留。集成测试见 `tests/test_auth.py`。认证实现由扩展认领，见 ADR 0005。
+English | [简体中文](0004-auth-in-reflux.zh-CN.md)
 
-## 1. 背景
+Status: **Accepted** (2026-12-07), **landed**: `AuthFlow` (static/token) in `src/reskill/extensions/auth/flow.py`, the `api.login` contribution from the packaged `reskill/extensions/auth`, the reflux `login` seam, and a custom login page. The auth extension registers no old server routes; `/ext/call` is not retained. See `tests/test_auth.py` for integration tests. The auth implementation is claimed by the extension; see ADR 0005.
 
-SkillForge 的认证是一个扩展：
+## 1. Context
 
-- `auth.authenticate` 从 HTTP 请求的 headers/cookies/query 提取凭据；
-- 返回 `AuthResult`，由 `server/auth.py` 构造成 `AgentContext`；
-- `auth:request:me` 通过 `/ext/call` 暴露给前端；
-- token 存储与请求入口都是 FastAPI 适配层。
+SkillForge authentication is an extension:
 
-reflux 有自己的 login seam、token 表、`auth=True` 门禁和设备身份。如果两套并存，就会出现两个身份源、两个 token、两套登录页面。
+- `auth.authenticate` extracts credentials from HTTP request headers/cookies/query;
+- it returns `AuthResult`, which `server/auth.py` turns into `AgentContext`;
+- `auth:request:me` is exposed to the frontend through `/ext/call`;
+- token storage and request entry points are both FastAPI adapter layers.
 
-## 2. 决定
+reflux has its own login seam, token table, `auth=True` gate, and device identity. If both coexist, there will be two identity sources, two token systems, and two login pages.
 
-- 身份、token、登录页面、logout 全部归 reflux。
-- 参数校验逻辑从 SkillForge 的 auth 扩展移入 `reskill/extensions/auth/flow.py`，由 `@app.hooks.login()` 调用。
-- 不再把 `auth` 作为核心注册分支；认证实现由包内 `reskill/extensions/auth` 认领，`auth:request:me` 没有等价物。
-- `ctx.user` 与 `ctx.session` 作为 `AgentContext` 的身份来源。
-- 需要外部令牌的部署，在 reflux 的登录表单或 `ctx.query` 里传入令牌；不保留 header 直读路径。
+## 2. Decision
 
-## 3. 形状
+- Identity, tokens, the login page, and logout all belong to reflux.
+- Move parameter verification from SkillForge's auth extension into `reskill/extensions/auth/flow.py`, called by `@app.hooks.login()`.
+- Do not keep `auth` as a core registration branch; the packaged `reskill/extensions/auth` claims the implementation, and `auth:request:me` has no equivalent.
+- `ctx.user` and `ctx.session` are the identity sources for `AgentContext`.
+- Deployments that need external tokens pass the token through the reflux login form or `ctx.query`; do not retain a header-reading path.
+
+## 3. Shape
 
 ```python
 @app.hooks.login()
@@ -32,41 +34,41 @@ async def login(ctx, credentials, mode):
         mode=mode,
     )
     if result is None:
-        return (False, "认证失败")
+        return (False, "authentication failed")
     return (True, result.user_id, {"metadata": result.metadata})
 ```
 
-`verify()` 保留 SkillForge 现有的两种模式：
+`verify()` keeps SkillForge's two existing modes:
 
-- `static`：配置身份，登录只做确认；
-- `token`：校验外部发来的令牌。
+- `static`: configured identity; login only confirms it;
+- `token`: verify a token supplied by an external system.
 
-只是凭据来源从请求头/ cookie 变成 reflux 的 credentials/query。令牌本身不再存进 SkillForge 的 token 表；reflux 登录成功后签发自己的 opaque token。
+The only change is the credential source: headers/cookies become reflux credentials/query. The token itself is no longer stored in SkillForge's token table; after a successful login, reflux issues its own opaque token.
 
-## 4. 用户与会话
+## 4. User and session
 
-- `ctx.user` → `AgentContext.user_id`。
-- 登录时返回的 `info` 存进 reflux 的 session；扩展需要的角色/租户从 `ctx.session` 取。
-- `ctx.data["session_id"]` 保存当前聊天会话；重连后由页面参数或 store 恢复。
-- 不同 device 同一 user 的会话恢复由业务决定；reflux 只保证同一连接的一致性。
+- `ctx.user` → `AgentContext.user_id`.
+- The `info` returned at login is stored in the reflux session; extensions read roles/tenants from `ctx.session`.
+- `ctx.data["session_id"]` stores the current chat session; reconnects restore it from page parameters or the store.
+- Session recovery for the same user across devices is a business decision; reflux only guarantees consistency within one connection.
 
-## 5. 后果
+## 5. Consequences
 
-正面：
+Positive:
 
-- 只有一套登录流程、一套 token、一套门禁。
-- 页面和 uplink 直接用 `ctx.user`，不需要每个 handler 解析 header。
-- SkillForge 的 auth 代码可以删掉 FastAPI 适配层，只留下纯校验函数。
+- One login flow, one token system, and one gate.
+- Pages and uplinks use `ctx.user` directly; each handler does not need to parse headers.
+- SkillForge auth code can drop its FastAPI adapter and keep only pure verification functions.
 
-代价：
+Costs:
 
-- 依赖 `access-token` header 或 cookie 的旧客户端无法直接登录；A 形态下这是预期。
-- 如果某些部署必须从反向代理注入身份，需要在 reflux 增加受控的 request context，或由代理先完成登录；不在本 ADR 里做。
-- 登出、token 过期、多设备撤销都由 reflux 的 token 表负责，SkillForge 原 token 表不再参与。
+- Old clients that depend on an `access-token` header or cookie cannot log in directly; this is expected in shape A.
+- If a deployment must inject identity from a reverse proxy, reflux needs a controlled request context, or the proxy must complete login first; this ADR does not implement it.
+- Logout, token expiry, and multi-device revocation belong to reflux's token table; SkillForge's old token table no longer participates.
 
-## 6. 被否方案
+## 6. Rejected options
 
-- **保留 SkillForge auth 扩展 + FastAPI 适配器**：需要两个身份源，违背单一登录。
-- **在 reflux 里重新读原始 headers**：reflux 的 `verify` 只拿 credentials/query/device；为认证单独扩协议会把浏览器的请求头暴露成框架事实，超出必要范围。
-- **每个页面 handler 自己校验**：重复、易漏，门禁语义分散。
-- **继续提供 `/ext/call` 的 `auth:request:me`**：A 形态没有扩展外部调用面，保留它等于保留旧前端契约。
+- **Keep the SkillForge auth extension plus a FastAPI adapter**: requires two identity sources and violates single-login.
+- **Read raw headers again inside reflux**: reflux's `verify` only receives credentials/query/device; extending the protocol just for auth would make browser request headers a framework fact, beyond the necessary scope.
+- **Let each page handler verify independently**: repetitive, easy to miss, and scatters gate semantics.
+- **Keep `/ext/call`'s `auth:request:me`**: shape A has no external extension call surface; keeping it preserves the old frontend contract.

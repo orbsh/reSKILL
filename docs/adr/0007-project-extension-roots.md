@@ -1,15 +1,17 @@
-# ADR 0007：项目扩展与内置扩展的根目录
+# ADR 0007: Roots for project and built-in extensions
 
-- 状态：Accepted（2026-12-08）
-- 范围：`src/reskill/ext/loader.py`、`src/reskill/extensions/`、项目配置
+English | [简体中文](0007-project-extension-roots.zh-CN.md)
 
-## 背景
+- Status: Accepted (2026-12-08)
+- Scope: `src/reskill/ext/loader.py`, `src/reskill/extensions/`, project configuration
 
-reSKILL 既要作为库被项目引用，又要自带聊天、认证和技能 provider。原先 `[extensions] path` 只有一个字符串，loader 只在 `<path>/<name>` 找扩展；项目一旦换到自己的扩展目录，内置扩展就不见了。项目扩展与内置扩展没有合并规则，实际部署只能复制内置目录。
+## Context
 
-## 决策
+reSKILL must be consumable as a library by projects while also shipping chat, authentication, and the skill provider. The old `[extensions] path` was a single string, and the loader only looked under `<path>/<name>`; as soon as a project moved to its own extension directory, the built-ins disappeared. There was no merge rule for project and built-in extensions, so real deployments could only copy the built-in directories.
 
-内置扩展随包发布：
+## Decision
+
+Built-in extensions ship with the package:
 
 ```text
 reskill/extensions/auth/
@@ -17,7 +19,7 @@ reskill/extensions/chat/
 reskill/extensions/skills/
 ```
 
-项目配置使用 `paths` 列表：
+Project configuration uses a `paths` list:
 
 ```toml
 [extensions]
@@ -25,26 +27,26 @@ paths = ["extensions"]
 enabled = ["auth", "chat", "skills", "my_extension"]
 ```
 
-loader 的解析顺序：
+The loader resolves in this order:
 
-1. 按 `paths` 顺序查项目根；
-2. 项目根都没有时，查包内 `reskill/extensions`；
-3. 同名扩展由项目覆盖内置；
-4. 同一项目层出现两个同名扩展报错，不按顺序静默选择；
-5. 不同扩展占用同一个 namespace 报错；
-6. `enabled` / `disabled` 在合并后的名字上生效。
+1. Search project roots in `paths` order;
+2. If no project root has the extension, search the packaged `reskill/extensions`;
+3. A project extension with the same name overrides the built-in;
+4. Two extensions with the same name in the same project layer raise an error; never choose silently by order;
+5. Different extensions claiming the same namespace raise an error;
+6. `enabled` / `disabled` apply to the merged names.
 
-`extensions.path` 保留为旧的单路径入口；`paths` 为空或未设置时按 `path` 兼容。
+`extensions.path` remains as the legacy single-root entry point; when `paths` is empty or absent, `path` is used for compatibility.
 
-## 后果
+## Consequences
 
-- 项目可以只安装 `reskill`，在自己的目录写 `config.toml`、`extensions/`、`skills/`。
-- 内置扩展仍可被项目按名字替换，不需要改包内文件。
-- 项目根和内置根是两种层，不把内置路径写进每个项目的配置。
-- `examples/demo/` 是这种项目形态的完整示例。
+- A project can install only `reskill` and keep its own `config.toml`, `extensions/`, and `skills/`.
+- Built-in extensions can still be replaced by name without editing package files.
+- Project roots and the built-in root are two distinct layers; the built-in path is not written into every project's configuration.
+- `examples/demo/` is a complete example of this project shape.
 
-## 拒绝的方案
+## Rejected options
 
-- 让项目复制内置扩展：升级 reSKILL 后副本会漂移，且认证/技能修复无法自动到达。
-- 搜索所有同名扩展后按顺序取第一个：项目覆盖变成隐式的加载顺序，难以诊断。
-- 把内置扩展做成不可覆盖的硬编码：项目无法替换认证或页面实现，违背扩展拥有宿主的原则。
+- Let projects copy built-in extensions: copies drift after reSKILL upgrades, and auth/skill fixes cannot reach them automatically.
+- Search all same-name extensions and take the first by order: project overrides become implicit load order and are hard to diagnose.
+- Make built-in extensions hard-coded and non-overridable: projects could not replace auth or page implementations, violating the principle that extensions own the host.

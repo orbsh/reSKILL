@@ -1,10 +1,12 @@
-# 0002 — 页面只负责路由，MVVM 以 island 为单位
+# 0002 — Pages only route; MVVM is organized around islands
 
-Status: **Accepted**（2026-12-07）；上游 reflux 的 P0 已落地（`reflux/islands.py`、`App.island`、`h.island`、`IslandScope`、9 例测试），reSKILL 的聊天表单实现属于 P1。
+English | [简体中文](0002-island-view-models.zh-CN.md)
 
-## 1. 背景
+Status: **Accepted** (2026-12-07). Upstream reflux P0 has landed (`reflux/islands.py`, `App.island`, `h.island`, `IslandScope`, and 9 tests); the reSKILL chat-form implementation belongs to P1.
 
-reflux 现在的 MVVM 声明写在页面函数顶部：
+## 1. Context
+
+reflux currently declares MVVM at the top of the page function:
 
 ```python
 @app.page("/counter")
@@ -13,21 +15,21 @@ def counter(ctx, match):
     return h.text(source=count)
 ```
 
-这对整页状态很好，但聊天里的表单不是整页的一部分：一条消息一个表单，可能同时存在多个实例、独立提交、独立错误、独立清理。页面级槽名和页面级声明会让这些实例互相污染，或者要求每个调用点手写唯一前缀。
+This works well for whole-page state, but a form inside chat is not part of the whole page: one message may have one form, multiple instances may coexist, and each needs independent submission, errors, and cleanup. Page-level slot names and declarations cause these instances to contaminate each other, or force every call site to hand-write a unique prefix.
 
-需要把 MVVM 的单位从“页面”下沉到“可放置的块”，但不推翻信号模型。
+The MVVM unit needs to move down from "page" to "placeable block" without overturning the signal model.
 
-## 2. 决定
+## 2. Decision
 
-### 2.1 `@app.page` 保留，只负责路由
+### 2.1 Keep `@app.page`, routing only
 
-页面继续处理路径、匹配参数、标题、认证、shell 和组合。页面可以返回一个或多个 island，但不承载重复实例的视图模型状态。
+Pages continue to handle paths, match parameters, titles, authentication, shells, and composition. A page may return one or more islands, but it does not carry view-model state for repeated instances.
 
-不删除 `@app.page`：路由是独立职责，删掉它只会把路径表搬到另一个名字下。把页面改成“组合根”已经解决职责混用。
+Do not remove `@app.page`: routing is an independent responsibility, and deleting it would only move the path table under another name. Making pages composition roots already resolves the mixed responsibility.
 
-### 2.2 新增 `@app.island`
+### 2.2 Add `@app.island`
 
-`@app.island` 定义一个可放置的视图模型：
+`@app.island` defines a placeable view model:
 
 ```python
 @app.island()
@@ -35,82 +37,82 @@ def skill_form(ctx, scope, props):
     name = Signal("").bind(scope / "name")
     return h.frame(
         h.input(tag="name", id="skill-name"),
-        h.button("提交"),
+        h.button("Submit"),
         sink=lambda value: submit(ctx, scope, value),
     )
 ```
 
-- `scope` 是该实例的槽作用域，由页面路径 + key 组成。
-- 函数内声明的 `Signal`/`Computed` 以 `scope / "name"` 为 identity；重画时取回同一个值。
-- handler 是绘制时注册的闭包，自动属于该实例。
-- 返回普通 reflux 节点；不新增 accrete 类型，渲染器不需要知道 island。
+- `scope` is the slot scope for this instance, composed of the page path and the key.
+- `Signal`/`Computed` declarations inside the function use `scope / "name"` as identity; a redraw retrieves the same value.
+- Handlers are closures registered at draw time and automatically belong to the instance.
+- The function returns ordinary reflux nodes; no new accrete type is introduced, and the renderer does not need to know about islands.
 
-### 2.3 `h.island` 在任意位置放置
+### 2.3 `h.island` places an island anywhere
 
 ```python
 h.island(skill_form, key=f"turn:{turn_id}", props={"turn_id": turn_id})
 ```
 
-- `key` 必填；相同 key 复用作用域和信号，不同 key 完全隔离。
-- 可以出现在 frame、tiles、panel、列表行、消息内部等任何能放节点的位置。
-- island 不是新页面，不参与路由，不改变 URL。
+- `key` is required; the same key reuses the scope and signals, while different keys are fully isolated.
+- It can appear anywhere a node can be placed: frames, tiles, panels, list rows, messages, and so on.
+- An island is not a new page, does not participate in routing, and does not change the URL.
 
-### 2.4 不增加 `@bind`
+### 2.4 Do not add `@bind`
 
-`Signal.bind(scope / "field")` 就是绑定原语。再加 `@bind` 会制造第二种声明方式，并让“值是信号”与“值是装饰器管理的状态”两套模型并存。
+`Signal.bind(scope / "field")` is the binding primitive. Adding `@bind` would create a second declaration style and leave two models coexisting: "the value is a signal" and "the value is state managed by a decorator."
 
-### 2.5 不增加 `@component`
+### 2.5 Do not add `@component`
 
-纯展示函数不需要注册：普通函数返回节点即可。需要状态、副作用、生命周期时才用 island。`@component` 与 `@island` 的区别没有清晰边界，只会增加词汇。
+Pure display functions do not need registration: an ordinary function returning nodes is enough. Use an island only when state, side effects, or a lifecycle are needed. The boundary between `@component` and `@island` is unclear; it would only add vocabulary.
 
-## 3. 命名：为什么是 island
+## 3. Naming: why island
 
-候选：
+Candidates:
 
-- `@view`：与 `Signal.view()` 和 `app.views` 的既有含义冲突，读者会分不清“视图模型”和“节点的形状”。
-- `@component`：通用但含义空泛；在 reflux 里所有东西都是节点，组件没有说明它拥有作用域和生命周期。
-- `@module`：与 Python module 及 reflux 的模块注册表混淆。
-- `@island`：明确表示“页面中的一块独立活区”，有身份、有状态、可释放；也符合“可以 emit 视图的地方都可以发一个块”的直觉。
+- `@view`: conflicts with the existing meanings of `Signal.view()` and `app.views`; readers would confuse "view model" with "node shape."
+- `@component`: generic but vague; everything in reflux is a node, and component does not convey scope or lifecycle ownership.
+- `@module`: confused with Python modules and reflux's module registry.
+- `@island`: clearly means "an independent live area inside a page" with identity, state, and release; it also matches the intuition that "wherever a view can be emitted, a block can be emitted."
 
-节点构造器叫 `h.island`，与 decorator 同名，读起来是“在这里放一个 island”。
+The node constructor is named `h.island`, matching the decorator; it reads as "place an island here."
 
-## 4. 生命周期
+## 4. Lifecycle
 
-- island 作用域是连接级的；连接断开自然释放。
-- 动态实例（消息表单、任务卡片）由页面显式 `scope.dispose()`：清 `__cells__`、`app.views`、signal/effect 引用。
-- 不用“本轮没画到就销毁”的自动规则：条件渲染可能只是暂时隐藏，生命周期应由业务决定。
-- 跨连接保留的值用 `Signal(...).store(key)`，不依赖 island 实例。
+- An island scope is connection-scoped; disconnecting releases it naturally.
+- Dynamic instances (message forms, task cards) are explicitly released by the page with `scope.dispose()`: clear `__cells__`, `app.views`, and signal/effect references.
+- Do not use an automatic "destroy if not drawn this round" rule: conditional rendering may only hide something temporarily, and the business should own the lifecycle.
+- Values that must survive across connections use `Signal(...).store(key)` and do not depend on the island instance.
 
-## 5. 上游 reflux 需要的最小改动
+## 5. Minimum upstream reflux changes
 
-- `reflux/application.py`：`@app.island` 注册、`h.island` 解析、island 作用域构造。
-- `reflux/signals.py`：`IslandScope`（`/` 生成子槽）、`dispose()` 清理。
-- `reflux/sdk`：`h.island` 的节点构造器；不新增 schema 类型。
-- 页面绘制：记录本轮 island 的作用域；不强制自动 prune。
-- 测试：同 key 复用、不同 key 隔离、dispose 清理、嵌套 island。
+- `reflux/application.py`: register `@app.island`, resolve `h.island`, and construct island scopes.
+- `reflux/signals.py`: `IslandScope` (`/` creates child slots) and `dispose()` cleanup.
+- `reflux/sdk`: the `h.island` node constructor; no new schema type.
+- Page drawing: record the scopes of islands in the current round; do not force automatic pruning.
+- Tests: same-key reuse, different-key isolation, dispose cleanup, and nested islands.
 
-不修改 fluxen/accrete 词表。island 在服务端展开成普通节点，线上仍然是既有帧。
+Do not modify the fluxen/accrete vocabulary. Islands expand into ordinary nodes on the server, and the wire format remains the existing frames.
 
-## 6. 后果
+## 6. Consequences
 
-正面：
+Positive:
 
-- 聊天表单、图表、工具状态可以各自拥有状态，不再共享页面级名字。
-- island 可复用、可嵌套、可出现在列表行里。
-- 页面仍是路由与布局的唯一所有者，URL/shell 不被组件化打散。
-- 现有页面可以继续工作；island 是增量能力。
+- Chat forms, charts, and tool status can each own their state instead of sharing page-level names.
+- Islands are reusable, nestable, and can appear inside list rows.
+- Pages remain the sole owners of routing and layout; URLs/shells are not fragmented by componentization.
+- Existing pages continue to work; islands are an additive capability.
 
-代价：
+Costs:
 
-- 动态实例需要显式生命周期管理；忘记 dispose 会积累 cells/views。
-- island 的 key 设计成为业务责任；重复 key 会共享状态，这是必须写进文档的坑。
-- island 不是客户端组件，不能做本地乐观更新；每次交互仍然是一次服务端往返。
-- `h.island` 不引入新的 DOM 边界；如果将来需要局部 hydration，再单独设计，不在本决定里预留半成品。
+- Dynamic instances require explicit lifecycle management; forgetting dispose accumulates cells/views.
+- Island key design becomes a business responsibility; duplicate keys share state, and this pitfall must be documented.
+- Islands are server-side view models, not client components; no local optimistic updates, and every interaction is a server round trip.
+- `h.island` introduces no new DOM boundary; if partial hydration is needed later, it will be designed separately, with no half-built placeholder in this decision.
 
-## 7. 被否方案
+## 7. Rejected options
 
-- **保留页面级 MVVM**：多个表单实例只能靠手写前缀区分，易撞名且清理无归属。
-- **`@view` + 删除 `Signal.view`**：为命名让路而破坏既有信号 API，收益不足。
-- **`@component` 与 `@island` 双轨**：同一概念两个名字，违反 reflux 的单词表原则。
-- **客户端 island/hydration**：会重新引入第二份客户端状态，违背 reflux“后端画页面”的决定。
-- **新增 accrete `island` 类型**：渲染器无需知道边界；新增类型只会扩大词表与两端协议。
+- **Keep page-level MVVM**: multiple form instances would have to be distinguished by hand-written prefixes, prone to collisions and unowned cleanup.
+- **`@view` plus deleting `Signal.view`**: breaks an existing signal API just to make room for a name; not worth the benefit.
+- **Both `@component` and `@island`**: two names for one concept, violating reflux's single-vocabulary principle.
+- **Client-side island/hydration**: reintroduces a second client state, violating reflux's "the backend draws pages" decision.
+- **A new accrete `island` type**: the renderer does not need to know the boundary; a new type only expands the vocabulary and the two-sided protocol.

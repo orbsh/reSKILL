@@ -1,104 +1,106 @@
-# reSKILL 计划
+# reSKILL plan
 
-状态：设计阶段。每阶段的验收通过后再进入下一阶段；平台改动（reflux island）先于应用改动。
+English | [简体中文](PLAN.zh-CN.md)
 
-## P0 — reflux island 基础（已落地）
+Status: design phase. Each phase must pass acceptance before the next starts; platform changes (reflux islands) land before application changes.
 
-目标：让 MVVM 从“页面顶部的声明”变成“有身份、可放置、可释放的 island”。
+## P0 — reflux island foundation (landed)
 
-- [x] `@app.island`：注册一个有作用域的视图模型函数
-- [x] `h.island(fn, key=..., props=...)`：在任意节点位置放置
-- [x] `IslandScope`：`scope / "field"` 生成稳定槽名，页面路径参与命名空间
-- [x] 相同 key 重画取回同一个 `Signal`；不同 key 完全隔离
-- [x] `scope.dispose()`：清 cells、views、signal/effect 引用
-- [x] `@app.page` 保持路由职责不变；页面可以返回 island
-- [x] island 编译为普通 accrete 节点，不改 fluxen 词表
-- [x] 两个同构表单 island 的测试：输入 A 不影响 B，重画不丢值
-- [x] 释放测试：dispose 后 cells/views 不再增长
-- [x] 嵌套 island 测试：子作用域挂在父作用域下
+Goal: move MVVM from "declarations at the top of a page" to "islands with identity that can be placed and released."
 
-实现：`reflux/islands.py`、`App.island`、`h.island`、`ctx.island`、`IslandScope`；测试 `tests/test_islands.py` 10 例。全量 reflux 测试 453 passed。
+- [x] `@app.island`: register a scoped view-model function
+- [x] `h.island(fn, key=..., props=...)`: place it at any node position
+- [x] `IslandScope`: `scope / "field"` produces stable slot names, with the page path in the namespace
+- [x] Redrawing with the same key retrieves the same `Signal`; different keys are fully isolated
+- [x] `scope.dispose()`: clear cells, views, and signal/effect references
+- [x] `@app.page` keeps its routing responsibility; a page may return islands
+- [x] Islands compile to ordinary accrete nodes without changing the fluxen vocabulary
+- [x] Test with two isomorphic form islands: input in A does not affect B, and redraw preserves values
+- [x] Release test: cells/views stop growing after dispose
+- [x] Nested island test: a child scope is attached under its parent scope
 
-验收：reflux 单元测试全绿；一个示例页面包含两个表单 island，交互和释放符合预期。
+Implementation: `reflux/islands.py`, `App.island`, `h.island`, `ctx.island`, `IslandScope`; 10 tests in `tests/test_islands.py`. The full reflux suite passed 453 tests.
 
-## P1 — reSKILL 骨架与聊天（部分落地）
+Acceptance: the reflux unit tests are green; an example page contains two form islands, and interaction and release behave as expected.
 
-目标：reflux 页面能完成一次真实的 agent 对话。
+## P1 — reSKILL skeleton and chat (partially landed)
 
-- [x] `pyproject.toml`、`uv` 环境、`src/reskill/` 包
-- [x] `app.py`：reflux App、`/chat` 页面、启动/关闭
-- [x] 加载 reSKILL host 扩展（`src/reskill/ext/loader.py`；`config.toml` 启用 `auth` 与 `chat`）
-- [x] `ChatView` + `ComposerIsland`（消息是列表行，不额外套 island）
-- [x] `ReskillModel.reply()`：`LLMAgent.arun()` 内容事件 → 文本槽
-- [x] 停止、单飞、错误气泡、空输入拒绝
-- [ ] device → `session_id` 映射的跨刷新恢复（当前按 device id 建立会话，P2 接 auth 后补）
-- [x] 页面绘制与流式发送测试
+Goal: a reflux page can complete one real agent conversation.
 
-验收：reflux App 能在本地启动；`/chat` 返回页面，WebSocket 首帧包含 `composer` island；测试通过。
+- [x] `pyproject.toml`, `uv` environment, and `src/reskill/` package
+- [x] `app.py`: reflux App, `/chat` page, startup and shutdown
+- [x] Load reSKILL host extensions (`src/reskill/ext/loader.py`; `config.toml` enables `auth` and `chat`)
+- [x] `ChatView` + `ComposerIsland` (messages are list rows, without an extra island wrapper)
+- [x] `ReskillModel.reply()`: content events from `LLMAgent.arun()` → text slots
+- [x] Stop, single-flight, error bubbles, and empty-input rejection
+- [ ] Cross-refresh recovery of the device → `session_id` mapping (currently a session is created per device id; to be completed after P2 auth)
+- [x] Tests for page drawing and streaming sends
 
-## P2 — 认证与记忆（认证已落地）
+Acceptance: the reflux App starts locally; `/chat` returns a page whose first WebSocket frame contains the `composer` island; tests pass.
 
-- [x] reflux login seam：登录页、失败原因、logout
-- [x] 把静态/token 校验逻辑移入 `reskill/extensions/auth/flow.py`，由包内 `reskill/extensions/auth` 认领
-- [x] `ctx.user` / `session_id` → `AgentContext`（登录后 session key 改为 `reskill:<user>`）
-- [ ] `memory.open` 句柄在聊天轮次中注入（`ReskillModel` 已传 session；需真实扩展集成测试）
-- [x] 未认证发送被 reflux 门禁拦住
-- [x] 测试：static/token、无效令牌、门禁、登录绑定、登出
-- [ ] 记忆写入的集成测试（需要 Postgres 与 memory_pg）
+## P2 — auth and memory (auth landed)
 
-验收：认证用户的多轮对话进入 `memory_pg`；匿名页面无法发消息。
+- [x] reflux login seam: login page, failure reasons, logout
+- [x] Move static/token verification into `reskill/extensions/auth/flow.py`, claimed by the packaged `reskill/extensions/auth`
+- [x] `ctx.user` / `session_id` → `AgentContext` (after login the session key becomes `reskill:<user>`)
+- [ ] Inject the `memory.open` handle during chat turns (`ReskillModel` already passes the session; a real extension integration test is needed)
+- [x] Unauthenticated sends are blocked by the reflux gate
+- [x] Tests: static/token, invalid token, gate, login binding, logout
+- [ ] Integration test for memory writes (requires Postgres and memory_pg)
 
-实现：`AuthFlow` 支持 `mode=static` 与 `mode=token`；包内 `reskill/extensions/auth` 通过 `api.login` 认领登录接缝；`build_app(auth=True)` 是默认，测试可显式 `auth=False`。`tests/test_auth.py` 覆盖 static、token、缺令牌、门禁和登录绑定，`tests/test_extensions.py` 覆盖扩展装载与示例。
+Acceptance: an authenticated user's multi-turn conversation reaches `memory_pg`; anonymous pages cannot send messages.
 
-## P3 — 原生视图
+Implementation: `AuthFlow` supports `mode=static` and `mode=token`; the packaged `reskill/extensions/auth` claims the login seam through `api.login`; `build_app(auth=True)` is the default, and tests may explicitly use `auth=False`. `tests/test_auth.py` covers static, token, missing token, gating, and login binding, while `tests/test_extensions.py` covers extension loading and the example.
 
-- [x] 技能 provider：`skill.py` / `SKILL.md` 类型检测、按格式加载、工具与提示词
-- [x] Python 技能导出为经典 `SKILL.md`（`reskill-skill export`）
-- [ ] `h.text(format="md")` 的 markdown 消息
-- [ ] 工具调用状态节点
-- [ ] 表单 island（提交、禁用、错误、完成）
-- [ ] 表格节点
-- [ ] 图表 canvas island
-- [ ] 图片节点
-- [ ] 技能同步结果 → 节点
-- [ ] 旧 block → 节点迁移器
-- [ ] 历史消息只读渲染
+## P3 — native views
 
-验收：四类旧 block 都有迁移样本；新技能不再产生旧 block。
+- [x] Skill provider: `skill.py` / `SKILL.md` type detection, format-specific loading, tools, and prompts
+- [x] Export Python skills as classic `SKILL.md` (`reskill-skill export`)
+- [ ] Markdown messages via `h.text(format="md")`
+- [ ] Tool-call status nodes
+- [ ] Form islands (submit, disabled, error, complete)
+- [ ] Table nodes
+- [ ] Chart canvas islands
+- [ ] Image nodes
+- [ ] Synchronous skill results → nodes
+- [ ] Old block → node migrator
+- [ ] Read-only rendering of historical messages
 
-## P4 — 历史、技能与管理页面
+Acceptance: all four old block kinds have migration samples; new skills no longer produce old blocks.
 
-- [ ] 会话列表、重命名、删除（直接调用 history 扩展）
-- [ ] 技能树/技能详情页面（只读优先）
-- [ ] 内部 ingress：技能子进程异步更新聊天 island（按需）
-- [ ] 错误日志与 turn 关联
-- [ ] 删除 FastAPI `server/`、SSE/WS formatter、旧 push manager
-- [ ] 更新 SkillForge 文档中指向旧服务面的内容
+## P4 — history, skills, and admin pages
 
-验收：reSKILL 不 import FastAPI/Starlette；旧 HTTP 入口全部不可达。
+- [ ] Session list, rename, and delete (direct calls to the history extension)
+- [ ] Skill tree/detail pages (read-only first)
+- [ ] Internal ingress: asynchronous updates from skill subprocesses to chat islands (on demand)
+- [ ] Error logs associated with turns
+- [ ] Remove FastAPI `server/`, SSE/WS formatters, and the old push manager
+- [ ] Update SkillForge documentation that points at the old service surface
 
-## P5 — 迁移与交付
+Acceptance: reSKILL imports neither FastAPI nor Starlette; all old HTTP entry points are unreachable.
 
-- [ ] 数据迁移命令：旧 `session_message_blocks` → 原生节点
-- [ ] 迁移 dry-run、计数、失败清单
-- [ ] 会话/记忆不变性检查
-- [ ] 单进程部署与反向代理说明
-- [x] agent/扩展代码已物理搬入 `reskill/core/`，不依赖 `skillforge` 包
-- [x] 内置扩展随包发布；项目 `extensions.paths` 先查、built-ins 后查，项目同名覆盖
-- [ ] 回滚说明：只回滚 reSKILL，不动数据库记忆
+## P5 — migration and delivery
 
-验收：在生产库副本上完成一次迁移；旧客户端不可用是预期结果，不提供兼容开关。
+- [ ] Data migration command: old `session_message_blocks` → native nodes
+- [ ] Migration dry-run, counts, and failure list
+- [ ] Session/memory invariance checks
+- [ ] Single-process deployment and reverse-proxy documentation
+- [x] Agent/extension code has been physically moved into `reskill/core/` and no longer depends on the `skillforge` package
+- [x] Built-in extensions ship with the package; project `extensions.paths` is searched first, built-ins second, and same-name project extensions override
+- [ ] Rollback documentation: roll back reSKILL only, without touching database memory
 
-## 风险与待定
+Acceptance: run one migration against a copy of the production database; old clients being unusable is expected, and no compatibility switch is provided.
 
-- reflux island 生命周期若不能可靠释放，聊天长会话会累积 cells/views；P0 必须先证明释放。
-- `@app.page` 保留但只做路由，是否再拆出显式 `Route` 对象，等 island 落地后再判断。
-- 认证凭据入口：如果必须从 header 读取而不是登录表单/query，需要在 reflux 增加受控的 request context；否则不做。
-- 技能异步推送是否保留：先同步返回；只有确实需要进度/长任务时再做 ingress。
-- markdown 内的代码高亮、表格嵌套等能力受 fluxen 渲染器限制；遇到缺口记到 reflux/fluxen，不在 reSKILL 造第二套渲染。
+## Risks and open questions
 
-## 提交纪律
+- If reflux island lifecycles cannot be released reliably, long chat sessions will accumulate cells/views; P0 must prove release first.
+- `@app.page` remains routing-only; whether to extract an explicit `Route` object will be decided after islands land.
+- Authentication credential entry: if headers must be read instead of the login form/query, reflux needs a controlled request context; otherwise do not add it.
+- Whether to keep asynchronous skill pushes: return synchronously first; add ingress only when progress/long-running tasks genuinely require it.
+- Markdown code highlighting, nested tables, and similar capabilities are limited by the fluxen renderer; record gaps in reflux/fluxen rather than building a second renderer in reSKILL.
 
-- reflux 的 island 改动单独提交；reSKILL 的文档与实现分开提交。
-- 不把 server 路由搬入 reSKILL，直到 P4 验收。
-- 数据迁移脚本先 dry-run，再对副本执行。
+## Commit discipline
+
+- Commit reflux island changes separately; commit reSKILL documentation and implementation separately.
+- Do not move server routes into reSKILL until P4 acceptance.
+- Dry-run data migration scripts first, then run them against a copy.
