@@ -1,0 +1,237 @@
+# reSKILL
+
+[English](README.md) | 简体中文
+
+reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认证和 UI 都由 reflux 承担。agent/扩展代码已经物理搬入 `reskill/core/`，reSKILL 不依赖 SkillForge 包，也不以兼容为目标。
+
+它不保留 FastAPI，不提供 OpenAI 兼容 API，也不维护第二套前端。浏览器协议、认证、会话入口和 UI 输出都归 reSKILL 自己的 reflux 应用。
+
+当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 的认证已落地；功能已经改为扩展：包内 built-in `chat`（页面、island、uplink）、`auth`（login seam）和 `skills`（技能格式）。记忆扩展的真实写入尚未做集成测试。本文与 `docs/DESIGN.md`、`docs/PLAN.md`、`docs/adr/` 是后续实现的依据。
+
+## 定位
+
+- 一套 Python 进程：reflux App + `reskill.core` + extensions。
+- 一个状态源：页面、会话和 UI 值都在服务端，浏览器只执行 reflux 的帧。
+- 一种 MVVM 单位：`@app.island` 定义可放置的视图模型，页面负责路由与组合。
+- 一种 UI 输出：reflux 节点，不再有旧的结构化 block 双格式。
+- 不做兼容层：旧 FastAPI 路由、SSE、WS JSON、`/ext/call`、`/admin/push` 全部退场。
+
+## 接口层级
+
+| 层 | 提供者 | 承诺 |
+|---|---|---|
+| 页面与连接 | reflux | 路由、shell、device、socket、槽与帧；页面是组合根 |
+| 视图模型 | reflux `@app.island` | 每个 island 有自己的作用域、信号、生命周期，可嵌在任意节点位置 |
+| Agent | `reskill.core` | LLM 工具循环、事件流、会话绑定，不依赖 HTTP 框架 |
+| 扩展 | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.uplink` / `api.login` / `api.skill_format`；聊天、认证和技能本身就是扩展 |
+| 技能 | `reskill/extensions/skills`（内置） | `skill.py` / `SKILL.md` 类型检测、加载、执行；Python 技能可导出为经典格式 |
+| 认证 | `reskill/extensions/auth`（内置） | `flow.py` 的 static/token 校验流程与登录视图；reflux 保存身份和 token |
+| 存储 | PostgreSQL | 会话、消息、原生视图节点；旧 block 一次性迁移 |
+
+## 数据流
+
+```
+浏览器
+  │ reflux WS（create / set / append / patch / remove / move）
+  ▼
+reSKILL（reflux App）
+  ├─ page: 路由 + shell + h.island(...)
+  ├─ island: 表单 / 图表 / 消息 / 工具状态
+  ├─ agent adapter: LLMAgent.arun() → 槽写入
+  └─ extensions: skills / memory / history
+        │
+        └─ PostgreSQL
+```
+
+经典技能脚本仍是子进程。`skill.py` 是受信任的进程内 Python 格式，可以直接注册 `@skill.island`；同步结果由工具返回节点，需要实时推送时走 reSKILL 的内部 ingress，不恢复 FastAPI。
+
+## 扩展
+
+扩展根目录属于项目；reSKILL 包内自带 `auth`、`chat`、`skills`。`config.toml` 的 `[extensions]` 是启用来源：
+
+```toml
+[extensions]
+paths = ["extensions"]
+enabled = ["auth", "chat", "skills", "hello"]
+```
+
+加载顺序是：先查项目 `paths`，再查包内 built-ins。因此项目可以提供自己的 `extensions/hello`；如果项目里出现同名 `auth`、`chat` 或 `skills`，项目版本覆盖内置版本。同一项目层里出现两个同名扩展会报错，不会静默选一个。`extensions.path` 是旧的单路径字段，仍兼容；新项目用 `paths`。
+
+扩展拿到 `ReskillAPI`，除了 core 的 hooks/events/config，还可以声明页面、island、uplink 和登录接缝：
+
+```python
+def register(api):
+    api.island()(form)
+    api.page("/chat", title="对话", auth=True)(page)
+    api.uplink("chat.send", auth=True)(on_send)
+    api.login(verify, view=login_view)
+```
+
+核心的 `build_app()` 只创建 reflux App 并应用贡献，不认识具体页面或认证实现。新增功能不需要改核心。完整项目示例见 `examples/demo/`：它有自己的 `config.toml`、`extensions/` 和 `skills/`，直接引用 reSKILL 包。
+
+## 技能 provider
+
+内置 `skills` 扩展从 `[skills] path` 扫描技能目录。provider 先做类型检测，再按格式加载；目录只能命中一个格式：
+
+| 目录内容 | 格式 | 执行 |
+|---|---|---|
+| `skill.py` | Python 类 | 受信任、进程内；`@skill.island` 可注册 reflux island |
+| `SKILL.md` / `skill.md` | 经典语言无关格式 | 子进程 `scripts/`；`references/` 按需读取 |
+| 两者同时存在 | 冲突 | 拒绝加载，不猜优先级 |
+
+Python 格式的类名优先 `Skill`，否则取第一个公开类；类文档字符串是描述，公开方法和类型标注生成接口。更多格式可以在扩展里用 `api.skill_format(...)` 注册，接口只有 `detect(directory)` 和 `load(directory)` 两个方法。
+
+## @island 使用
+
+`@api.island` 是宿主扩展的声明标记，只有扩展加载阶段能注册。页面负责路由和组合，island 负责一块可复用的 MVVM 状态：
+
+```python
+from reflux.sdk import h
+from reflux.signals import Signal
+
+def register(api):
+    # 裸装饰器或命名装饰器都可以
+    @api.island("counter")
+    def counter(ctx, scope, props):
+        count = Signal(0).bind(scope / "count")
+
+        def add(value):
+            count.set(count.get() + 1)
+
+        return h.frame(
+            h.text(source=count),
+            h.button("+1", sink=add),
+            id="counter",
+        )
+
+    api.page("/demo", title="示例")(page)
+```
+
+页面里用 `h.island` 放置；同一个 `key` 复用同一个作用域，不同 `key` 完全隔离：
+
+```python
+def page(ctx, match):
+    return h.frame(
+        h.island(counter, key="counter:a"),
+        h.island(counter, key="counter:b"),
+    )
+```
+
+handler 在页面绘制后追加或更新 island 时用 `ctx.island(...)`，不要用 `h.island`。`key` 用业务身份（行 id、turn id），不要用递增计数器；消息或行被移除时调用 `scope.dispose()`。
+
+Python 技能也可以使用 `@skill.island`，但它只在受信任的进程内 `skill.py` 中成立：
+
+```python
+from reskill.skills import skill
+
+class Skill:
+    """订单操作。"""
+
+    @skill.island("shipping")
+    def shipping(self, ctx, scope, props):
+        return h.frame(..., id="shipping")
+```
+
+经典 `SKILL.md` 运行在子进程，不能使用 `@island`、`ctx` 或 Python 闭包；它只能返回声明的 view 描述。`@skill.island` 仍然只是 `api.island` 的注册标记，不另建 MVVM 运行时。
+
+## 示例
+
+`examples/demo/` 是一个完整的项目示例：它引用 reSKILL 包，自己带 `config.toml`、`extensions/` 和 `skills/`。
+
+```text
+examples/demo/
+  config.toml
+  extensions/hello/       # 项目自己的扩展
+  skills/hello_py/        # Python 技能
+  skills/hello_md/        # 经典 SKILL.md 技能
+```
+
+```bash
+cd examples/demo
+uv run reskill --port 8000
+# 打开 http://127.0.0.1:8000/hello 和 /chat
+```
+
+- `examples/demo/extensions/hello/`：`ext.toml` + `extension.py`，只使用 `api.page` 和 `api.island`；不 import `reskill.app`。
+- `examples/demo/skills/hello_py/`：`skill.py` Python 类，`greet` 是操作，`greeting` 是 `@skill.island`。
+- `examples/demo/skills/hello_md/`：经典 `SKILL.md` + `scripts/run.py`，脚本在子进程执行。
+
+`auth`、`chat`、`skills` 来自包内 built-ins；`hello` 来自项目目录。项目扩展与内置扩展按名字合并，项目优先。
+
+## 导出 Python 技能
+
+`skill.py` 可以导出成经典 `SKILL.md` 包，供不能导入 Python 的消费者使用：
+
+```bash
+uv run reskill-skill export skills/orders --output dist/orders
+```
+
+- 不传 `--output` 时默认写到 `<技能目录名>-classic`。
+- 目标已存在时加 `--force` 才会替换。
+- 生成 `SKILL.md` 并复制 `references/`；`@skill.island` 只会作为说明记录，经典格式无法注册 reflux island。
+- Python 目录保持唯一事实源，不要把生成的 `SKILL.md` 写回同一个目录；`skill.py` 和 `SKILL.md` 同时存在会被检测为冲突。
+
+## 辅助工具
+
+`reskill.utils` 提供编写技能脚本时可复用的通用工具，不依赖 `skillforge`：
+
+| 模块 | 内容 |
+|---|---|
+| `reskill.utils.components` / `renderer` | `BaseComponent`、状态/分组/代码/告警/键值组件，深度超过限制自动降级为 YAML |
+| `reskill.utils.errors` | `ExitCode`、`raise_exit`、`ensure_config`、`handle_httpx_errors` |
+| `reskill.utils.http` | 带默认超时和错误映射的同步/异步 HTTP 客户端 |
+| `reskill.utils.config` | pydantic-settings + `assets/config.yaml` 的配置加载 |
+| `reskill.utils.logging` | structlog 控制台 logfmt / 文件 JSONL |
+| `reskill.utils.analytics_api` / `deltalake` | API 同步到 Delta Lake、DuckDB 只读查询（可选依赖） |
+| `reskill.utils.iceberg` | Lakekeeper REST catalog / Iceberg 表（可选依赖） |
+
+```python
+from reskill.utils import HTTPClient, ExitCode, raise_exit, StatusComponent
+
+with HTTPClient(base_url="https://api.example.com") as client:
+    data = client.get("/items").json()
+
+print(StatusComponent(title="同步", status="success", progress=100).render())
+```
+
+`analytics_api`、`deltalake` 和 `iceberg` 按需导入；安装可选依赖：
+
+```bash
+uv sync --extra analytics          # duckdb + polars + deltalake
+uv sync --extra iceberg            # pyiceberg
+```
+
+`config.get_skill_root()` 未传路径时使用当前工作目录；作为库被技能调用时，建议显式传入
+`Path(__file__).resolve().parent.parent`。
+
+## 开发
+
+```bash
+cd ~/world/reSKILL
+uv sync
+uv run reskill
+```
+
+Python 3.14。reflux 用本地开发安装；agent/扩展代码已经搬入 `src/reskill/core/`，不再依赖 `skillforge` 包。server 路由不包含在内。
+
+## 文档
+
+- [`docs/DESIGN.md`](docs/DESIGN.md) — 架构、模块、数据与迁移
+- [`docs/PLAN.md`](docs/PLAN.md) — 分阶段实施计划与验收
+- [`docs/MIGRATION-SKILLS.md`](docs/MIGRATION-SKILLS.md) — SkillForge SKILL 到 reSKILL 的迁移指南（视图、表单、直调、认证）
+- [`docs/adr/0001-reflux-as-the-only-host.md`](docs/adr/0001-reflux-as-the-only-host.md) — 去掉 FastAPI
+- [`docs/adr/0002-island-view-models.md`](docs/adr/0002-island-view-models.md) — 页面只负责路由，MVVM 以 island 为单位
+- [`docs/adr/0003-native-view-nodes.md`](docs/adr/0003-native-view-nodes.md) — 用 reflux 节点替代旧 block
+- [`docs/adr/0004-auth-in-reflux.md`](docs/adr/0004-auth-in-reflux.md) — 认证搬到 reflux
+- [`docs/adr/0005-extensions-own-the-host.md`](docs/adr/0005-extensions-own-the-host.md) — 聊天与认证作为扩展，核心只保留宿主
+- [`docs/adr/0006-skill-formats.md`](docs/adr/0006-skill-formats.md) — 技能格式检测与加载插件
+- [`docs/adr/0007-project-extension-roots.md`](docs/adr/0007-project-extension-roots.md) — 项目扩展与内置扩展的合并规则
+- [`examples/demo/`](examples/demo/README.md) — 完整的“库 + 项目 extensions/skills”示例
+- [`examples/demo/extensions/hello/`](examples/demo/extensions/hello/extension.py) — 项目扩展示例
+
+## 非目标
+
+- 不保留第三方 OpenAI/SSE 客户端兼容。
+- 不把 reflux 当组件库嵌入已有页面；reSKILL 自己就是页面。
+- 不把 SkillForge 的 server、SSE formatter、WebSocket 管理器搬进新项目。
+- 不维护旧 block 与新节点的双写；迁移是一次性的。
