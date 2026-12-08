@@ -4,7 +4,7 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 
 它不保留 FastAPI，不提供 OpenAI 兼容 API，也不维护第二套前端。浏览器协议、认证、会话入口和 UI 输出都归 reSKILL 自己的 reflux 应用。
 
-当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 的认证已落地；功能已经改为扩展：`extensions/chat`（页面、island、uplink）和 `extensions/auth`（login seam）。记忆扩展的真实写入尚未做集成测试。本文与 `docs/DESIGN.md`、`docs/PLAN.md`、`docs/adr/` 是后续实现的依据。
+当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 的认证已落地；功能已经改为扩展：`extensions/chat`（页面、island、uplink）、`extensions/auth`（login seam）和 `extensions/skills`（技能格式）。记忆扩展的真实写入尚未做集成测试。本文与 `docs/DESIGN.md`、`docs/PLAN.md`、`docs/adr/` 是后续实现的依据。
 
 ## 定位
 
@@ -21,7 +21,8 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 | 页面与连接 | reflux | 路由、shell、device、socket、槽与帧；页面是组合根 |
 | 视图模型 | reflux `@app.island` | 每个 island 有自己的作用域、信号、生命周期，可嵌在任意节点位置 |
 | Agent | `reskill.core` | LLM 工具循环、事件流、会话绑定，不依赖 HTTP 框架 |
-| 扩展 | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.uplink` / `api.login`；聊天和认证本身就是扩展 |
+| 扩展 | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.uplink` / `api.login` / `api.skill_format`；聊天、认证和技能本身就是扩展 |
+| 技能 | `extensions/skills` | `skill.py` / `SKILL.md` 类型检测、加载、执行；Python 技能可导出为经典格式 |
 | 认证 | `extensions/auth` | 身份由 reflux 保存，凭据校验逻辑由扩展认领 |
 | 存储 | PostgreSQL | 会话、消息、原生视图节点；旧 block 一次性迁移 |
 
@@ -76,13 +77,93 @@ def register(api):
 
 Python 格式的类名优先 `Skill`，否则取第一个公开类；类文档字符串是描述，公开方法和类型标注生成接口。更多格式可以在扩展里用 `api.skill_format(...)` 注册，接口只有 `detect(directory)` 和 `load(directory)` 两个方法。
 
-把 Python 技能导出成经典格式：
+## @island 使用
+
+`@api.island` 是宿主扩展的声明标记，只有扩展加载阶段能注册。页面负责路由和组合，island 负责一块可复用的 MVVM 状态：
+
+```python
+from reflux.sdk import h
+from reflux.signals import Signal
+
+def register(api):
+    # 裸装饰器或命名装饰器都可以
+    @api.island("counter")
+    def counter(ctx, scope, props):
+        count = Signal(0).bind(scope / "count")
+
+        def add(value):
+            count.set(count.get() + 1)
+
+        return h.frame(
+            h.text(source=count),
+            h.button("+1", sink=add),
+            id="counter",
+        )
+
+    api.page("/demo", title="示例")(page)
+```
+
+页面里用 `h.island` 放置；同一个 `key` 复用同一个作用域，不同 `key` 完全隔离：
+
+```python
+def page(ctx, match):
+    return h.frame(
+        h.island(counter, key="counter:a"),
+        h.island(counter, key="counter:b"),
+    )
+```
+
+handler 在页面绘制后追加或更新 island 时用 `ctx.island(...)`，不要用 `h.island`。`key` 用业务身份（行 id、turn id），不要用递增计数器；消息或行被移除时调用 `scope.dispose()`。
+
+Python 技能也可以使用 `@skill.island`，但它只在受信任的进程内 `skill.py` 中成立：
+
+```python
+from reskill.skills import skill
+
+class Skill:
+    """订单操作。"""
+
+    @skill.island("shipping")
+    def shipping(self, ctx, scope, props):
+        return h.frame(..., id="shipping")
+```
+
+经典 `SKILL.md` 运行在子进程，不能使用 `@island`、`ctx` 或 Python 闭包；它只能返回声明的 view 描述。`@skill.island` 仍然只是 `api.island` 的注册标记，不另建 MVVM 运行时。
+
+## 示例
+
+宿主扩展示例：
+
+```bash
+cp -r examples/hello extensions/hello
+# 把 "hello" 加进 config.toml 的 [extensions].enabled
+uv run reskill --port 8000
+# 打开 http://127.0.0.1:8000/hello
+```
+
+技能示例：
+
+```bash
+cp -r examples/skills/hello_py skills/
+cp -r examples/skills/hello_md skills/
+uv run reskill --port 8000
+```
+
+- `examples/skills/hello_py/`：`skill.py` Python 类，`greet` 是操作，`greeting` 是 `@skill.island`。
+- `examples/skills/hello_md/`：经典 `SKILL.md` + `scripts/run.py`，脚本在子进程执行。
+
+## 导出 Python 技能
+
+`skill.py` 可以导出成经典 `SKILL.md` 包，供不能导入 Python 的消费者使用：
 
 ```bash
 uv run reskill-skill export skills/orders --output dist/orders
 ```
 
-导出生成 `SKILL.md` 并复制 `references/`；Python 目录保持唯一事实源，不要把 `SKILL.md` 写回同一个目录。
+- 不传 `--output` 时默认写到 `<技能目录名>-classic`。
+- 目标已存在时加 `--force` 才会替换。
+- 生成 `SKILL.md` 并复制 `references/`；`@skill.island` 只会作为说明记录，经典格式无法注册 reflux island。
+- Python 目录保持唯一事实源，不要把生成的 `SKILL.md` 写回同一个目录；`skill.py` 和 `SKILL.md` 同时存在会被检测为冲突。
 
 ## 开发
 
@@ -106,6 +187,7 @@ Python 3.14。reflux 用本地开发安装；agent/扩展代码已经搬入 `src
 - [`docs/adr/0005-extensions-own-the-host.md`](docs/adr/0005-extensions-own-the-host.md) — 聊天与认证作为扩展，核心只保留宿主
 - [`docs/adr/0006-skill-formats.md`](docs/adr/0006-skill-formats.md) — 技能格式检测与加载插件
 - [`examples/hello/`](examples/hello/extension.py) — 一个页面 + island 的宿主扩展示例
+- [`examples/skills/`](examples/skills/README.md) — Python 与经典技能示例
 
 ## 非目标
 
