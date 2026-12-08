@@ -186,7 +186,7 @@ ctx.island(shipping_form, key=f"shipping:{turn_id}", props={"turn_id": turn_id})
 
 ---
 
-## 4. 技能脚本怎么返回视图
+## 4. 技能脚本如何投递视图
 
 ### 4.1 同步：优先返回数据，由应用映射
 
@@ -212,23 +212,15 @@ h.island(order_form, key=f"order:{turn_id}", props=tool_result["shipping"])
 
 ### 4.2 需要直接产出节点的 skill
 
-如果 skill 确实要决定视图结构，返回的是**节点 JSON**，不是 HTML，也不是 reflux Python 对象：
+子进程 skill 不能产出节点，只返回数据。进程内 Python 技能用注入的 `ctx.send_ui(...)`，不要把 `views` 变体放进返回值：
 
 ```python
-def run(...):
-    return {
-        "views": [
-            {
-                "type": "frame",
-                "children": [
-                    {"type": "text", "source": {"default": "完成"}},
-                ],
-            }
-        ]
-    }
+def run(self, ctx):
+    ctx.send_ui(self.result_card, key="result", props={"data": result})
+    return {"status": "done"}
 ```
 
-reSKILL 负责校验节点、附加 turn 身份并写入消息视图。节点格式只使用 accrete 词表；未知 `type` 或非法字段应当被拒绝，不能静默降级成 HTML。
+技能自己决定发送时机，可以发送多个视图；返回值始终是 LLM 数据。`ctx.wait_ui(...)` 是阻塞表单。reSKILL 负责校验节点、附加 turn 身份并写入消息视图。节点格式只使用 accrete 词表；未知 `type` 或非法字段应当被拒绝，不能静默降级成 HTML。经典/CGI 子进程没有 runtime，只能使用仍待接通的声明式 `view` 适配。
 
 ### 4.3 异步：只给真正的长任务
 
@@ -314,7 +306,7 @@ def skill_form(ctx, scope, props):
 - 表单实例的 `key` 由适配层生成，不能用 skill 提供的任意字符串覆盖已有作用域。
 - `submit` 里重新走 `skill.execute`；直调路径传 `agent=None`，Agent 工具路径仍由 `LLMAgent` 处理。
 - 如果 skill 需要跨多次提交保存状态，把状态放在 skill 自己的存储/task memory，或把 `view_id` 传回去；不要依赖 island 能活过连接。
-- 如果只是展示型节点（表格、图表、图片），skill 可以返回节点 JSON，由适配层校验后放置；交互式表单仍走上面的描述层。
+- 如果只是展示型节点（表格、图表、图片），进程内 Python 技能用 `ctx.send_ui(...)`；子进程技能不能发送节点，仍走描述层。
 
 如果 skill 是异步长任务，才把同样的 `view` 描述通过内部 ingress 发回来；ingress 的 token 必须由 reSKILL 生成并绑定 user/session/turn，不能由 skill 自己拼回调 URL。能同步返回的表单，不要走 ingress。
 
@@ -458,7 +450,7 @@ reSKILL 的规则：
 
 1. **先搬目录**：把 `SKILL.md`、`scripts/`、`references/` 原样放进 reSKILL 的 skill 目录；确认 `skill.catalog` 能列出它。
 2. **跑通无 UI 路径**：在 CLI 或测试里直接调用 provider，确认参数、退出码、stderr 和任务 gate 与旧版一致。
-3. **删掉 push**：搜索 `push_back`、`push_back_call`、`/admin/push`、`callback_url`；逐个改成“返回数据/节点”。
+3. **删掉 push**：搜索 `push_back`、`push_back_call`、`/admin/push`、`callback_url`；逐个改成“返回数据”；需要 UI 的进程内 Python 技能改用 `ctx.send_ui`。
 4. **改视图**：
    - form → island；
    - table → `tiles` / `frame`；

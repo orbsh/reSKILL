@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import json
 import unittest
 
-from reskill.core.events import RunCompletedEvent, RunContentEvent, ToolCallCompletedEvent
-from reskill.model import ReskillModel, SkillViewsEvent, Turn
+from reskill.core.events import RunCompletedEvent, RunContentEvent
+from reskill.model import ReskillModel, Turn
 
 
 class FakeAgent:
@@ -25,11 +24,6 @@ class FakeAgent:
         yield RunContentEvent("hel")
         yield RunContentEvent("lo")
         yield RunCompletedEvent("hello")
-
-
-class FakeTool:
-    def __init__(self, result: str) -> None:
-        self.result = result
 
 
 class TestReskillModel(unittest.IsolatedAsyncioTestCase):
@@ -63,17 +57,3 @@ class TestReskillModel(unittest.IsolatedAsyncioTestCase):
         model = ReskillModel(factory=lambda **kwargs: FakeAgent(), include_history=False)
         chunks = [chunk async for chunk in model.reply([Turn("assistant", "old")])]
         self.assertEqual(chunks, [])
-
-    async def test_tool_views_become_a_skill_views_event(self) -> None:
-        views = [{"type": "text", "source": {"default": "Found 2 products"}}]
-        event = ToolCallCompletedEvent(
-            tool=FakeTool(json.dumps({"data": {"count": 2}, "views": views}))
-        )
-        model = ReskillModel(
-            factory=lambda **kwargs: FakeAgent(event),
-            include_history=False,
-        )
-        items = [item async for item in model.reply([Turn("user", "hi")])]
-        self.assertEqual(len(items), 1)
-        self.assertIsInstance(items[0], SkillViewsEvent)
-        self.assertEqual(items[0].views, views)

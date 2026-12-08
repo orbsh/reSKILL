@@ -12,12 +12,28 @@ from reskill.core.ext.skill import SkillNotFound, SkillSpec
 from reskill.core.ext.tools import ToolSpec
 
 from .base import SkillFormat, SkillFormatConflictError, SkillFormatError
-from .jsonable import is_empty_result, jsonable
 from .registry import available_formats, detect_format
 
 logger = structlog.get_logger(__name__)
 
 __all__ = ["SkillsProvider"]
+
+
+def _is_empty_result(result: Any) -> bool:
+    """True when a skill result has no LLM-facing content.
+
+    A UI-only skill returns ``None``/``""`` or the normal envelope with empty ``data`` and no error.
+    The tool loop should not send a meaningless envelope back to the model.
+    """
+    if result is None or result == "":
+        return True
+    if not isinstance(result, dict):
+        return False
+    if result.get("error"):
+        return False
+    if result.get("code", 0) not in (0, None):
+        return False
+    return result.get("data") in (None, "", [], {})
 
 
 class SkillsProvider:
@@ -260,6 +276,11 @@ class SkillsProvider:
             return json.dumps({"error": str(exc), "code": -1})
         if task_id is not None and isinstance(result, dict):
             result.setdefault("task_id", task_id)
-        if is_empty_result(result):
+        if _is_empty_result(result):
             return ""
-        return json.dumps(jsonable(result), ensure_ascii=False)
+        try:
+            return json.dumps(result, ensure_ascii=False)
+        except TypeError as exc:
+            return json.dumps(
+                {"error": f"skill result is not JSON-serializable: {exc}", "code": -1}
+            )

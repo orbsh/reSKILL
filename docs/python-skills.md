@@ -69,7 +69,7 @@ If `script_path` is omitted, the runtime chooses `run` when it exists; otherwise
 
 Methods may be synchronous or asynchronous. Async methods are awaited by the runtime and are safe to use when the skill needs an async client.
 
-## Skill context: `ctx.ui` and `ctx.wait_ui`
+## Skill context: `ctx.send_ui` and `ctx.wait_ui`
 
 A script method that declares a parameter named `ctx` receives a `SkillCtx` from the runtime. The parameter is injected; it is hidden from the generated interface and tool schema:
 
@@ -83,7 +83,7 @@ class Skill:
     def search(self, ctx: SkillCtx, query: str = "") -> list[dict]:
         cards = self._query(query)
         for card in cards:
-            ctx.ui(
+            ctx.send_ui(
                 self.product_card,
                 key=f"product:{card['id']}",
                 props={"card": card},
@@ -91,7 +91,7 @@ class Skill:
         return cards
 ```
 
-`ctx.ui(view, key=..., props=...)` sends a view immediately and can be called as many times as the skill needs. `view` may be:
+`ctx.send_ui(view, key=..., props=...)` sends a view immediately and can be called as many times as the skill needs. `view` may be:
 
 - an `@skill.island` component (as above);
 - a raw reflux node or a list of nodes;
@@ -113,7 +113,7 @@ values = ctx.wait_ui(
 
 `wait_ui` parks the skill's worker thread on a future resolved by the form's sink; it does not poll and does not block the reflux connection loop. When the timeout expires it raises `UISubmitTimeoutError` with a message suitable for the LLM, for example `用户没有操作，填写收件信息超时（300 秒），本次技能执行已中断`. A sync method can block its worker; an async method runs on its own event loop thread, so the chat connection still serves other requests.
 
-`ctx`, `ctx.ui`, and `ctx.wait_ui` need a live chat turn. A CLI/direct provider call, a classic subprocess, or a CGI skill has no delivery; the methods raise a clear error instead of hanging. Returning `None` or an empty data value after sending only UI is ignored by the tool loop; the LLM receives no meaningless result.
+`ctx`, `ctx.send_ui`, and `ctx.wait_ui` need a live chat turn. A CLI/direct provider call, a classic subprocess, or a CGI skill has no delivery; the methods raise a clear error instead of hanging. Returning `None` or an empty data value after sending only UI is ignored by the tool loop; the LLM receives no meaningless result.
 
 `ctx.wait_ui(view=...)` is available when the skill owns the form markup: pass an `h.frame`/`h.loom` node with a sink; the runtime replaces that sink with its waiter. `fields=` is the common form builder.
 
@@ -162,42 +162,31 @@ An exception raised by a method is converted to:
 {"data": null, "error": "<exception message>", "code": -1}
 ```
 
-The Python format does not receive the agent `context` as a method argument. If a skill needs execution context, use a separate mechanism or a skill design that passes the needed values explicitly. Do not add a `ctx` parameter expecting the host to fill it.
+The Python format injects a `SkillCtx` only when the method declares a parameter named `ctx`. It does not pass the agent context as a hidden argument; `ctx.send_ui` and `ctx.wait_ui` are the explicit skill-facing API.
 
-## Result lanes: data, views, and the LLM
+## Return value and UI
 
-For a Python skill that declares `ctx`, `ctx.ui(...)` is the primary way to send UI: the skill chooses when to send it and may send several views. A skill result can still carry the lower-level `views` lane, which is useful for a result that has no `ctx` (and remains the bridge for tool results):
+The return value is for the LLM. Put JSON-serializable data in it; do not put accrete nodes or a `views` variant in the same return:
 
 ```python
-return {
-    "data": {"products": cards},          # JSON for the LLM / tool loop
-    "views": [
-        {"type": "text", "source": {"default": "Found 2 products"}},
-    ],                                    # accrete node JSON for the conversation
-}
+def search(self, query: str = "") -> list[dict]:
+    cards = self._query(query)
+    return cards
 ```
 
-The tool loop serializes the envelope for the LLM; the reSKILL chat adapter reads `views` from the tool result and places those nodes into the current turn. The two lanes are independent:
+Use the injected `ctx` for UI:
 
-- **LLM lane:** `data` (and the normal assistant text) is what the model reads. Keep it compact and JSON-serializable.
-- **Frontend lane:** `views` is a list of accrete node JSON. It is validated and inserted into the conversation; it does not replace the LLM result and it is not rendered by the model.
-- **Form lane:** a Python skill calls `ctx.wait_ui(...)` for a blocking form, or sends a form component with `ctx.ui(...)`. A declarative `view` description for subprocess skills is the next adapter layer; the current bridge places `views` only.
+```python
+def search(self, ctx: SkillCtx, query: str = "") -> list[dict]:
+    cards = self._query(query)
+    for card in cards:
+        ctx.send_ui(self.product_card, key=f"product:{card['id']}", props={"card": card})
+    return cards
+```
 
-This is the normal interaction: one execution can put a form or card in front of the user and give the LLM a short description of what happened. It is not “tool result or page result”; both lanes belong to the same result.
+`ctx.send_ui(...)` sends immediately, can be called repeatedly, and accepts an `@skill.island` component, a raw node/list, or a view reference. `ctx.wait_ui(...)` is the blocking form. Neither is part of the return envelope; the return only answers the LLM.
 
-`@skill.island` and the returned `views` are different insertion mechanisms:
-
-1. **Declared view (framework or skill-owned):** `@app.island` / `@skill.island` registers a component with the host and gives it an identity (`key`, `scope`, `props`). A page places it with `h.island` during a draw; a handler or the chat adapter places it later with `ctx.island`.
-2. **Dynamic skill output:** a running skill returns `views` node JSON or a declarative `view` description. The chat adapter inserts that output into the conversation stream; the skill does not need a page handler to place it.
-
-The current implementation state:
-
-- `run_skill_script` normalizes pydantic node models to wire JSON; `ReskillModel` turns a tool result's `views` into `SkillViewsEvent`; `chat.py` resolves each declaration and appends it to the assistant row's `views` slot.
-- A result may refer to a registered `@skill.island` component with `{"island": "name", "key": ..., "props": {...}}`, or carry raw accrete node JSON.
-- A tool method still cannot call `h.island(...)`: there is no page draw and therefore no delivery. Return declarations; the chat adapter has the delivery.
-- The `view` / `views` bridge is for display and form components. A blocking form uses `ctx.wait_ui(...)` inside a Python skill, described above.
-
-The same distinction applies to errors: an exception becomes a JSON error envelope for the LLM; the adapter can also show an error node in the conversation.
+An exception becomes `{"data": null, "error": "<exception message>", "code": -1}`. A UI-only skill may return `None`/empty data; the tool loop then sends no tool content.
 
 ## The optional `SKILL_METADATA` module variable
 
@@ -306,34 +295,21 @@ An island method is excluded from `scripts`; it is a view registration, not a ca
 
 ### Skill output and islands
 
-A running skill can insert a view into the conversation without owning a page handler by returning `views`. The chat adapter has the delivery and places each declaration:
+A running Python skill sends a view with `ctx.send_ui(...)`; it never puts nodes in the return value. The component can be declared with `@skill.island`:
 
 ```python
-def product_cards(self, sku: str) -> dict:
-    return {
-        "data": {"sku": sku},                    # what the LLM reads
-        "views": [
-            {
-                "island": "product_card",          # registered with @skill.island
-                "key": f"product:{sku}",
-                "props": {"card": card},
-            },
-        ],
-    }
+def product_cards(self, ctx: SkillCtx, sku: str) -> dict:
+    ctx.send_ui(
+        self.product_card,
+        key=f"product:{sku}",
+        props={"card": self._card(sku)},
+    )
+    return {"sku": sku}
 ```
 
-The adapter resolves `island` through the app's registered islands and calls `ctx.island(...)`. The component is the same view model as a framework island; `@skill.island` only changes who declares it.
+The component is the same view model as a framework island; `@skill.island` only changes who declares it. `ctx.send_ui` can also take a raw node/list or a `{"island": ..., "key": ..., "props": ...}` reference. It uses the chat delivery; a tool method cannot call `h.island(...)` because there is no page draw.
 
-A view can also be a raw accrete node when it needs no server-side state:
-
-```python
-return {
-    "data": {"count": len(cards)},
-    "views": [{"type": "text", "source": {"default": f"找到 {len(cards)} 个商品"}}],
-}
-```
-
-Do not call `h.island(...)` inside a tool method: there is no page draw and therefore no delivery to bind. Do not return live `Signal`/callback objects either. Return JSON data plus a view reference or raw node JSON.
+Classic/CGI subprocess skills cannot use `ctx` or register islands; their declarative form adapter remains a separate, unwired layer.
 
 ### Deprecated `ask()` alias
 

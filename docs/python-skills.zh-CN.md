@@ -74,7 +74,7 @@ class Skill:
 
 方法可以是同步或异步的。异步方法会被运行时 await；需要异步客户端时可以用异步方法。
 
-## 技能上下文：`ctx.ui` 和 `ctx.wait_ui`
+## 技能上下文：`ctx.send_ui` 和 `ctx.wait_ui`
 
 声明名为 `ctx` 参数的脚本方法会收到运行时注入的 `SkillCtx`。这个参数不会进入生成的 interface 和 tool schema：
 
@@ -88,7 +88,7 @@ class Skill:
     def search(self, ctx: SkillCtx, query: str = "") -> list[dict]:
         cards = self._query(query)
         for card in cards:
-            ctx.ui(
+            ctx.send_ui(
                 self.product_card,
                 key=f"product:{card['id']}",
                 props={"card": card},
@@ -96,7 +96,7 @@ class Skill:
         return cards
 ```
 
-`ctx.ui(view, key=..., props=...)` 立即发送一个视图，可以按技能需要调用任意多次。`view` 可以是：
+`ctx.send_ui(view, key=..., props=...)` 立即发送一个视图，可以按技能需要调用任意多次。`view` 可以是：
 
 - `@skill.island` 组件（如上）；
 - 原始 reflux 节点或节点列表；
@@ -118,7 +118,7 @@ values = ctx.wait_ui(
 
 `wait_ui` 把技能 worker 线程停在表单 sink 解析的 future 上；它不轮询，也不阻塞 reflux 连接循环。超时后抛 `UISubmitTimeoutError`，消息可以直接给 LLM，例如 `用户没有操作，填写收件信息超时（300 秒），本次技能执行已中断`。同步方法可以阻塞自己的 worker；异步方法运行在独立事件循环线程里，chat 连接仍能服务其他请求。
 
-`ctx`、`ctx.ui`、`ctx.wait_ui` 需要活跃的 chat turn。CLI/直接 provider 调用、classic 子进程、CGI 技能没有 delivery；这些方法会抛出明确错误，而不是挂起。只发送 UI 后返回 `None` 或空 data，tool loop 会忽略，LLM 不会收到无意义的结果。
+`ctx`、`ctx.send_ui`、`ctx.wait_ui` 需要活跃的 chat turn。CLI/直接 provider 调用、classic 子进程、CGI 技能没有 delivery；这些方法会抛出明确错误，而不是挂起。只发送 UI 后返回 `None` 或空 data，tool loop 会忽略，LLM 不会收到无意义的结果。
 
 `ctx.wait_ui(view=...)` 用于技能自己拥有表单 markup 的情况：传一个带 sink 的 `h.frame`/`h.loom` 节点，运行时会替换该 sink 为等待器。`fields=` 是通用表单构建入口。
 
@@ -167,42 +167,31 @@ return {"data": None, "error": "order not found", "code": 3}
 {"data": null, "error": "<exception message>", "code": -1}
 ```
 
-Python 格式的方法不会收到 agent 的 `context` 参数。需要执行上下文时，用其他机制传值，或者把需要的字段显式作为方法参数。不要加一个期待宿主自动填充的 `ctx` 参数。
+Python 格式只在方法声明名为 `ctx` 的参数时注入 `SkillCtx`。它不会把 agent context 作为隐藏参数传入；`ctx.send_ui` 和 `ctx.wait_ui` 是显式的技能 API。
 
-## 结果分层：data、views 和 LLM
+## 返回值与 UI
 
-声明 `ctx` 的 Python 技能以 `ctx.ui(...)` 为主要发送方式：技能自己决定时机，可以发送多个视图。技能结果仍然可以携带更底层的 `views` lane，适合没有 `ctx` 的结果，也继续作为 tool result 的桥接：
+返回值只给 LLM。放可 JSON 序列化的数据；不要在同一次返回里放 accrete 节点或 `views` 变体：
 
 ```python
-return {
-    "data": {"products": cards},          # 给 LLM / tool loop 的 JSON
-    "views": [
-        {"type": "text", "source": {"default": "找到 2 个商品"}},
-    ],                                    # 给对话流的 accrete 节点 JSON
-}
+def search(self, query: str = "") -> list[dict]:
+    cards = self._query(query)
+    return cards
 ```
 
-tool loop 把信封序列化给 LLM；reSKILL 的聊天适配器从 tool result 里读取 `views`，把节点放进当前轮。两层互不替代：
+UI 用注入的 `ctx`：
 
-- **LLM 层**：`data`（以及正常的 assistant 文本）是模型读到的内容。保持精简、可 JSON 序列化。
-- **前端层**：`views` 是 accrete 节点 JSON 列表。它被校验后插入对话，不替代 LLM 结果，也不是模型渲染的。
-- **表单层**：Python 技能调用 `ctx.wait_ui(...)` 做阻塞表单，或用 `ctx.ui(...)` 发送表单组件。子进程技能的声明式 `view` 描述是下一层适配；当前桥接只放置 `views`。
+```python
+def search(self, ctx: SkillCtx, query: str = "") -> list[dict]:
+    cards = self._query(query)
+    for card in cards:
+        ctx.send_ui(self.product_card, key=f"product:{card['id']}", props={"card": card})
+    return cards
+```
 
-这是正常交互：一次执行既可以向前端放一个表单/卡片，也可以给 LLM 一段它在做什么的短描述。它不是“tool result 或 page result”，两条 lane 属于同一个结果。
+`ctx.send_ui(...)` 立即发送，可以重复调用，接受 `@skill.island` 组件、原始节点/列表或视图引用。`ctx.wait_ui(...)` 是阻塞表单。两者都不属于返回信封；返回只回答 LLM。
 
-`@skill.island` 和返回 `views` 是两种不同的插入方式：
-
-1. **声明式视图（框架或技能所有）**：`@app.island` / `@skill.island` 把组件注册到宿主，并给它身份（`key`、`scope`、`props`）。页面绘制时用 `h.island` 放置；handler 或聊天适配器之后用 `ctx.island` 放置。
-2. **技能动态输出**：运行中的技能返回 `views` 节点 JSON 或声明式 `view` 描述。聊天适配器把这段输出插入对话流；技能不需要拥有一个页面 handler 来放置它。
-
-当前实现状态：
-
-- `run_skill_script` 会把 pydantic 节点模型转成 wire JSON；`ReskillModel` 把 tool result 的 `views` 变成 `SkillViewsEvent`；`chat.py` 解析每个声明并追加到 assistant 行的 `views` slot。
-- 结果可以用 `{"island": "name", "key": ..., "props": {...}}` 引用 `@skill.island` 注册的组件，也可以携带原始 accrete 节点 JSON。
-- tool 方法仍然不能调用 `h.island(...)`：没有页面绘制，也就没有 delivery。返回声明；聊天适配器持有 delivery。
-- `view`/`views` 桥接用于展示和表单组件。阻塞表单用 Python 技能里的 `ctx.wait_ui(...)`，见上文。
-
-错误也是同一套区分：异常为 LLM 变成 JSON 错误信封；适配器也可以在对话里显示错误节点。
+异常会变成 `{"data": null, "error": "<exception message>", "code": -1}`。只发送 UI 的技能可以返回 `None` 或空 data；tool loop 随后不发送 tool 内容。
 
 ## 可选的 `SKILL_METADATA`
 
@@ -311,34 +300,21 @@ island 方法不会进入 `scripts`；它是视图注册，不是可调用的技
 
 ### 技能输出与 island
 
-运行中的技能不需要拥有页面 handler，也能把视图插入对话：返回 `views`，聊天适配器持有 delivery，负责放置每个声明：
+运行中的 Python 技能用 `ctx.send_ui(...)` 发送视图，绝不把节点放进返回值。组件可以用 `@skill.island` 声明：
 
 ```python
-def product_cards(self, sku: str) -> dict:
-    return {
-        "data": {"sku": sku},                    # LLM 读到的内容
-        "views": [
-            {
-                "island": "product_card",          # 用 @skill.island 注册
-                "key": f"product:{sku}",
-                "props": {"card": card},
-            },
-        ],
-    }
+def product_cards(self, ctx: SkillCtx, sku: str) -> dict:
+    ctx.send_ui(
+        self.product_card,
+        key=f"product:{sku}",
+        props={"card": self._card(sku)},
+    )
+    return {"sku": sku}
 ```
 
-适配器通过 app 已注册的 islands 解析 `island`，再调用 `ctx.island(...)`。组件和框架 island 是同一个视图模型；`@skill.island` 只改变由谁声明它。
+组件和框架 island 是同一个视图模型；`@skill.island` 只改变由谁声明它。`ctx.send_ui` 也可以接受原始节点/列表，或 `{"island": ..., "key": ..., "props": ...}` 引用。它使用聊天 delivery；tool 方法不能调用 `h.island(...)`，因为没有页面绘制。
 
-视图也可以是没有服务端状态的原始 accrete 节点：
-
-```python
-return {
-    "data": {"count": len(cards)},
-    "views": [{"type": "text", "source": {"default": f"找到 {len(cards)} 个商品"}}],
-}
-```
-
-不要在 tool 方法里调用 `h.island(...)`：那里没有页面绘制，也就没有可绑定的 delivery。也不要返回活的 `Signal`/callback 对象。返回 JSON 数据加视图引用或原始节点 JSON。
+经典/CGI 子进程技能不能使用 `ctx`，也不能注册 island；它们的声明式表单适配仍是独立、未接通的一层。
 
 ### 已弃用的 `ask()` 别名
 

@@ -7,7 +7,6 @@ engine: `LLMAgent.arun()` yields core events, and each content event becomes one
 
 from __future__ import annotations
 
-import json
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from typing import Any
@@ -16,16 +15,9 @@ from .core.config import AgentConfig, LLMConfig
 from .core.config import settings as core_settings
 from .core.context import AgentContext
 from .core.engine import create_agent
-from .core.events import RunContentEvent, ToolCallCompletedEvent
+from .core.events import RunContentEvent
 
-__all__ = ["ReskillModel", "SkillViewsEvent", "Turn"]
-
-
-@dataclass(frozen=True)
-class SkillViewsEvent:
-    """A skill result carried frontend nodes; the chat adapter places them."""
-
-    views: list[Any]
+__all__ = ["ReskillModel", "Turn"]
 
 
 @dataclass(frozen=True)
@@ -79,11 +71,11 @@ class ReskillModel:
         self.runtime: Any = None
 
     def bind_runtime(self, runtime: Any) -> None:
-        """Attach the per-turn skill runtime (blocking forms and view placement)."""
+        """Attach the per-turn skill runtime (`ctx.send_ui` and blocking forms)."""
         self.runtime = runtime
 
-    async def reply(self, context: list[Turn]) -> AsyncIterator[Any]:
-        """Yield assistant text, plus skill view events for the chat adapter."""
+    async def reply(self, context: list[Turn]) -> AsyncIterator[str]:
+        """Yield assistant text chunks."""
         if not context or context[-1].role != "user":
             return
         prompt = context[-1].text
@@ -104,22 +96,3 @@ class ReskillModel:
         async for event in agent.arun(prompt, user_id=self.user_id, session_id=self.session_id):
             if isinstance(event, RunContentEvent) and event.content:
                 yield event.content
-            elif isinstance(event, ToolCallCompletedEvent):
-                views = _views_of(event.tool)
-                if views:
-                    yield SkillViewsEvent(views)
-
-
-def _views_of(tool: Any) -> list[Any] | None:
-    """Frontend nodes in a skill tool result, or None for every other tool result."""
-    result = getattr(tool, "result", None)
-    if not isinstance(result, str):
-        return None
-    try:
-        payload = json.loads(result)
-    except (TypeError, ValueError):
-        return None
-    views = payload.get("views") if isinstance(payload, dict) else None
-    if not isinstance(views, list) or not views:
-        return None
-    return views

@@ -67,6 +67,15 @@ class TestChatSkillRuntime(unittest.TestCase):
         worker.join(timeout=2)
         self.assertEqual(answer, [{"name": "Alice"}])
 
+    def test_send_ui_emits_immediately_and_can_repeat(self) -> None:
+        app = build_app(auth=False)
+        device = FakeDevice(path="/chat", app=app)
+        ctx = app.context(device)
+        runtime = ChatSkillRuntime(ctx, ctx.slot("reply.test.views"))
+        runtime.send_ui({"type": "text", "source": {"default": "one"}})
+        runtime.send_ui({"type": "text", "source": {"default": "two"}})
+        self.assertEqual(len(device.frames), 2)
+
     def test_wait_ui_times_out_with_an_llm_facing_message(self) -> None:
         app = build_app(auth=False)
         device = FakeDevice(path="/chat", app=app)

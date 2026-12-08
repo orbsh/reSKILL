@@ -1,6 +1,6 @@
 """The object a Python skill method receives when it declares a ``ctx`` parameter.
 
-The name is deliberately small: ``ctx.ui(...)`` emits a view into the current conversation;
+The name is deliberately small: ``ctx.send_ui(...)`` emits a view into the current conversation;
 ``ctx.wait_ui(...)`` emits a form and blocks until the user submits it. The implementation lives in
 ``reskill.skill_runtime`` because only the chat page owns a delivery; this module is just the stable
 API a skill imports.
@@ -22,12 +22,12 @@ class SkillCtx:
     def _require(self) -> Any:
         if self._runtime is None:
             raise RuntimeError(
-                "ctx.ui/wait_ui needs a reSKILL chat runtime; this skill is not executing "
+                "ctx.send_ui/wait_ui needs a reSKILL chat runtime; this skill is not executing "
                 "inside a chat turn"
             )
         return self._runtime
 
-    def ui(
+    def send_ui(
         self,
         view: Any = None,
         *,
@@ -40,7 +40,7 @@ class SkillCtx:
         (``{"island": "name", "key": ..., "props": {...}}``), or a registered island component. The
         call returns the runtime's handle/None; it does not wait.
         """
-        return self._require().ui(view, key=key, props=props)
+        return self._require().send_ui(view, key=key, props=props)
 
     def wait_ui(
         self,

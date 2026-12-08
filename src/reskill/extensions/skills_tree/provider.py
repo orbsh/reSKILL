@@ -34,9 +34,21 @@ from reskill.skills import (
     detect_format,
 )
 from reskill.skills.base import SkillFormatConflictError
-from reskill.skills.jsonable import is_empty_result, jsonable
 
 logger = structlog.get_logger(__name__)
+
+
+def _is_empty_result(result: Any) -> bool:
+    """True when a skill result has no LLM-facing content."""
+    if result is None or result == "":
+        return True
+    if not isinstance(result, dict):
+        return False
+    if result.get("error"):
+        return False
+    if result.get("code", 0) not in (0, None):
+        return False
+    return result.get("data") in (None, "", [], {})
 
 DEFAULT_PRUNE = (
     ".git",
@@ -666,6 +678,11 @@ class SkillsTreeProvider:
             return json.dumps({"error": str(exc), "code": -1})
         if task_id is not None and isinstance(result, dict):
             result.setdefault("task_id", task_id)
-        if is_empty_result(result):
+        if _is_empty_result(result):
             return ""
-        return json.dumps(jsonable(result), ensure_ascii=False)
+        try:
+            return json.dumps(result, ensure_ascii=False)
+        except TypeError as exc:
+            return json.dumps(
+                {"error": f"skill result is not JSON-serializable: {exc}", "code": -1}
+            )

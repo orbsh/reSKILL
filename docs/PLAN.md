@@ -62,7 +62,7 @@ Implementation: `AuthFlow` supports `mode=static` and `mode=token`; the packaged
 - [ ] Tool-call status nodes
 - [ ] Form islands (submit, disabled, error, complete)
 - [x] Blocking Python-skill form: `ctx.wait_ui()` emits a form, parks the tool thread on a future, resumes with submitted values
-- [x] Synchronous skill results → nodes (`views` bridge in provider, model, chat adapter)
+- [x] Python-skill UI delivery: `ctx.send_ui()` emits views into the assistant row; the return value stays LLM data
 - [ ] Table nodes
 - [ ] Chart canvas islands
 - [ ] Image nodes

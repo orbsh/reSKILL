@@ -16,9 +16,7 @@ from typing import Any
 from uuid import uuid4
 
 from reflux import signals
-from reflux.sdk import h
-
-from .skills.jsonable import jsonable
+from reflux.sdk import dump, h
 
 __all__ = ["ChatSkillRuntime", "UISubmitTimeoutError"]
 
@@ -53,6 +51,17 @@ def _submitted(value: Any) -> dict[str, Any]:
     return {}
 
 
+def _wire(value: Any) -> Any:
+    """A node tree as wire dicts; a skill may pass a built model or a mixed dict."""
+    if isinstance(value, dict):
+        return {key: _wire(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_wire(item) for item in value]
+    if hasattr(value, "model_dump"):
+        return dump(value)
+    return value
+
+
 class ChatSkillRuntime:
     """One turn's bridge from a skill method to the conversation.
 
@@ -65,7 +74,7 @@ class ChatSkillRuntime:
         self.views = views
         self.timeout = timeout
 
-    def ui(
+    def send_ui(
         self,
         view: Any = None,
         *,
@@ -156,7 +165,7 @@ class ChatSkillRuntime:
             island_key = str(view.get("key") or key or f"skill-view:{name}")
             island_props = view.get("props") if isinstance(view.get("props"), dict) else props
             return self.ctx.island(component, key=island_key, props=island_props or {})
-        return jsonable(view)
+        return _wire(view)
 
     def _form(
         self,
@@ -210,7 +219,7 @@ class ChatSkillRuntime:
                 "wait_ui(view=...) needs a form node with a sink; use fields= or build the form "
                 "with h.frame/h.loom and pass the node"
             )
-        data = jsonable(view)
+        data = _wire(view)
         bound = False
 
         def bind(node: Any) -> Any:

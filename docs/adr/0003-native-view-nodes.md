@@ -20,7 +20,7 @@ This structure is a remnant of FastAPI plus a third-party frontend. reSKILL page
 - New messages store UI only as reflux nodes (accrete JSON).
 - Text and Markdown use `h.text(source=..., format="md")` instead of a text block.
 - Tables, charts, images, and forms are expressed with `tiles`/`frame`, `canvas`, `image`, and island + `loom`, respectively.
-- Skill output returns nodes or node lists directly and no longer produces `{event_type: "form", payload: ...}`.
+- Skill output returns data for the LLM; UI is sent by an in-process Python skill through `ctx.send_ui(...)` / `ctx.wait_ui(...)`, not as a `views` variant in the return.
 - Old blocks are migrated once; do not dual-write or maintain two formats.
 - Remove the old `normalize_block` / `chat_blocks` from the new path; keep them only as references for the migrator.
 
@@ -67,12 +67,14 @@ The converter is one-way and does not promise to reconstruct old blocks from nod
 Synchronous:
 
 ```python
-def run(...):
-    return {"views": [h.frame(...), h.text("done", format="md")]}
+def run(self, ctx):
+    ctx.send_ui(self.result_card, key="result", props={"data": result})
+    return {"status": "done"}
 ```
 
-- The `views` in the agent tool result enter the chat island directly.
-- Plain text results continue through assistant text events and do not need to be wrapped in nodes.
+- The return value is LLM data only; it never carries nodes or a `views` variant.
+- `ctx.send_ui(...)` writes into the current conversation through the chat delivery; `ctx.wait_ui(...)` is the blocking form.
+- A subprocess skill has no runtime; its declarative form adapter is a separate, unwired layer.
 
 Asynchronous (long tasks/progress only):
 

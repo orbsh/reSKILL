@@ -20,7 +20,7 @@ SkillForge 的聊天历史里，assistant 文本和结构化块是分开的：
 - 新消息的 UI 只存 reflux 节点（accrete JSON）。
 - 文本和 markdown 用 `h.text(source=..., format="md")`，不再走 text block。
 - 表格、图表、图片、表单分别用 `tiles`/`frame`、`canvas`、`image`、island + `loom` 表达。
-- 技能输出直接返回节点或节点列表，不再产生 `{event_type: "form", payload: ...}`。
+- 技能返回给 LLM 的数据；UI 由进程内 Python 技能通过 `ctx.send_ui(...)` / `ctx.wait_ui(...)` 发送，不作为返回值里的 `views` 变体。
 - 旧 block 只做一次性迁移，不双写、不维护双格式。
 - 旧 `normalize_block` / `chat_blocks` 从新链路移除，只作为迁移器参考。
 
@@ -67,12 +67,14 @@ message_views (
 同步：
 
 ```python
-def run(...):
-    return {"views": [h.frame(...), h.text("完成", format="md")]}
+def run(self, ctx):
+    ctx.send_ui(self.result_card, key="result", props={"data": result})
+    return {"status": "done"}
 ```
 
-- agent 工具结果里的 `views` 直接进入聊天 island。
-- 纯文本结果继续走 assistant 文本事件，不必包节点。
+- 返回值只给 LLM，绝不携带节点或 `views` 变体。
+- `ctx.send_ui(...)` 通过聊天 delivery 写入当前对话；`ctx.wait_ui(...)` 是阻塞表单。
+- 子进程技能没有 runtime；它的声明式表单适配是独立、未接通的一层。
 
 异步（仅长任务/进度）：
 

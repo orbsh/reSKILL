@@ -62,7 +62,7 @@
 - [ ] 工具调用状态节点
 - [ ] 表单 island（提交、禁用、错误、完成）
 - [x] Python 技能阻塞表单：`ctx.wait_ui()` 发出表单，tool 线程停在 future 上，提交后带 values 恢复
-- [x] 同步技能结果 → 节点（provider、model、chat adapter 的 `views` 桥接）
+- [x] Python 技能 UI 投递：`ctx.send_ui()` 把视图发到 assistant 行；返回值保持为 LLM 数据
 - [ ] 表格节点
 - [ ] 图表 canvas island
 - [ ] 图片节点

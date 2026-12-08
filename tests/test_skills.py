@@ -154,13 +154,12 @@ class Skill:
 
             self.assertEqual([name for name, _ in api.islands], ["shipping"])
 
-    def test_python_skill_tool_serialises_view_nodes(self) -> None:
+    def test_python_skill_tool_returns_plain_data(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "cards"
             root.mkdir()
             (root / "skill.py").write_text(
                 '''"""Card skill."""
-from reflux.sdk import h
 
 
 class Skill:
@@ -168,7 +167,7 @@ class Skill:
 
     def cards(self) -> dict:
         """Return a card."""
-        return {"data": {"count": 1}, "views": [h.frame(h.text("card"))]}
+        return {"count": 1}
 
     def only_ui(self) -> None:
         """Return nothing; the UI was sent separately."""
@@ -179,7 +178,7 @@ class Skill:
             tool = next(spec for spec in provider.tool_specs() if spec.name == "run_skill_script")
             payload = json.loads(tool.handler({"skill_name": "cards", "script_path": "cards"}))
             self.assertEqual(payload["data"], {"count": 1})
-            self.assertEqual(payload["views"][0]["type"], "frame")
+            self.assertNotIn("views", payload)
             empty = tool.handler({"skill_name": "cards", "script_path": "only_ui"})
             self.assertEqual(empty, "")
 
@@ -225,7 +224,7 @@ class Skill:
             def __init__(self) -> None:
                 self.sent: list[tuple] = []
 
-            def ui(self, view, **kwargs):
+            def send_ui(self, view, **kwargs):
                 self.sent.append((view, kwargs))
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -240,7 +239,7 @@ class Skill:
 
     def greet(self, ctx, name: str = "world") -> dict:
         """Send a greeting and return the name."""
-        ctx.ui({"type": "text", "source": {"default": f"hi {name}"}})
+        ctx.send_ui({"type": "text", "source": {"default": f"hi {name}"}})
         return {"name": name}
 '''
             )
