@@ -12,7 +12,7 @@ from .context import SkillCtx
 from .export import export_python_skill
 from .markers import CGI_MARKERS
 from .provider import SkillsProvider
-from .python import PythonSkill, PythonSkillFormat, Skill, expose, island, skill
+from .python import PythonSkill, PythonSkillFormat, Skill, entry, expose, island, skill
 from .registry import (
     available_formats,
     detect_format,
@@ -34,6 +34,7 @@ __all__ = [
     "SkillFormatError",
     "Skill",
     "SkillsProvider",
+    "entry",
     "available_formats",
     "ask",
     "detect_format",

@@ -24,18 +24,23 @@ from reskill.skills.runtime import CURRENT_RUNTIME
 
 from .base import SkillFormatError
 
-__all__ = ["PythonSkill", "PythonSkillFormat", "Skill", "expose", "island", "skill"]
+__all__ = ["PythonSkill", "PythonSkillFormat", "Skill", "entry", "expose", "island", "skill"]
 
 
 def expose(obj: Any) -> Any:
     """Mark a method as an executable skill operation.
 
-    The Python format discovers skill classes by their `Skill` base class. Methods must carry this
-    marker (the `@skill` spelling) to become operations; unmarked methods are ordinary helpers. A
-    class-level marker is accepted only as a legacy discovery path.
+    The canonical spelling is `@entry`; `@expose` is kept for older method markers. The Python format
+    discovers skill classes by their `Skill` base class. Methods must carry this marker to become
+    operations; unmarked methods are ordinary helpers.
     """
     setattr(obj, "__reskill_expose__", True)
     return obj
+
+
+def entry(obj: Any) -> Any:
+    """Mark a method as an LLM-callable skill entry point: `@entry`."""
+    return expose(obj)
 
 
 def _mark_island(fn: Any, name: str) -> Any:
@@ -64,13 +69,14 @@ def island(name: str | None = None):
 
 
 class _SkillNamespace:
-    """Allow `@skill` and `@skill.island(...)` inside a Python skill."""
+    """Allow the legacy `@skill`, `@skill.island(...)`, and `@skill.expose` spellings."""
 
     island = staticmethod(island)
     expose = staticmethod(expose)
+    entry = staticmethod(entry)
 
     def __call__(self, obj: Any) -> Any:
-        """Mark a method as an operation; a class is accepted for legacy discovery."""
+        """Mark a method as an operation."""
         return expose(obj)
 
 
@@ -81,7 +87,7 @@ class Skill:
     """Base class for a Python skill.
 
     Inherit from this class to be discovered by the Python format and to get `self.ctx` for the
-    current execution. The class name is free; methods still need the `@skill` marker to become
+    current execution. The class name is free; methods still need the `@entry` marker to become
     operations.
     """
 
@@ -515,12 +521,8 @@ class PythonSkillFormat:
         ]
         marked = [value for value in classes if issubclass(value, Skill)]
         if not marked:
-            # Compatibility for skills written before the base class: a class-level `@skill` still
-            # marks a class for discovery.
-            marked = [value for value in classes if getattr(value, "__reskill_expose__", False)]
-        if not marked:
             raise SkillFormatError(
-                f"{path}: no class deriving from Skill (or marked with @skill) found"
+                f"{path}: no class deriving from Skill found"
             )
         if len(marked) > 1:
             names = ", ".join(value.__name__ for value in marked)

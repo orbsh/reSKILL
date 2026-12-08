@@ -312,24 +312,24 @@ def skill_form(ctx, scope, props):
 
 因此答案是：**不能直接绑定；需要一个小而通用的视图适配层。** 表单仍然可以“由 skill 发起”，但 island、提交 handler 和认证必须留在 reSKILL 进程内。这样既保留 skill 对表单内容的控制，又不把 reflux 的视图状态交给子进程。
 
-### 4.5 `skill.py` 与 `@skill.island` 的边界
+### 4.5 `skill.py` 与 `@island` 的边界
 
-`skill.py` 作为 Python 格式的 skill 定义是合理的，但它和 `@skill.island` 解决的是两个不同问题，不能混在一起。
+`skill.py` 作为 Python 格式的 skill 定义是合理的，但它和 `@island` 解决的是两个不同问题，不能混在一起。
 
 **`skill.py` 已经是内置的 Python 格式。** 一个类、类文档字符串、方法文档字符串和类型标注，足够生成 catalog、参数 schema 和 LLM 提示：
 
 ```python
-from reskill.skills import Skill, skill
+from reskill.skills import Skill, entry, island
 
 
 class OrderSkill(Skill):
     """Order operations."""
 
-    @skill
+    @entry
     def quote(self, item_id: str) -> dict:
         """Quote an item."""
 
-    @skill.island("shipping")
+    @island("shipping")
     def shipping(self, ctx, scope, props):
         """The shipping form."""
 ```
@@ -338,18 +338,18 @@ class OrderSkill(Skill):
 
 CGI/PHP 格式是扩展自带的格式，位于 `extensions/cgi`，不在 `skills` 扩展里实现。只支持 `skill.php`，入口名配置为 `[extension.cgi] entry = "skill.php"`；`SKILL.md` 提供元数据和 instructions，入口优先于 classic。启用 `cgi` 要先于 `skills`/`skills_tree`，provider 扫描时才能看到该格式。`skill.php` 可以 require 现有项目代码，只暴露指定的操作；入口以子进程运行，带 CGI 变量、stdin JSON 和 `RESKILL_PROJECT_ROOT` / `RESKILL_SKILL_DIR`。PHP 运行时安装和 `php-cgi` 是否可用不属于 reSKILL。完整用法见 [`php-skills.zh-CN.md`](php-skills.zh-CN.md)。
 
-**`@skill.island` 只在 Python 格式的进程内 skill 中成立。** 经典格式的 skill 是子进程，装饰器无法跨进程注册视图，也无法把 Python 闭包作为 `sink` 传回主进程；经典格式仍只能用 §4.4 的声明式表单描述 + 通用适配层。
+**`@island` 只在 Python 格式的进程内 skill 中成立。** 经典格式的 skill 是子进程，装饰器无法跨进程注册视图，也无法把 Python 闭包作为 `sink` 传回主进程；经典格式仍只能用 §4.4 的声明式表单描述 + 通用适配层。
 
-Python 格式的 `@skill.island` 现在已实现，但只是**注册标记**：
+Python 格式的 `@island` 现在已实现，但只是**注册标记**：
 
 ```python
-from reskill.skills import Skill, skill
+from reskill.skills import Skill, entry, island
 
 
 class OrderSkill(Skill):
     """Order operations."""
 
-    @skill.island("shipping")
+    @island("shipping")
     def shipping(self, ctx, scope, props):
         status = Signal("").bind(scope / "status")
         ...
@@ -367,7 +367,7 @@ class OrderSkill(Skill):
 | skill 形态 | 定义 | 表单 |
 |---|---|---|
 | 外部/第三方，子进程 | `SKILL.md` | §4.4 声明式描述 + 适配层 |
-| 受信任、进程内 | `skill.py` 类 | `@skill.island` 作为 `@app.island` 的注册糖 |
+| 受信任、进程内 | `skill.py` 类 | `@island` 作为 `@app.island` 的注册糖 |
 
 Python 格式可以用辅助命令导出为经典格式：
 

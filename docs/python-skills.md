@@ -29,13 +29,13 @@ The directory name is the skill name. A skill name must be unique in the provide
 ```python
 from __future__ import annotations
 
-from reskill.skills import Skill, skill
+from reskill.skills import Skill, entry
 
 
 class OrderLookup(Skill):
     """Look up orders by their public order id."""
 
-    @skill
+    @entry
     def lookup(self, order_id: str, limit: int = 1) -> dict:
         """Return the matching order rows.
 
@@ -52,11 +52,11 @@ class OrderLookup(Skill):
 
 The class docstring is the skill description. Its first line is what the provider shows in the catalog and what `skills_tree` uses for discovery. A method docstring becomes part of the generated instructions.
 
-The loader only considers classes that inherit `Skill`; the class name is free (`ProductSearch`, `OrderLookup`, or anything else). One subclass per module is allowed. A class-level `@skill` marker remains supported for older skills, but inheritance is the canonical form. Only methods marked with `@skill` become operations.
+The loader only considers classes that inherit `Skill`; the class name is free (`ProductSearch`, `OrderLookup`, or anything else). One subclass per module is allowed. Only methods marked with `@entry` become operations.
 
 ## Operations and method discovery
 
-Every method marked with `@skill` is an executable operation, unless its name starts with `_` or is the reserved name `execute`. Unmarked methods are ordinary Python helpers and do not appear in `SkillSpec.scripts` or the generated interface. The provider exposes marked methods as `scripts`; `run_skill_script` calls one of them.
+Every method marked with `@entry` is an executable operation, unless its name starts with `_` or is the reserved name `execute`. Unmarked methods are ordinary Python helpers and do not appear in `SkillSpec.scripts` or the generated interface. The provider exposes marked methods as `scripts`; `run_skill_script` calls one of them.
 
 Method docstrings may use the Google-style `Args:` and `Returns:` sections. The descriptions are attached to `interface.methods.<name>.parameters[].description` and `.returns.description`; parameter and return types come from the annotations, never from the docstring text. `self.ctx` is injected and is omitted from both the parameters and the return metadata.
 
@@ -79,9 +79,9 @@ Use `run` as the default operation when a skill has several marked methods:
 class OrderSkills(Skill):
     """Order operations."""
 
-    @skill
+    @entry
     def run(self, query: str) -> dict: ...
-    @skill
+    @entry
     def explain(self, query: str) -> dict: ...
 ```
 
@@ -94,13 +94,13 @@ Methods may be synchronous or asynchronous. Async methods are awaited by the run
 A marked method gets the per-execution `SkillCtx` through `self.ctx`; it is a property, not a method parameter, so every signature stays clean and no method has to thread `ctx` through. It is not part of the generated interface or tool schema:
 
 ```python
-from reskill.skills import Skill, skill
+from reskill.skills import Skill, entry
 
 
 class ProductSearch(Skill):
     """Product operations."""
 
-    @skill
+    @entry
     def search(self, query: str = "") -> list[dict]:
         cards = self._query(query)
         for card in cards:
@@ -114,7 +114,7 @@ class ProductSearch(Skill):
 
 `self.ctx.send_ui(view, key=..., props=...)` sends a view immediately and can be called as many times as the skill needs. `view` may be:
 
-- an `@skill.island` component (as above);
+- an `@island` component (as above);
 - a raw reflux node or a list of nodes;
 - a view reference such as `{"island": "product_card", "key": ..., "props": {...}}`.
 
@@ -205,7 +205,7 @@ def search(self, query: str = "") -> list[dict]:
     return cards
 ```
 
-`self.ctx.send_ui(...)` sends immediately, can be called repeatedly, and accepts an `@skill.island` component, a raw node/list, or a view reference. `self.ctx.wait_ui(...)` is the blocking form. Neither is part of the return envelope; the return only answers the LLM.
+`self.ctx.send_ui(...)` sends immediately, can be called repeatedly, and accepts an `@island` component, a raw node/list, or a view reference. `self.ctx.wait_ui(...)` is the blocking form. Neither is part of the return envelope; the return only answers the LLM.
 
 An exception becomes `{"data": null, "error": "<exception message>", "code": -1}`. A UI-only skill may return `None`/empty data; the tool loop then sends no tool content.
 
@@ -233,7 +233,7 @@ Only direct files are listed; subdirectories are not automatically exposed. Read
 
 An island is a server-side view model with an identity, placed inside a page. The Python-format spelling has three parts:
 
-1. **Declare** the component with `@skill.island(name)`.
+1. **Declare** the component with `@island(name)`.
 2. **Place** it with `h.island(component, key=..., props=...)` while the page is being drawn.
 3. **Write later state** through the island's `scope`, usually with a `Signal`.
 
@@ -242,13 +242,13 @@ An island is a server-side view model with an identity, placed inside a page. Th
 ```python
 from reflux import signals
 from reflux.sdk import h
-from reskill.skills import Skill, skill
+from reskill.skills import Skill, entry, island
 
 
 class GreetingSkill(Skill):
     """A skill with a greeting island."""
 
-    @skill.island("greeting")
+    @island("greeting")
     def greeting(self, ctx, scope, props):
         note = signals.Signal(h.text("")).bind(scope / "note")
 
@@ -316,7 +316,7 @@ An island method is excluded from `scripts`; it is a view registration, not a ca
 
 ### Skill output and islands
 
-A running Python skill sends a view with `self.ctx.send_ui(...)`; it never puts nodes in the return value. The component can be declared with `@skill.island`:
+A running Python skill sends a view with `self.ctx.send_ui(...)`; it never puts nodes in the return value. The component can be declared with `@island`:
 
 ```python
 def product_cards(self, sku: str) -> dict:
@@ -328,7 +328,7 @@ def product_cards(self, sku: str) -> dict:
     return {"sku": sku}
 ```
 
-The component is the same view model as a framework island; `@skill.island` only changes who declares it. `self.ctx.send_ui` can also take a raw node/list or a `{"island": ..., "key": ..., "props": ...}` reference. It uses the chat delivery; a tool method cannot call `h.island(...)` because there is no page draw.
+The component is the same view model as a framework island; `@island` only changes who declares it. `self.ctx.send_ui` can also take a raw node/list or a `{"island": ..., "key": ..., "props": ...}` reference. It uses the chat delivery; a tool method cannot call `h.island(...)` because there is no page draw.
 
 Classic/CGI subprocess skills cannot use `self.ctx` or register islands; their declarative form adapter remains a separate, unwired layer.
 
@@ -637,10 +637,10 @@ Do not assume `from reskill.utils import query` exists; it does not.
 
 1. Create `<skill-name>/skill.py`; do not add `SKILL.md` in the same directory.
 2. Add a class that inherits `Skill` and a one-line class docstring.
-3. Mark each executable method with `@skill`; add typed parameters and defaults.
+3. Mark each executable method with `@entry`; add typed parameters and defaults.
 4. Return data directly or return an explicit `data`/`error`/`code` envelope.
 5. Put reference files directly under `references/`.
-6. Mark reflux UI methods with `@skill.island`; do not expect them in `scripts`.
+6. Mark reflux UI methods with `@island`; do not expect them in `scripts`.
 7. Use `reskill.utils.config` for a skill-local configuration file.
 8. Test the provider and the skill catalog, then restart reSKILL to rebuild the tree index.
 9. Use `reskill-skill export` only for distribution; keep `skill.py` as the source of truth.

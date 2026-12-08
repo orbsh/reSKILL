@@ -173,7 +173,7 @@ async def login(ctx, credentials, mode):
 3. 历史页优先读 `node`；转换失败时按旧结构只读降级。
 4. 新消息只写 `node`，不双写。
 
-技能输出同步改为节点。Python 技能用 `self.ctx.send_ui(...)` 增量发送视图，用 `self.ctx.wait_ui(...)` 做阻塞表单。返回值只给 LLM，不携带节点或 `views` 变体。`@skill.island` 是进程内声明技能自有组件的方式；子进程技能没有 runtime，不能发送节点。子进程技能的声明式 `view` 表单适配仍是后续一层。
+技能输出同步改为节点。Python 技能用 `self.ctx.send_ui(...)` 增量发送视图，用 `self.ctx.wait_ui(...)` 做阻塞表单。返回值只给 LLM，不携带节点或 `views` 变体。`@island` 是进程内声明技能自有组件的方式；子进程技能没有 runtime，不能发送节点。子进程技能的声明式 `view` 表单适配仍是后续一层。
 
 ## 8. 技能子进程与推送
 

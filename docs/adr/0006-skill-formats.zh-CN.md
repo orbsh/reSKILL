@@ -32,7 +32,7 @@ class SkillFormat(Protocol):
 ## 两种格式的边界
 
 - `classic`：语言无关，脚本在子进程执行；表单等交互仍走 §4.4 的声明式 view 适配层。
-- `python`：受信任的第一方代码，在宿主进程执行；类文档字符串描述，`Skill` 子类提供技能实例，标记的方法（`@skill`）生成 `scripts` 与 `interface`。同步方法用线程，异步方法在独立事件循环执行。`@skill.island` 只是注册标记，最终调用 `api.island`，不另建 MVVM 运行时。
+- `python`：受信任的第一方代码，在宿主进程执行；类文档字符串描述，`Skill` 子类提供技能实例，标记的方法（`@entry`）生成 `scripts` 与 `interface`。同步方法用线程，异步方法在独立事件循环执行。`@island` 只是注册标记，最终调用 `api.island`，不另建 MVVM 运行时。
 - `cgi`：只把 `skill.php` 作为入口，子进程带标准 CGI 变量、JSON stdin，以及 `RESKILL_PROJECT_ROOT` / `RESKILL_SKILL_DIR`；因此文件可以 require 现有项目代码，只暴露指定的操作。有 `SKILL.md` 时作为元数据，入口优先于 classic 格式。入口名通过 `[extension.cgi]` 的 `entry` 配置。PHP 运行时的安装和配置不属于 reSKILL；解释器缺失按执行错误返回。
 - 同一目录同时有 `skill.py` 和 `SKILL.md` 是错误。Python 格式目录保持唯一事实源；需要经典分发时用 `reskill-skill export` 生成到独立目录。
 
@@ -46,4 +46,4 @@ class SkillFormat(Protocol):
 
 - 在 `SkillsProvider._scan` 中按文件名写两个分支：新增第三种格式会重复读目录与缓存逻辑。
 - 按优先级处理同时命中两种格式：会让目录的事实源不可见，也会让导出结果无法验证。
-- 给 `@skill.island` 独立 MVVM 运行时：同一个概念会出现两套装饰器和生命周期。
+- 给 `@island` 独立 MVVM 运行时：同一个概念会出现两套装饰器和生命周期。

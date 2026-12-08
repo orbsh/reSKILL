@@ -46,7 +46,7 @@ reSKILL (reflux App)
         └─ PostgreSQL
 ```
 
-Classic skill scripts remain subprocesses. `skill.py` is the trusted in-process Python format and can register `@skill.island` directly. Synchronous results are returned as tool nodes; live pushes go through reSKILL's internal ingress, without restoring FastAPI.
+Classic skill scripts remain subprocesses. `skill.py` is the trusted in-process Python format and can register `@island` directly. Synchronous results are returned as tool nodes; live pushes go through reSKILL's internal ingress, without restoring FastAPI.
 
 ## Extensions
 
@@ -118,14 +118,14 @@ The provider detects the type first, then loads the directory with the matching 
 
 | Directory contents | Format | Execution |
 |---|---|---|
-| `skill.py` | Python class | Trusted, in-process; `@skill.island` can register a reflux island |
+| `skill.py` | Python class | Trusted, in-process; `@island` can register a reflux island |
 | `SKILL.md` / `skill.md` | Classic language-neutral format | Subprocess `scripts/`; `references/` read on demand |
 | `skill.php` | CGI/PHP entrypoint | Subprocess through `php-cgi` (or `skill.json` interpreter); runtime is external; the adapter can require exposed project code |
 | Both `skill.py` and `SKILL.md` | Conflict | Refuse to load; never guess a priority |
 
 The CGI/PHP format is an extension-owned format (`extensions/cgi`), not code inside `skills`. It claims only `skill.php`; the entry name is configured as `[extension.cgi] entry = "skill.php"`. Enable `cgi` before `skills_tree` or `skills`; the format extension only registers the format and does not edit the provider. `skill.php` can `require` existing project code; reSKILL passes `RESKILL_PROJECT_ROOT` and `RESKILL_SKILL_DIR`. When `SKILL.md` and `skill.php` coexist, the entrypoint wins and `SKILL.md` supplies metadata.
 
-For the Python format, the class must inherit `Skill`; its name is free and exactly one subclass is allowed. The class docstring is the description, and methods marked with `@skill` plus type annotations generate the interface; unmarked methods are ignored. More formats can be registered from an extension with `api.skill_format(...)`; the format interface is only `detect(directory)` and `load(directory)`.
+For the Python format, the class must inherit `Skill`; its name is free and exactly one subclass is allowed. The class docstring is the description, and methods marked with `@entry` plus type annotations generate the interface; unmarked methods are ignored. More formats can be registered from an extension with `api.skill_format(...)`; the format interface is only `detect(directory)` and `load(directory)`.
 
 The tree exposes `discover_skills`, `get_skill_instructions`, `get_skill_reference`, and `run_skill_script` tools. `discover_skills` uses SQLite FTS5 BM25 and falls back to in-memory substring matching for short queries. Configure it under `[extension.skills_tree]`:
 
@@ -177,20 +177,20 @@ def page(ctx, match):
 
 When a handler appends or updates an island after the page has been drawn, use `ctx.island(...)`, not `h.island`. Keys should be business identities (row id, turn id), not increasing counters. Call `scope.dispose()` when a message or row is removed.
 
-Python skills can also use `@skill.island`, but only inside a trusted in-process `skill.py`:
+Python skills can also use `@island`, but only inside a trusted in-process `skill.py`:
 
 ```python
-from reskill.skills import Skill, skill
+from reskill.skills import Skill, island
 
 class OrderSkill(Skill):
     """Order operations."""
 
-    @skill.island("shipping")
+    @island("shipping")
     def shipping(self, ctx, scope, props):
         return h.frame(..., id="shipping")
 ```
 
-Classic `SKILL.md` skills run in a subprocess and cannot use `@island`, `self.ctx`, or Python closures; they can only return the declared view description. `@skill.island` remains a registration marker for `api.island` and does not create a second MVVM runtime.
+Classic `SKILL.md` skills run in a subprocess and cannot use `@island`, `self.ctx`, or Python closures; they can only return the declared view description. `@island` remains a registration marker for `api.island` and does not create a second MVVM runtime.
 
 ## Examples
 
@@ -211,7 +211,7 @@ uv run reskill --port 8000
 ```
 
 - `examples/demo/extensions/hello/`: `ext.toml` + `extension.py`, using only `api.page` and `api.island`; it does not import `reskill.app`.
-- `examples/demo/skills/hello_py/`: a Python `skill.py` class; `greet` is an operation and `greeting` is a `@skill.island`.
+- `examples/demo/skills/hello_py/`: a Python `skill.py` class; `greet` is an operation and `greeting` is a `@island`.
 - `examples/demo/skills/hello_md/`: a classic `SKILL.md` + `scripts/run.py`; the script runs in a subprocess.
 
 `auth`, `cgi`, `chat`, `skills_tree`, and `settings` come from the packaged built-ins; `hello` comes from the project directory. Project and built-in extensions are merged by name, with the project taking precedence.
@@ -226,7 +226,7 @@ uv run reskill-skill export skills/orders --output dist/orders
 
 - Without `--output`, the default target is `<skill-directory-name>-classic`.
 - An existing target is only replaced with `--force`.
-- The exporter writes `SKILL.md` and copies `references/`; `@skill.island` is recorded as documentation only, since the classic format cannot register a reflux island.
+- The exporter writes `SKILL.md` and copies `references/`; `@island` is recorded as documentation only, since the classic format cannot register a reflux island.
 - Keep the Python directory as the single source of truth; do not write the generated `SKILL.md` back into the same directory. A directory containing both `skill.py` and `SKILL.md` is detected as a conflict.
 
 ## Utility modules

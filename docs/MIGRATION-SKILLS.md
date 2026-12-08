@@ -312,24 +312,24 @@ If the skill is an asynchronous long task, send the same `view` description back
 
 The answer is therefore: **no direct binding; a small, generic view adapter is required.** A form can still be "initiated by a skill," but the island, submit handler, and authentication must stay in the reSKILL process. This preserves the skill's control over form content without handing reflux view state to a subprocess.
 
-### 4.5 Boundary between `skill.py` and `@skill.island`
+### 4.5 Boundary between `skill.py` and `@island`
 
-`skill.py` is a reasonable way to define a Python-format skill, but it and `@skill.island` solve two different problems and must not be mixed.
+`skill.py` is a reasonable way to define a Python-format skill, but it and `@island` solve two different problems and must not be mixed.
 
 **`skill.py` is already a built-in Python format.** A class, its docstring, method docstrings, and type annotations are enough to generate the catalog, parameter schema, and LLM prompt:
 
 ```python
-from reskill.skills import Skill, skill
+from reskill.skills import Skill, entry, island
 
 
 class OrderSkill(Skill):
     """Order operations."""
 
-    @skill
+    @entry
     def quote(self, item_id: str) -> dict:
         """Quote an item."""
 
-    @skill.island("shipping")
+    @island("shipping")
     def shipping(self, ctx, scope, props):
         """The shipping form."""
 ```
@@ -338,18 +338,18 @@ The built-in `reskill/extensions/skills` detects the directory first: `skill.py`
 
 The CGI/PHP format is an extension-owned format at `extensions/cgi`, not code in `skills`. Only `skill.php` is supported; the entry name is configured as `[extension.cgi] entry = "skill.php"`. `SKILL.md` supplies metadata/instructions, and the entrypoint wins over classic. Enable `cgi` before `skills`/`skills_tree` so the provider sees the format during scanning. `skill.php` can require existing project code and expose only selected operations; it runs as a subprocess with CGI variables, a JSON payload on stdin, and `RESKILL_PROJECT_ROOT` / `RESKILL_SKILL_DIR`. PHP runtime installation and `php-cgi` availability are outside reSKILL. See [`php-skills.md`](php-skills.md) for the complete usage guide.
 
-**`@skill.island` is only valid in an in-process Python-format skill.** Classic-format skills are subprocesses; the decorator cannot register views across the process boundary or pass a Python closure as `sink` back to the main process. Classic skills still use only the declarative form description and generic adapter from §4.4.
+**`@island` is only valid in an in-process Python-format skill.** Classic-format skills are subprocesses; the decorator cannot register views across the process boundary or pass a Python closure as `sink` back to the main process. Classic skills still use only the declarative form description and generic adapter from §4.4.
 
-Python-format `@skill.island` is implemented, but it is only a **registration marker**:
+Python-format `@island` is implemented, but it is only a **registration marker**:
 
 ```python
-from reskill.skills import Skill, skill
+from reskill.skills import Skill, entry, island
 
 
 class OrderSkill(Skill):
     """Order operations."""
 
-    @skill.island("shipping")
+    @island("shipping")
     def shipping(self, ctx, scope, props):
         status = Signal("").bind(scope / "status")
         ...
@@ -367,7 +367,7 @@ In-process mode changes existing boundaries:
 | Skill shape | Definition | Form |
 |---|---|---|
 | External/third-party, subprocess | `SKILL.md` | §4.4 declarative description + adapter |
-| Trusted, in-process | `skill.py` class | `@skill.island` as registration sugar for `@app.island` |
+| Trusted, in-process | `skill.py` class | `@island` as registration sugar for `@app.island` |
 
 The Python format can be exported to the classic format with the helper command:
 

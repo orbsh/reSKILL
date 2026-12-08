@@ -32,7 +32,7 @@ class SkillFormat(Protocol):
 ## Boundaries of the two formats
 
 - `classic`: language-neutral; scripts run in a subprocess; interactive forms still use the declarative view adapter from §4.4.
-- `python`: trusted first-party code executed in the host process; the class docstring is the description, a `Skill` subclass supplies the skill instance, and methods marked with `@skill` generate `scripts` and `interface`. Synchronous methods run in a thread; asynchronous methods run in a separate event loop. `@skill.island` is only a registration marker that ultimately calls `api.island`; it does not create another MVVM runtime.
+- `python`: trusted first-party code executed in the host process; the class docstring is the description, a `Skill` subclass supplies the skill instance, and methods marked with `@entry` generate `scripts` and `interface`. Synchronous methods run in a thread; asynchronous methods run in a separate event loop. `@island` is only a registration marker that ultimately calls `api.island`; it does not create another MVVM runtime.
 - `cgi`: only `skill.php` is an entrypoint. It runs as a subprocess with standard CGI variables, a JSON stdin payload, and `RESKILL_PROJECT_ROOT` / `RESKILL_SKILL_DIR`; this lets the file require existing project code and expose selected operations. `SKILL.md` is metadata when present and the entrypoint wins over the classic format. The entry name is configured as `entry` in `[extension.cgi]`. PHP runtime installation and configuration are outside reSKILL; a missing interpreter is an execution error.
 - A directory containing both `skill.py` and `SKILL.md` is an error. A Python-format directory remains the single source of truth; when classic distribution is needed, use `reskill-skill export` to generate a separate directory.
 
@@ -46,4 +46,4 @@ class SkillFormat(Protocol):
 
 - Writing two filename branches inside `SkillsProvider._scan`: a third format would duplicate directory-reading and caching logic.
 - Resolving directories that match both formats by priority: it hides the directory's source of truth and makes export results unverifiable.
-- Giving `@skill.island` its own MVVM runtime: one concept would end up with two decorators and two lifecycles.
+- Giving `@island` its own MVVM runtime: one concept would end up with two decorators and two lifecycles.

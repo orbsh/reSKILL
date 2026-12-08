@@ -173,7 +173,7 @@ The form / chart / table / image kinds in the old `session_message_blocks` are o
 3. History pages read `node` first; when conversion fails, they degrade to read-only rendering of the old structure.
 4. New messages write only `node`; there is no dual write.
 
-Skill output also becomes nodes. A Python skill uses `self.ctx.send_ui(...)` for incremental views and `self.ctx.wait_ui(...)` for a blocking form. The return value is LLM data only; it does not carry nodes or a `views` variant. `@skill.island` is the in-process way to declare a skill-owned component; a subprocess skill has no runtime and cannot send nodes. The declarative `view` form adapter for subprocess skills remains a later layer.
+Skill output also becomes nodes. A Python skill uses `self.ctx.send_ui(...)` for incremental views and `self.ctx.wait_ui(...)` for a blocking form. The return value is LLM data only; it does not carry nodes or a `views` variant. `@island` is the in-process way to declare a skill-owned component; a subprocess skill has no runtime and cannot send nodes. The declarative `view` form adapter for subprocess skills remains a later layer.
 
 ## 8. Skill subprocesses and pushes
 

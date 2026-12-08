@@ -87,13 +87,13 @@ class TestPythonSkills(SkillFormatCase):
         (root / "skill.py").write_text(
             '''"""Order operations."""
 
-from reskill.skills import Skill, island, skill
+from reskill.skills import Skill, entry, island
 
 
 class OrderSkill(Skill):
     """Order operations."""
 
-    @skill
+    @entry
     def quote(self, item_id: str) -> dict:
         """Quote an item.
 
@@ -189,18 +189,18 @@ class OrderSkill(Skill):
                 '''"""Card skill."""
 
 
-from reskill.skills import Skill, skill
+from reskill.skills import Skill, entry
 
 
 class CardSkill(Skill):
     """Card skill."""
 
-    @skill
+    @entry
     def cards(self) -> dict:
         """Return a card."""
         return {"count": 1}
 
-    @skill
+    @entry
     def only_ui(self) -> None:
         """Return nothing; the UI was sent separately."""
         return None
@@ -226,13 +226,13 @@ class CardSkill(Skill):
             root.mkdir()
             (root / "skill.py").write_text(
                 '''"""Ask skill."""
-from reskill.skills import Skill, ask, skill
+from reskill.skills import Skill, ask, entry
 
 
 class AskSkill(Skill):
     """Ask skill."""
 
-    @skill
+    @entry
     def need_name(self) -> dict:
         """Ask for a name."""
         return {"answer": ask(["name"])}
@@ -267,13 +267,13 @@ class AskSkill(Skill):
                 '''"""UI skill."""
 
 
-from reskill.skills import Skill, skill
+from reskill.skills import Skill, entry
 
 
 class UISkill(Skill):
     """UI skill."""
 
-    @skill
+    @entry
     def greet(self, name: str = "world") -> dict:
         """Send a greeting and return the name."""
         self.ctx.send_ui({"type": "text", "source": {"default": f"hi {name}"}})

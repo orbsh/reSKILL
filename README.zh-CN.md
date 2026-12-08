@@ -46,7 +46,7 @@ reSKILL（reflux App）
         └─ PostgreSQL
 ```
 
-经典技能脚本仍是子进程。`skill.py` 是受信任的进程内 Python 格式，可以直接注册 `@skill.island`；同步结果由工具返回节点，需要实时推送时走 reSKILL 的内部 ingress，不恢复 FastAPI。
+经典技能脚本仍是子进程。`skill.py` 是受信任的进程内 Python 格式，可以直接注册 `@island`；同步结果由工具返回节点，需要实时推送时走 reSKILL 的内部 ingress，不恢复 FastAPI。
 
 ## 扩展
 
@@ -118,7 +118,7 @@ provider 先做类型检测，再按格式加载；目录只能命中一个格�
 
 | 目录内容 | 格式 | 执行 |
 |---|---|---|
-| `skill.py` | Python 类 | 受信任、进程内；`@skill.island` 可注册 reflux island |
+| `skill.py` | Python 类 | 受信任、进程内；`@island` 可注册 reflux island |
 | `SKILL.md` / `skill.md` | 经典语言无关格式 | 子进程 `scripts/`；`references/` 按需读取 |
 | `skill.php` | CGI/PHP 入口 | 通过 `php-cgi`（或 `skill.json` 指定的解释器）子进程执行；运行时外部安装；适配层可以 require 项目已暴露的代码 |
 | `skill.py` 与 `SKILL.md` 同时存在 | 冲突 | 拒绝加载，不猜优先级 |
@@ -177,20 +177,20 @@ def page(ctx, match):
 
 handler 在页面绘制后追加或更新 island 时用 `ctx.island(...)`，不要用 `h.island`。`key` 用业务身份（行 id、turn id），不要用递增计数器；消息或行被移除时调用 `scope.dispose()`。
 
-Python 技能也可以使用 `@skill.island`，但它只在受信任的进程内 `skill.py` 中成立：
+Python 技能也可以使用 `@island`，但它只在受信任的进程内 `skill.py` 中成立：
 
 ```python
-from reskill.skills import Skill, skill
+from reskill.skills import Skill, island
 
 class OrderSkill(Skill):
     """订单操作。"""
 
-    @skill.island("shipping")
+    @island("shipping")
     def shipping(self, ctx, scope, props):
         return h.frame(..., id="shipping")
 ```
 
-经典 `SKILL.md` 运行在子进程，不能使用 `@island`、`self.ctx` 或 Python 闭包；它只能返回声明的 view 描述。`@skill.island` 仍然只是 `api.island` 的注册标记，不另建 MVVM 运行时。
+经典 `SKILL.md` 运行在子进程，不能使用 `@island`、`self.ctx` 或 Python 闭包；它只能返回声明的 view 描述。`@island` 仍然只是 `api.island` 的注册标记，不另建 MVVM 运行时。
 
 ## 示例
 
@@ -211,7 +211,7 @@ uv run reskill --port 8000
 ```
 
 - `examples/demo/extensions/hello/`：`ext.toml` + `extension.py`，只使用 `api.page` 和 `api.island`；不 import `reskill.app`。
-- `examples/demo/skills/hello_py/`：`skill.py` Python 类，`greet` 是操作，`greeting` 是 `@skill.island`。
+- `examples/demo/skills/hello_py/`：`skill.py` Python 类，`greet` 是操作，`greeting` 是 `@island`。
 - `examples/demo/skills/hello_md/`：经典 `SKILL.md` + `scripts/run.py`，脚本在子进程执行。
 
 `auth`、`cgi`、`chat`、`skills_tree`、`settings` 来自包内 built-ins；`hello` 来自项目目录。项目扩展与内置扩展按名字合并，项目优先。
@@ -226,7 +226,7 @@ uv run reskill-skill export skills/orders --output dist/orders
 
 - 不传 `--output` 时默认写到 `<技能目录名>-classic`。
 - 目标已存在时加 `--force` 才会替换。
-- 生成 `SKILL.md` 并复制 `references/`；`@skill.island` 只会作为说明记录，经典格式无法注册 reflux island。
+- 生成 `SKILL.md` 并复制 `references/`；`@island` 只会作为说明记录，经典格式无法注册 reflux island。
 - Python 目录保持唯一事实源，不要把生成的 `SKILL.md` 写回同一个目录；`skill.py` 和 `SKILL.md` 同时存在会被检测为冲突。
 
 ## 辅助工具
