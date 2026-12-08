@@ -122,6 +122,16 @@ class Skill:
             )
             self.assertEqual(result, {"data": {"item_id": "42"}, "error": "", "code": 0})
 
+    def test_skill_island_sets_the_reflux_marker_too(self) -> None:
+        from reskill.skills import island
+
+        @island("product_card")
+        def card(ctx, scope, props):
+            return None
+
+        self.assertEqual(card.__reskill_island__, "product_card")
+        self.assertEqual(card.__reflux_island__, "product_card")
+
     def test_python_skill_registers_its_islands_with_the_host_api(self) -> None:
         class FakeAPI:
             def __init__(self) -> None:

@@ -25,6 +25,13 @@ from .base import SkillFormatError
 __all__ = ["PythonSkill", "PythonSkillFormat", "island", "skill"]
 
 
+def _mark_island(fn: Any, name: str) -> Any:
+    """Set both markers: reSKILL discovers the skill method, reflux accepts the view."""
+    setattr(fn, "__reskill_island__", name)
+    setattr(fn, "__reflux_island__", name)
+    return fn
+
+
 def island(name: str | None = None):
     """Mark a Python-skill method as a reflux island registration.
 
@@ -35,12 +42,10 @@ def island(name: str | None = None):
 
     if not isinstance(name, str):
         fn: Any = name
-        setattr(fn, "__reskill_island__", getattr(fn, "__name__", "island"))
-        return fn
+        return _mark_island(fn, getattr(fn, "__name__", "island"))
 
     def decorate(fn):
-        setattr(fn, "__reskill_island__", name or fn.__name__)
-        return fn
+        return _mark_island(fn, name or fn.__name__)
 
     return decorate
 
@@ -176,6 +181,7 @@ class PythonSkill:
         self.interface = _interface(cls)
         self.instructions = _instructions(directory.name, cls, self.interface)
         self.islands: dict[str, Any] = {}
+        self.island_methods: set[str] = set()
         self._discover_islands()
         if api is not None:
             for name, member in self.islands.items():
@@ -191,7 +197,7 @@ class PythonSkill:
             description=(inspect.getdoc(cls) or "").strip().splitlines()[0]
             if inspect.getdoc(cls)
             else "",
-            scripts=sorted(name for name in methods if name not in self.islands),
+            scripts=sorted(name for name in methods if name not in self.island_methods),
             references=sorted(
                 path.name for path in (directory / "references").glob("*") if path.is_file()
             )
@@ -208,6 +214,7 @@ class PythonSkill:
             marker = getattr(member, "__reskill_island__", None)
             if marker:
                 self.islands[str(marker)] = member
+                self.island_methods.add(name)
 
     def read(self, kind: str, path: str | None = None) -> str:
         if kind == "instructions":
@@ -255,10 +262,10 @@ class PythonSkill:
                 method_name = "run"
             elif len(methods) == 1:
                 method_name = next(iter(methods))
-        if not method_name or method_name not in methods or method_name in self.islands:
+        if not method_name or method_name not in methods or method_name in self.island_methods:
             return {
                 "error": f"method {method_name!r} is not an executable operation",
-                "available": sorted(name for name in methods if name not in self.islands),
+                "available": sorted(name for name in methods if name not in self.island_methods),
                 "code": -1,
             }
 
