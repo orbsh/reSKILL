@@ -16,7 +16,11 @@ skills/
         └── schema.md
 ```
 
-Python 格式在 reSKILL 进程内运行，适合受信任的第一方代码，不适合不受信任的第三方技能。经典 `SKILL.md` 技能是子进程；不要在同一个目录混用两种格式。同一目录同时存在 `skill.py` 和 `SKILL.md` 是格式冲突。
+Python 格式在 reSKILL 宿主进程内运行。这里的“进程内”是字面意思：`PythonSkillFormat.load` 用 `importlib` 导入模块，`PythonSkill.execute` 通过 `execute_sync` 调用选中的方法；`asyncio.to_thread` 只是把阻塞调用移到工作线程，不是子进程。经典 `SKILL.md` 格式（`subprocess.run`）和 CGI `skill.php` 格式才是子进程格式。
+
+类实例、模块状态和注册的 reflux island 因此都共享宿主进程。Python 技能不能随意崩溃或修改全局进程状态；隔离边界是校验/信任边界，不是操作系统进程边界。
+
+Python 格式面向受信任的第一方代码，不适合不受信任的第三方技能。经典 `SKILL.md` 技能是子进程。不要在同一个目录混用两种格式：同一目录同时存在 `skill.py` 和 `SKILL.md` 是格式冲突。
 
 目录名就是技能名。同一个 provider 目录里的技能名必须唯一。
 
@@ -156,7 +160,7 @@ class Skill:
         return h.text(f"Hello, {props.get('name', 'world')}!", id="skill-greeting")
 ```
 
-只有宿主传入 `api` 时 island 才会注册。它不会进入 `scripts`；它是视图注册，不是可调用的技能操作。经典子进程技能不能使用这个装饰器。
+只有宿主传入 `api` 时 island 才会注册。它不会进入 `scripts`；它是视图注册，不是可调用的技能操作。经典子进程技能不能使用这个装饰器。这也是 Python 格式必须在宿主侧的具体原因：子进程无法调用宿主的 `api.island`。
 
 ## 导出为经典格式
 

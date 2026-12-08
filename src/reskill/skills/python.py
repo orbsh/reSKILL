@@ -1,8 +1,9 @@
 """The Python skill format: a `skill.py` module with one class.
 
 The class docstring is the skill description. Public method docstrings and signatures become the
-interface. This format runs in the host process and is therefore trusted code; the classic
-`SKILL.md` format remains the default for untrusted/third-party skills.
+interface. This format runs in the host process (the method call is moved to a worker thread by
+`asyncio.to_thread`) and is therefore trusted code; the classic `SKILL.md` format remains the
+default for untrusted/third-party skills.
 """
 
 from __future__ import annotations

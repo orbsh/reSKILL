@@ -16,7 +16,11 @@ skills/
         └── schema.md
 ```
 
-The Python format runs in the reSKILL process. It is for trusted first-party code, not for untrusted third-party skills. A classic `SKILL.md` skill is a subprocess; do not mix the two formats in one directory. `skill.py` and `SKILL.md` in the same directory is a format conflict.
+The Python format runs in the reSKILL host process. "In-process" here is literal: `PythonSkillFormat.load` imports the module with `importlib`, and `PythonSkill.execute` calls the selected method through `execute_sync`; `asyncio.to_thread` only moves that blocking call to a worker thread, not to a child process. The classic `SKILL.md` format (`subprocess.run`) and the CGI `skill.php` format are the subprocess-based formats.
+
+The class instance, module state, and registered reflux islands therefore share the host process. A Python skill must not crash or mutate global process state carelessly; the isolation boundary is the check/trust boundary, not an OS process boundary.
+
+The Python format is for trusted first-party code, not for untrusted third-party skills. A classic `SKILL.md` skill is a subprocess. Do not mix the two formats in one directory: `skill.py` and `SKILL.md` in the same directory is a format conflict.
 
 The directory name is the skill name. A skill name must be unique in the provider catalog.
 
@@ -151,7 +155,7 @@ class Skill:
         return h.text(f"Hello, {props.get('name', 'world')}!", id="skill-greeting")
 ```
 
-An island method is registered only when a host `api` is available. It is excluded from `scripts`; it is a view registration, not a callable skill operation. Classic subprocess skills cannot use this decorator.
+An island method is registered only when a host `api` is available. It is excluded from `scripts`; it is a view registration, not a callable skill operation. Classic subprocess skills cannot use this decorator. This is also the concrete reason the Python format is host-side: a child process cannot call the host's `api.island`.
 
 ## Exporting to the classic format
 
