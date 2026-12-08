@@ -56,8 +56,8 @@ reSKILL 是一个独立的 reflux 应用；它可以直接复用 SkillForge 的�
 
 - `reskill/app.py` 负责 reflux App 生命周期与扩展贡献应用。
 - `reskill/ext/` 负责 host 扩展 API 与加载。
-- `extensions/chat/` 负责 agent 事件到 reflux 槽。
-- `extensions/auth/` 负责 reflux login seam。
+- 包内 `reskill/extensions/chat/` 负责 agent 事件到 reflux 槽。
+- 包内 `reskill/extensions/auth/` 负责 reflux login seam。
 - `reskill/store.py` 负责消息与原生节点。
 - 复用 SkillForge 代码时不修改它的 core 协议。
 

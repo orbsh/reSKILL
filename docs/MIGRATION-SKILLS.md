@@ -336,7 +336,7 @@ class Skill:
         """The shipping form."""
 ```
 
-`extensions/skills` 先检测目录：`skill.py` → Python 格式，`SKILL.md`/`skill.md` → 经典格式；两者同时存在是配置错误，不猜优先级。Python 类在本进程执行，适合受信任的第一方 skill；经典格式仍是子进程，适合第三方/语言无关 skill。两者不能各自写一半：目录里只能有一个事实源。`skill.py` 的类名优先 `Skill`，否则取第一个公开类；公开方法生成 `SkillSpec.scripts` 和 `interface`。
+内置 `reskill/extensions/skills` 先检测目录：`skill.py` → Python 格式，`SKILL.md`/`skill.md` → 经典格式；两者同时存在是配置错误，不猜优先级。Python 类在本进程执行，适合受信任的第一方 skill；经典格式仍是子进程，适合第三方/语言无关 skill。两者不能各自写一半：目录里只能有一个事实源。`skill.py` 的类名优先 `Skill`，否则取第一个公开类；公开方法生成 `SkillSpec.scripts` 和 `interface`。
 
 **`@skill.island` 只在 Python 格式的进程内 skill 中成立。** 经典格式的 skill 是子进程，装饰器无法跨进程注册视图，也无法把 Python 闭包作为 `sink` 传回主进程；经典格式仍只能用 §4.4 的声明式表单描述 + 通用适配层。
 

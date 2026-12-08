@@ -141,8 +141,8 @@ def load_extensions(*, strict: bool | None = None) -> list[ExtensionInfo]:
     disabled = set(settings.extensions.disabled)
     enabled = list(settings.extensions.enabled)
 
-    # 唯一的启用来源是配置白名单；不扫描未列出的目录，也没有内置/外部的区分。
-    root = Path(settings.extensions.path)
+    # 兼容旧 loader 的入口；reSKILL 的 host loader 负责项目根 + built-in 合并。
+    root = Path(settings.extensions.paths[0] if settings.extensions.paths else settings.extensions.path)
     loaded_names = {info.name for info in _infos if info.status == "loaded"}
     seen: set[str] = set()
     for name in enabled:

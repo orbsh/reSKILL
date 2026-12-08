@@ -37,6 +37,7 @@ __all__ = ["extension_infos", "load_extensions", "reset_extensions"]
 
 log = structlog.get_logger(__name__)
 
+_BUILTIN_ROOT = Path(__file__).resolve().parents[1] / "extensions"
 _loaded = False
 _infos: list[ExtensionInfo] = []
 _namespaces: dict[str, str] = {}
@@ -50,6 +51,36 @@ def _load_config(directory: Path) -> dict[str, Any]:
         return load_config_file(path)
     except Exception as exc:  # noqa: BLE001
         raise ValueError(f"读取扩展配置失败 {path}: {exc}") from exc
+
+
+def _extension_roots() -> tuple[Path, ...]:
+    """Project roots first, packaged built-ins last; first same-name root wins."""
+    configured = [Path(path) for path in settings.extensions.paths]
+    if not configured:
+        configured = [Path(settings.extensions.path)]
+    elif configured == [Path("extensions")] and settings.extensions.path != "extensions":
+        configured = [Path(settings.extensions.path)]
+    roots = list(configured)
+    if _BUILTIN_ROOT not in roots:
+        roots.append(_BUILTIN_ROOT)
+    return tuple(roots)
+
+
+def _find_extension(name: str, roots: tuple[Path, ...] | None = None) -> Path | None:
+    """Resolve one extension name; duplicate names in project roots are ambiguities."""
+    candidates = [
+        root / name
+        for root in (roots or _extension_roots())
+        if (root / name / "ext.toml").is_file()
+    ]
+    builtin = _BUILTIN_ROOT / name
+    project_candidates = [path for path in candidates if path != builtin]
+    if len(project_candidates) > 1:
+        paths = ", ".join(str(path) for path in project_candidates)
+        raise ValueError(f"extension {name!r} exists in more than one project root: {paths}")
+    if project_candidates:
+        return project_candidates[0]
+    return builtin if builtin.is_dir() else None
 
 
 def _load_one(directory: Path) -> ExtensionInfo:
@@ -133,7 +164,6 @@ def load_extensions(*, strict: bool | None = None) -> list[ExtensionInfo]:
     strict_mode = settings.extensions.strict if strict is None else strict
     disabled = set(settings.extensions.disabled)
     enabled = list(settings.extensions.enabled)
-    root = Path(settings.extensions.path)
     loaded_names = {info.name for info in _infos if info.status == "loaded"}
     seen: set[str] = set()
 
@@ -146,8 +176,11 @@ def load_extensions(*, strict: bool | None = None) -> list[ExtensionInfo]:
             continue
         if name in loaded_names:
             continue
-        directory = root / name
+        directory: Path | None = None
         try:
+            directory = _find_extension(name)
+            if directory is None:
+                raise ValueError(f"extension {name!r} not found in project roots or built-ins")
             info = _load_one(directory)
             _infos.append(info)
             loaded_names.add(info.name)
@@ -155,11 +188,16 @@ def load_extensions(*, strict: bool | None = None) -> list[ExtensionInfo]:
             log.error(
                 "extension-load-failed",
                 name=name,
-                path=str(directory),
+                path=str(directory) if directory is not None else "",
                 error=str(exc),
             )
             _infos.append(
-                ExtensionInfo(name=name, path=str(directory), status="failed", error=str(exc))
+                ExtensionInfo(
+                    name=name,
+                    path=str(directory) if directory is not None else "",
+                    status="failed",
+                    error=str(exc),
+                )
             )
             if strict_mode:
                 raise

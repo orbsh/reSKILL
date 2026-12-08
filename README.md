@@ -4,7 +4,7 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 
 它不保留 FastAPI，不提供 OpenAI 兼容 API，也不维护第二套前端。浏览器协议、认证、会话入口和 UI 输出都归 reSKILL 自己的 reflux 应用。
 
-当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 的认证已落地；功能已经改为扩展：`extensions/chat`（页面、island、uplink）、`extensions/auth`（login seam）和 `extensions/skills`（技能格式）。记忆扩展的真实写入尚未做集成测试。本文与 `docs/DESIGN.md`、`docs/PLAN.md`、`docs/adr/` 是后续实现的依据。
+当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 的认证已落地；功能已经改为扩展：包内 built-in `chat`（页面、island、uplink）、`auth`（login seam）和 `skills`（技能格式）。记忆扩展的真实写入尚未做集成测试。本文与 `docs/DESIGN.md`、`docs/PLAN.md`、`docs/adr/` 是后续实现的依据。
 
 ## 定位
 
@@ -22,8 +22,8 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 | 视图模型 | reflux `@app.island` | 每个 island 有自己的作用域、信号、生命周期，可嵌在任意节点位置 |
 | Agent | `reskill.core` | LLM 工具循环、事件流、会话绑定，不依赖 HTTP 框架 |
 | 扩展 | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.uplink` / `api.login` / `api.skill_format`；聊天、认证和技能本身就是扩展 |
-| 技能 | `extensions/skills` | `skill.py` / `SKILL.md` 类型检测、加载、执行；Python 技能可导出为经典格式 |
-| 认证 | `extensions/auth` | 身份由 reflux 保存，凭据校验逻辑由扩展认领 |
+| 技能 | `reskill/extensions/skills`（内置） | `skill.py` / `SKILL.md` 类型检测、加载、执行；Python 技能可导出为经典格式 |
+| 认证 | `reskill/extensions/auth`（内置） | 身份由 reflux 保存，凭据校验逻辑由扩展认领 |
 | 存储 | PostgreSQL | 会话、消息、原生视图节点；旧 block 一次性迁移 |
 
 ## 数据流
@@ -45,13 +45,15 @@ reSKILL（reflux App）
 
 ## 扩展
 
-`config.toml` 的 `[extensions]` 是唯一启用来源：
+扩展根目录属于项目；reSKILL 包内自带 `auth`、`chat`、`skills`。`config.toml` 的 `[extensions]` 是启用来源：
 
 ```toml
 [extensions]
-path = "extensions"
-enabled = ["auth", "chat", "skills"]
+paths = ["extensions"]
+enabled = ["auth", "chat", "skills", "hello"]
 ```
+
+加载顺序是：先查项目 `paths`，再查包内 built-ins。因此项目可以提供自己的 `extensions/hello`；如果项目里出现同名 `auth`、`chat` 或 `skills`，项目版本覆盖内置版本。同一项目层里出现两个同名扩展会报错，不会静默选一个。`extensions.path` 是旧的单路径字段，仍兼容；新项目用 `paths`。
 
 扩展拿到 `ReskillAPI`，除了 core 的 hooks/events/config，还可以声明页面、island、uplink 和登录接缝：
 
@@ -63,11 +65,11 @@ def register(api):
     api.login(verify, view=login_view)
 ```
 
-核心的 `build_app()` 只创建 reflux App 并应用贡献，不认识具体页面或认证实现。新增功能不需要改核心。`examples/hello/` 是一个可复制的页面+island 示例；复制到 `extensions/hello` 并加入 enabled 即可。
+核心的 `build_app()` 只创建 reflux App 并应用贡献，不认识具体页面或认证实现。新增功能不需要改核心。完整项目示例见 `examples/demo/`：它有自己的 `config.toml`、`extensions/` 和 `skills/`，直接引用 reSKILL 包。
 
 ## 技能 provider
 
-`extensions/skills` 从 `[skills] path` 扫描技能目录。provider 先做类型检测，再按格式加载；目录只能命中一个格式：
+内置 `skills` 扩展从 `[skills] path` 扫描技能目录。provider 先做类型检测，再按格式加载；目录只能命中一个格式：
 
 | 目录内容 | 格式 | 执行 |
 |---|---|---|
@@ -132,25 +134,27 @@ class Skill:
 
 ## 示例
 
-宿主扩展示例：
+`examples/demo/` 是一个完整的项目示例：它引用 reSKILL 包，自己带 `config.toml`、`extensions/` 和 `skills/`。
 
-```bash
-cp -r examples/hello extensions/hello
-# 把 "hello" 加进 config.toml 的 [extensions].enabled
-uv run reskill --port 8000
-# 打开 http://127.0.0.1:8000/hello
+```text
+examples/demo/
+  config.toml
+  extensions/hello/       # 项目自己的扩展
+  skills/hello_py/        # Python 技能
+  skills/hello_md/        # 经典 SKILL.md 技能
 ```
 
-技能示例：
-
 ```bash
-cp -r examples/skills/hello_py skills/
-cp -r examples/skills/hello_md skills/
+cd examples/demo
 uv run reskill --port 8000
+# 打开 http://127.0.0.1:8000/hello 和 /chat
 ```
 
-- `examples/skills/hello_py/`：`skill.py` Python 类，`greet` 是操作，`greeting` 是 `@skill.island`。
-- `examples/skills/hello_md/`：经典 `SKILL.md` + `scripts/run.py`，脚本在子进程执行。
+- `examples/demo/extensions/hello/`：`ext.toml` + `extension.py`，只使用 `api.page` 和 `api.island`；不 import `reskill.app`。
+- `examples/demo/skills/hello_py/`：`skill.py` Python 类，`greet` 是操作，`greeting` 是 `@skill.island`。
+- `examples/demo/skills/hello_md/`：经典 `SKILL.md` + `scripts/run.py`，脚本在子进程执行。
+
+`auth`、`chat`、`skills` 来自包内 built-ins；`hello` 来自项目目录。项目扩展与内置扩展按名字合并，项目优先。
 
 ## 导出 Python 技能
 
@@ -186,8 +190,9 @@ Python 3.14。reflux 用本地开发安装；agent/扩展代码已经搬入 `src
 - [`docs/adr/0004-auth-in-reflux.md`](docs/adr/0004-auth-in-reflux.md) — 认证搬到 reflux
 - [`docs/adr/0005-extensions-own-the-host.md`](docs/adr/0005-extensions-own-the-host.md) — 聊天与认证作为扩展，核心只保留宿主
 - [`docs/adr/0006-skill-formats.md`](docs/adr/0006-skill-formats.md) — 技能格式检测与加载插件
-- [`examples/hello/`](examples/hello/extension.py) — 一个页面 + island 的宿主扩展示例
-- [`examples/skills/`](examples/skills/README.md) — Python 与经典技能示例
+- [`docs/adr/0007-project-extension-roots.md`](docs/adr/0007-project-extension-roots.md) — 项目扩展与内置扩展的合并规则
+- [`examples/demo/`](examples/demo/README.md) — 完整的“库 + 项目 extensions/skills”示例
+- [`examples/demo/extensions/hello/`](examples/demo/extensions/hello/extension.py) — 项目扩展示例
 
 ## 非目标
 

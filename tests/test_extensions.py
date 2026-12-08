@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from reflux.application import create_app
 from reskill.core.config import settings
 from reskill.ext.api import ReskillAPI
 from reskill.ext.contributions import Contributions
+from reskill.ext.loader import _find_extension
 from tests.fakes import FakeDevice, run_sync
 
 
@@ -25,7 +27,7 @@ def _page_from_draw(app, device: FakeDevice):
 
 class TestHostExtensions(unittest.TestCase):
     def test_the_hello_example_is_a_valid_host_extension(self) -> None:
-        directory = Path(__file__).resolve().parents[1] / "examples" / "hello"
+        directory = Path(__file__).resolve().parents[1] / "examples" / "demo" / "extensions" / "hello"
         contributions = Contributions()
         api = ReskillAPI(
             name="hello",
@@ -60,6 +62,39 @@ class TestHostExtensions(unittest.TestCase):
         self.assertTrue({"auth", "chat", "skills"} <= names)
         self.assertIn("composer", app.islands)
         self.assertIsNotNone(app.routes.match("/chat"))
+
+
+class TestExtensionResolution(unittest.TestCase):
+    def test_project_extension_overrides_the_packaged_builtin(self) -> None:
+        from reskill.core.config import settings
+
+        original = settings.extensions.paths
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                project = Path(tmp)
+                (project / "auth").mkdir()
+                (project / "auth" / "ext.toml").write_text("name = \"auth\"\n")
+                settings.extensions.paths = [str(project)]
+                found = _find_extension("auth")
+                self.assertEqual(found, project / "auth")
+        finally:
+            settings.extensions.paths = original
+
+    def test_duplicate_project_roots_are_an_error(self) -> None:
+        from reskill.core.config import settings
+
+        original = settings.extensions.paths
+        try:
+            with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
+                roots = [Path(first), Path(second)]
+                for root in roots:
+                    (root / "auth").mkdir()
+                    (root / "auth" / "ext.toml").write_text("name = \"auth\"\n")
+                settings.extensions.paths = [str(root) for root in roots]
+                with self.assertRaises(ValueError):
+                    _find_extension("auth")
+        finally:
+            settings.extensions.paths = original
 
 
 if __name__ == "__main__":

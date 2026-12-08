@@ -37,6 +37,6 @@ def register(api) -> None:
     def page(ctx, match):
         return h.frame(
             h.text("A reSKILL extension", variant="muted"),
-            h.island(greeting, key="greeting", props={"source": "examples/hello"}),
+            h.island(greeting, key="greeting", props={"source": "examples/demo/extensions/hello"}),
             id="hello-page",
         )

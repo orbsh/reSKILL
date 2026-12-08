@@ -1,7 +1,7 @@
 # ADR 0006：技能格式是检测 + 加载两个插件点
 
 - 状态：Accepted（2026-12-08）
-- 范围：`extensions/skills`、`src/reskill/skills/`
+- 范围：`src/reskill/extensions/skills`、`src/reskill/skills/`
 
 ## 背景
 

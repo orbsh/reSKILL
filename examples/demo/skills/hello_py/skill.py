@@ -1,7 +1,7 @@
 """A trusted Python skill.
 
 Its class docstring is the skill description; public methods become operations. `@skill.island` is
-only a registration marker: `extensions/skills` mounts the bound method on the reflux app.
+only a registration marker: the built-in `skills` extension mounts the bound method on the reflux app.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ class Skill:
         """Return a greeting for `name`."""
         return {"message": f"Hello, {name}!"}
 
-    @skill.island("greeting")
+    @skill.island("skill-greeting")
     def greeting(self, ctx, scope, props):
         """A reflux island that renders a greeting."""
         return h.text(f"Hello, {props.get('name', 'world')}!", id="skill-greeting")

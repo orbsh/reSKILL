@@ -8,7 +8,7 @@ reSKILL 是一个独立的 reflux agent 应用；agent/扩展代码已经物理�
 
 - 不需要兼容旧 FastAPI 客户端。
 - 不保留 SSE、SkillForge WS JSON 协议、`/ext/call`、`/admin/push`。
-- 认证使用 reflux 的 login seam，凭据校验流程由 `extensions/auth` 认领。
+- 认证使用 reflux 的 login seam，凭据校验流程由包内 `reskill/extensions/auth` 认领。
 - UI 直接使用 reflux 词表；旧结构化 block 一次性迁移。
 - 不改 SkillForge 来给 reSKILL 加钩子；需要的能力在 reSKILL 自己的 host/ext 层实现。
 
@@ -30,9 +30,9 @@ reflux 只接管第 2、3 件中的页面与连接部分。第 1 件的 API 面�
 |---|---|---|
 | Host | `reskill/app.py` | reflux App 创建与贡献应用；不认识具体页面或认证 |
 | Ext API | `reskill/ext/` | `api.page` / `api.island` / `api.uplink` / `api.login`，加载与贡献应用 |
-| Auth | `extensions/auth/` | reflux login seam、凭据校验、用户信息 |
-| Chat | `extensions/chat/` | 会话页面、island、agent 事件到槽的适配 |
-| Skills | `extensions/skills` + `reskill/skills/` | 格式检测、加载、执行、提示词与工具 |
+| Auth | `reskill/extensions/auth/`（内置） | reflux login seam、凭据校验、用户信息 |
+| Chat | `reskill/extensions/chat/`（内置） | 会话页面、island、agent 事件到槽的适配 |
+| Skills | `reskill/extensions/skills` + `reskill/skills/` | 格式检测、加载、执行、提示词与工具 |
 | Views | `reskill/views/` | 原生节点构造：消息、表单、表格、图表、工具状态 |
 | Store | `reskill/store.py` | 会话、消息、原生视图节点、历史读取 |
 | Extensions | `reskill/ext` + `reskill/core/ext` + `extensions/` | 页面、island、uplink、认证与 hooks |
@@ -145,7 +145,7 @@ async def login(ctx, credentials, mode):
 ```
 
 - reflux 负责登录界面、token 表、`auth=True` 门禁、logout。
-- 静态身份/token 校验逻辑在 `reskill/auth.py`；`extensions/auth` 认领 reflux 登录接缝。
+- 静态身份/token 校验逻辑在 `reskill/auth.py`；包内 `reskill/extensions/auth` 认领 reflux 登录接缝。
 - `ctx.user` 映射为 `AgentContext.user_id`；`ctx.session` 保存扩展需要的元数据。
 - `ctx.query`、`ctx.data` 可用于把外部令牌带进登录；reflux 的 verify 不直接暴露原始 HTTP headers/cookies，依赖 header 的认证需要在登录表单或 query 中传令牌。
 - `/ext/call` 没有等价物；认证状态通过页面与 `ctx` 获取。

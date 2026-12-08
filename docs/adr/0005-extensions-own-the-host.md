@@ -1,6 +1,6 @@
 # 0005 — 功能归扩展，reSKILL 只保留宿主
 
-Status: **Accepted**（2026-12-08），**已落地**：`src/reskill/ext/`、`extensions/auth/`、`extensions/chat/`、`config.toml`、`tests/test_extensions.py`、`examples/hello/`。
+Status: **Accepted**（2026-12-08），**已落地**：`src/reskill/ext/`、包内 `reskill/extensions/auth/`、`chat/`、`skills/`、`config.toml`、`tests/test_extensions.py`、`examples/demo/`。
 
 ## 1. 背景
 
@@ -47,11 +47,11 @@ register_auth(app, AuthFlow(settings.auth))
 
 ### 2.3 认证是扩展点
 
-`extensions/auth/extension.py` 用 `api.login(flow.verify, view=login_view)` 认领登录接缝。核心不再有“认证注册”分支，也不 require 某个 auth 实现。一个部署可以换成另一个 auth 扩展，只要它占同一个 `auth` namespace；没有 auth 扩展时，`/chat` 页面可以画，但 uplink 的门禁无法登录，适合明确匿名的部署或测试。
+包内 `reskill/extensions/auth/extension.py` 用 `api.login(flow.verify, view=login_view)` 认领登录接缝。核心不再有“认证注册”分支，也不 require 某个 auth 实现。一个部署可以换成另一个 auth 扩展，只要它占同一个 `auth` namespace；没有 auth 扩展时，`/chat` 页面可以画，但 uplink 的门禁无法登录，适合明确匿名的部署或测试。
 
 ### 2.4 聊天是扩展
 
-`extensions/chat/extension.py` 声明：
+包内 `reskill/extensions/chat/extension.py` 声明：
 
 - `/chat` 页面（`auth=True`）
 - `composer` island
@@ -72,7 +72,7 @@ reSKILL 和 SkillForge 不共享产品形态，也不承诺 SkillForge API 的�
 
 ### 2.6 示例是扩展，不是第二个应用
 
-`examples/hello/` 是一个可复制的 host extension：`ext.toml` + `extension.py`，只使用 `api.page` 和 `api.island`。它不 import `reskill.app`，也不在核心硬编码路由。复制到 `extensions/hello` 并在 `config.toml` 启用即可打开 `/hello`。
+`examples/demo/` 是一个完整项目示例，内含 `extensions/hello/` host extension：`ext.toml` + `extension.py`，只使用 `api.page` 和 `api.island`。它不 import `reskill.app`，也不在核心硬编码路由。在项目的 `extensions/hello` 启用即可打开 `/hello`。
 
 ## 3. 后果
 

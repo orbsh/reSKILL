@@ -146,6 +146,15 @@ def _run_coroutine_sync(coro):
     return box["value"]
 
 
+def _island_view(name: str, bound):
+    """Reflux marks the component object; a bound method has no writable __dict__."""
+    def view(ctx, scope, props):
+        return bound(ctx, scope, props)
+
+    view.__name__ = name
+    return view
+
+
 class PythonSkill:
     """A trusted, in-process Python skill."""
 
@@ -169,7 +178,7 @@ class PythonSkill:
         self._discover_islands()
         if api is not None:
             for name, member in self.islands.items():
-                api.island(name)(member)
+                api.island(name)(_island_view(name, member))
 
         methods = self.interface.get("methods", {})
         metadata = dict(getattr(module, "SKILL_METADATA", {}) or {})

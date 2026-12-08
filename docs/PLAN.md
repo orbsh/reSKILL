@@ -39,7 +39,7 @@
 ## P2 — 认证与记忆（认证已落地）
 
 - [x] reflux login seam：登录页、失败原因、logout
-- [x] 把静态/token 校验逻辑移入 `reskill/auth.py`，由 `extensions/auth` 认领
+- [x] 把静态/token 校验逻辑移入 `reskill/auth.py`，由包内 `reskill/extensions/auth` 认领
 - [x] `ctx.user` / `session_id` → `AgentContext`（登录后 session key 改为 `reskill:<user>`）
 - [ ] `memory.open` 句柄在聊天轮次中注入（`ReskillModel` 已传 session；需真实扩展集成测试）
 - [x] 未认证发送被 reflux 门禁拦住
@@ -48,7 +48,7 @@
 
 验收：认证用户的多轮对话进入 `memory_pg`；匿名页面无法发消息。
 
-实现：`AuthFlow` 支持 `mode=static` 与 `mode=token`；`extensions/auth` 通过 `api.login` 认领登录接缝；`build_app(auth=True)` 是默认，测试可显式 `auth=False`。`tests/test_auth.py` 覆盖 static、token、缺令牌、门禁和登录绑定，`tests/test_extensions.py` 覆盖扩展装载与示例。
+实现：`AuthFlow` 支持 `mode=static` 与 `mode=token`；包内 `reskill/extensions/auth` 通过 `api.login` 认领登录接缝；`build_app(auth=True)` 是默认，测试可显式 `auth=False`。`tests/test_auth.py` 覆盖 static、token、缺令牌、门禁和登录绑定，`tests/test_extensions.py` 覆盖扩展装载与示例。
 
 ## P3 — 原生视图
 
@@ -84,6 +84,7 @@
 - [ ] 会话/记忆不变性检查
 - [ ] 单进程部署与反向代理说明
 - [x] agent/扩展代码已物理搬入 `reskill/core/`，不依赖 `skillforge` 包
+- [x] 内置扩展随包发布；项目 `extensions.paths` 先查、built-ins 后查，项目同名覆盖
 - [ ] 回滚说明：只回滚 reSKILL，不动数据库记忆
 
 验收：在生产库副本上完成一次迁移；旧客户端不可用是预期结果，不提供兼容开关。

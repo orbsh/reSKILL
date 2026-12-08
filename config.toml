@@ -1,5 +1,5 @@
 [extensions]
-path = "extensions"
+paths = ["extensions"]
 enabled = ["auth", "chat", "skills"]
 
 [skills]

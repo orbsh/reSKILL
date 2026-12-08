@@ -1,6 +1,6 @@
 """Skill formats, discovery and export.
 
-The host extension `extensions/skills` is the wiring layer; this package contains the reusable
+The built-in `reskill/extensions/skills` extension is the wiring layer; this package contains the reusable
 provider and formats so a CLI or a test can load skills without starting reflux.
 """
 

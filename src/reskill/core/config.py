@@ -175,7 +175,10 @@ class ExtensionsConfig(BaseModel):
 
     model_config = SettingsConfigDict(extra="ignore")
 
+    paths: list[str] = Field(default_factory=lambda: ["extensions"])
+    """Project extension roots, searched in order before the packaged built-ins."""
     path: str = "extensions"
+    """Legacy single root; use `paths` instead."""
     enabled: list[str] = Field(default_factory=list)
     disabled: list[str] = Field(default_factory=list)
     event_timeout: float = 30.0

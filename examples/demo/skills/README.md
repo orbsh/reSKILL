@@ -4,14 +4,11 @@
   `@skill.island` 注册一个 reflux island。
 - `hello_md/`：经典 `SKILL.md` + `scripts/run.py`，脚本在子进程执行。
 
-复制一个目录到 `skills/`：
+demo 的 `config.toml` 已经把 `skills` 指到这里；从 demo 目录启动即可加载。
+
+导出为经典格式：
 
 ```bash
-cp -r examples/skills/hello_py skills/
-```
-
-把它导出为经典格式：
-
-```bash
-uv run reskill-skill export examples/skills/hello_py --output dist/hello_py
+cd examples/demo
+uv run --project ../.. reskill-skill export skills/hello_py --output dist/hello_py
 ```

@@ -1,0 +1,6 @@
+[extensions]
+paths = ["extensions"]
+enabled = ["auth", "chat", "skills", "hello"]
+
+[skills]
+path = ["skills"]
