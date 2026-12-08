@@ -17,6 +17,7 @@ from reflux.sdk import h
 from reflux.sdk.types import Accrete
 from reflux.slots import Slot
 
+from .channel import ChannelStore
 from .model import ReskillModel, Turn
 from .skill_runtime import ChatSkillRuntime
 
@@ -35,13 +36,18 @@ class ChatSettings:
     window: int = WINDOW
     max_chars: int = MAX_CHARS
     delay: float = 0.0
+    channel_store: ChannelStore | None = None
+    channel_view: Callable[[Context], Any] | None = None
 
 
 settings = ChatSettings()
 
 
 def session_id_for(ctx: Context) -> str:
-    """A stable session key: the user when signed in, otherwise this connection."""
+    """The selected channel, otherwise the user, otherwise this connection."""
+    channel_id = ctx.data.get("channel_id")
+    if isinstance(channel_id, str) and channel_id:
+        return channel_id
     if ctx.user:
         return f"reskill:{ctx.user}"
     session_id = ctx.data.get("session_id")
@@ -63,11 +69,13 @@ class Chat:
     window: int = WINDOW
     delay: float = 0.0
     session_id: str = ""
+    user_id: str | None = None
     turns: list[Turn] = field(default_factory=list)
     trimmed: int = 0
     total: int = 0
     seq: int = 0
     busy: bool = False
+    seeded: bool = False
     stop: asyncio.Event = field(default_factory=asyncio.Event)
     task: Any = None
 
@@ -86,14 +94,31 @@ class Chat:
 
 def state(ctx: Context) -> Chat:
     chat = ctx.data.get("chat")
-    session_id = session_id_for(ctx)
+    channel_id = ctx.data.get("channel_id")
+    if settings.channel_store is not None and ctx.user and not channel_id:
+        try:
+            channel = settings.channel_store.ensure(ctx.user)
+            channel_id = channel.id
+            ctx.data["channel_id"] = channel_id
+        except Exception:  # a broken backend must not make the chat unusable
+            channel_id = None
+    session_id = channel_id if isinstance(channel_id, str) and channel_id else session_id_for(ctx)
     if chat is None or chat.session_id != session_id:
         chat = Chat(
             model=settings.model_factory(ctx),
             window=settings.window,
             delay=settings.delay,
             session_id=session_id,
+            user_id=ctx.user,
         )
+        if settings.channel_store is not None and ctx.user:
+            try:
+                for message in settings.channel_store.messages(session_id, ctx.user, settings.window):
+                    chat.record(message.role, message.content)
+            except Exception:
+                chat.turns.clear()
+                chat.total = 0
+            chat.seq = len(chat.turns)
         ctx.data["chat"] = chat
     return chat
 
@@ -127,17 +152,38 @@ def composer(ctx: Context, scope: Any, props: dict[str, Any]) -> Accrete:
 def page(ctx: Context, match: Any) -> Accrete:
     """The chat page; the composer is placed as an island."""
     slots = ctx.slot
+    chat = state(ctx)
+    if not chat.seeded:
+        chat.seeded = True
+        for old_id in ctx.data.pop("message_ids", []):
+            (slots / "messages").remove(old_id)
+        history = [
+            row(h.text(turn.text), id=f"history-{index}")
+            for index, turn in enumerate(chat.turns)
+        ]
+        for node in history:
+            (slots / "messages").append(node)
+        ctx.data["message_ids"] = [f"history-{index}" for index in range(len(history))]
     if not ctx.data.get("status_seeded"):
         ctx.data["status_seeded"] = True
         (slots / "status").set(h.text("就绪"))
-    return h.frame(
+    sidebar = settings.channel_view(ctx) if settings.channel_view is not None else None
+    main = h.frame(
         h.text("对话", variant="heading-1"),
         h.text(source=slots / "status", variant="muted", id="status"),
         h.tiles(source=slots / "messages", id="messages"),
         h.island(composer, key="composer"),
         h.text("回答逐块流出，可停止；模型失败显示为一条消息。", variant="muted"),
-        id="chat-page",
+        id="chat-main" if sidebar is not None else "chat-page",
         grid={"grid-template-rows": "auto auto 1fr auto auto", "height": "100%", "gap": "8px"},
+    )
+    if sidebar is None:
+        return main
+    return h.frame(
+        sidebar,
+        main,
+        id="chat-page",
+        grid={"grid-template-columns": "240px 1fr", "height": "100%", "gap": "12px"},
     )
 
 
@@ -149,6 +195,21 @@ def prompt_of(frame: dict) -> str | None:
 
 def launch(coro: Any) -> Any:
     return asyncio.ensure_future(coro)
+
+
+def _save(ctx: Context, chat: Chat, role: str, text: str) -> None:
+    """Persist one message; a storage failure stays a chat failure, not a lost turn."""
+    if not text or settings.channel_store is None or not ctx.user or not chat.session_id:
+        return
+    try:
+        settings.channel_store.append(chat.session_id, ctx.user, role, text)
+    except Exception:
+        return
+
+
+def _track(ctx: Context, message_id: str) -> None:
+    """Remember the rows this device's message slot holds, for clearing on a channel switch."""
+    ctx.data.setdefault("message_ids", []).append(message_id)
 
 
 async def send(ctx: Context, chat: Chat, text: str) -> None:
@@ -168,6 +229,7 @@ async def send(ctx: Context, chat: Chat, text: str) -> None:
     chat.seq += 1
     seq = chat.seq
     chat.record("user", text)
+    _save(ctx, chat, "user", text)
     context = list(chat.turns)
     reply = ctx.slot(f"reply.{seq}")
     views = ctx.slot(f"reply.{seq}.views")
@@ -175,9 +237,11 @@ async def send(ctx: Context, chat: Chat, text: str) -> None:
         chat.model.bind_runtime(ChatSkillRuntime(ctx, views))
     with ctx.turn():
         (slots / "messages").append(row(h.text(text), id=f"row-user-{seq}"))
+        _track(ctx, f"row-user-{seq}")
         (slots / "messages").append(
             row(h.text(source=reply), h.tiles(source=views), id=f"row-bot-{seq}")
         )
+        _track(ctx, f"row-bot-{seq}")
         reply.set(h.text(""))
         (slots / "status").set(h.text(f"正在回答…（{chat.model.name}）"))
     chat.task = launch(stream(ctx, chat, reply, context))
@@ -213,13 +277,16 @@ async def stream(
         with ctx.turn():
             reply.patch(TEXT_VALUE, f"\n\n⚠️ 模型出错：{failure}", op="append")
             (slots / "status").set(h.text(f"出错：{type(failure).__name__} · 可以再发一条"))
+        _save(ctx, chat, "assistant", f"\n\n⚠️ 模型出错：{failure}")
         return
     if chat.stop.is_set():
         with ctx.turn():
             reply.patch(TEXT_VALUE, " ⏹", op="append")
             (slots / "status").set(h.text(f"已停止 · {chat.total} 轮"))
+        _save(ctx, chat, "assistant", "".join(pieces) + " ⏹")
         return
     chat.record("assistant", "".join(pieces))
+    _save(ctx, chat, "assistant", "".join(pieces))
     (slots / "status").set(h.text(chat.status()))
 
 

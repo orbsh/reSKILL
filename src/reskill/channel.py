@@ -1,0 +1,57 @@
+"""Channel history: the conversation list and its messages.
+
+A channel is one persisted conversation. The chat page owns the live UI; this module is the
+storage contract that the channel extension implements, so the page never imports a backend.
+
+`ChannelStore` is intentionally synchronous. SQLite is the default local backend; a PostgreSQL
+implementation can use the same small surface without teaching the page which SQL it speaks.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Protocol
+
+__all__ = ["Channel", "ChannelMessage", "ChannelStore"]
+
+
+@dataclass(frozen=True, slots=True)
+class Channel:
+    """One conversation in the left-hand history list."""
+
+    id: str
+    title: str
+
+
+@dataclass(frozen=True, slots=True)
+class ChannelMessage:
+    """One persisted chat message."""
+
+    role: str
+    content: str
+
+
+class ChannelStore(Protocol):
+    """What the chat page needs from a channel backend."""
+
+    def ensure(self, user_id: str) -> Channel:
+        """Return the most recent channel for `user_id`, creating one when none exists."""
+        ...
+
+    def create(self, user_id: str, title: str = "新对话") -> Channel:
+        """Create a new channel owned by `user_id`."""
+        ...
+
+    def list(self, user_id: str) -> list[Channel]:
+        """Channels owned by `user_id`, newest activity first."""
+        ...
+
+    def messages(
+        self, channel_id: str, user_id: str, limit: int
+    ) -> list[ChannelMessage]:
+        """The last `limit` messages in a channel, oldest first."""
+        ...
+
+    def append(self, channel_id: str, user_id: str, role: str, content: str) -> None:
+        """Append one message and update the channel's activity time/title."""
+        ...

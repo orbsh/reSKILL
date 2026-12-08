@@ -6,7 +6,7 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 
 它不保留 FastAPI，不提供 OpenAI 兼容 API，也不维护第二套前端。浏览器协议、认证、会话入口和 UI 输出都归 reSKILL 自己的 reflux 应用。
 
-当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 的认证已落地；功能已经改为扩展：包内 built-in `chat`（页面、island、uplink）、`auth`（login seam）、`cgi`（CGI/PHP 格式）、`skills_tree`（树形技能 provider）和 `settings`（页面选项设置）。扁平的 `skills` provider 仍作为替代保留。记忆扩展的真实写入尚未做集成测试。本文与 `docs/DESIGN.zh-CN.md`、`docs/PLAN.zh-CN.md`、`docs/adr/` 是后续实现的依据。
+当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 的认证已落地；功能已经改为扩展：包内 built-in `chat`（页面、island、uplink）、`channel`（持久化会话侧栏）、`layout`（shell 与导航）、`auth`（login seam）、`cgi`（CGI/PHP 格式）、`skills_tree`（树形技能 provider）和 `settings`（页面选项设置）。扁平的 `skills` provider 仍作为替代保留。channel 默认使用本地 SQLite，PostgreSQL 是显式选择。记忆扩展的真实写入尚未做集成测试。本文与 `docs/DESIGN.zh-CN.md`、`docs/PLAN.zh-CN.md`、`docs/adr/` 是后续实现的依据。
 
 ## 定位
 
@@ -23,13 +23,15 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 | 页面与连接 | reflux | 路由、shell、device、socket、槽与帧；页面是组合根 |
 | 视图模型 | reflux `@app.island` | 每个 island 有自己的作用域、信号、生命周期，可嵌在任意节点位置 |
 | Agent | `reskill.core` | LLM 工具循环、事件流、会话绑定，不依赖 HTTP 框架 |
-| 扩展 | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.uplink` / `api.shell` / `api.login` / `api.skill_format`；chat、auth、cgi、skills_tree、settings 自身就是扩展 |
+| 扩展 | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.region` / `api.uplink` / `api.shell` / `api.login` / `api.skill_format`；chat、channel、layout、auth、cgi、skills_tree、settings 自身就是扩展 |
+| 布局 | `reskill/extensions/layout`（内置） | 拥有 shell：顶部导航，主体 `nav` / `left` / `center` / `right` 区域，空区域不显示 |
+| Channel | `reskill/extensions/channel`（内置） | 在 `layout.left` 显示持久化会话列表；存储后端 `sqlite`（默认）或 `postgres` |
 | 技能（扁平） | `reskill/extensions/skills`（内置） | `skill.py` / `SKILL.md` 类型检测、加载、执行；Python 技能可导出为经典格式 |
 | CGI 格式 | `reskill/extensions/cgi`（内置） | 扩展自带的 `SkillFormat`：只支持 `skill.php`；CGI 环境 + JSON stdin；PHP 运行时外部提供 |
 | 技能树 | `reskill/extensions/skills_tree`（内置） | 树形 provider：枝节点描述进 prompt，叶节点只放名字，叶描述用 BM25 发现 |
 | 设置 | `reskill/extensions/settings`（内置） | core.css 令牌的页面选项编辑器；节流写入 `.reskill-settings.json` |
 | 认证 | `reskill/extensions/auth/`（内置） | `flow.py` 的 static/token 校验流程与登录视图；reflux 保存身份和 token |
-| 存储 | PostgreSQL | 会话、消息、原生视图节点；旧 block 一次性迁移 |
+| 存储 | Channel store：SQLite（默认）或 PostgreSQL | 会话与消息；聊天页的实时窗口仍在内存中。本构建没有独立的 memory 扩展。 |
 
 ## 数据流
 
@@ -41,21 +43,21 @@ reSKILL（reflux App）
   ├─ page: 路由 + shell + h.island(...)
   ├─ island: 表单 / 图表 / 消息 / 工具状态
   ├─ agent adapter: LLMAgent.arun() → 槽写入
-  └─ extensions: cgi / skills_tree / memory / history
+  └─ extensions: layout / channel / chat / cgi / skills_tree / settings
         │
-        └─ PostgreSQL
+        └─ channel store: SQLite（默认）或 PostgreSQL
 ```
 
 经典技能脚本仍是子进程。`skill.py` 是受信任的进程内 Python 格式，可以直接注册 `@island`；同步结果由工具返回节点，需要实时推送时走 reSKILL 的内部 ingress，不恢复 FastAPI。
 
 ## 扩展
 
-扩展根目录属于项目；reSKILL 包内自带 `auth`、`cgi`、`chat`、`skills`、`skills_tree`、`settings`。`config.toml` 的 `[extensions]` 是启用来源：
+扩展根目录属于项目；reSKILL 包内自带 `auth`、`channel`、`chat`、`cgi`、`layout`、`skills`、`skills_tree`、`settings`。`config.toml` 的 `[extensions]` 是启用来源：
 
 ```toml
 [extensions]
 paths = ["extensions"]
-enabled = ["auth", "chat", "cgi", "skills_tree", "settings", "hello"]
+enabled = ["auth", "chat", "channel", "layout", "cgi", "skills_tree", "settings", "hello"]
 ```
 
 加载顺序是：先查项目 `paths`，再查包内 built-ins。因此项目可以提供自己的 `extensions/hello`；如果项目里出现同名 `auth`、`cgi`、`chat`、`skills`、`skills_tree` 或 `settings`，项目版本覆盖内置版本。同一项目层里出现两个同名扩展会报错，不会静默选一个。`extensions.path` 是旧的单路径字段，仍兼容；新项目用 `paths`。
@@ -138,6 +140,35 @@ branch_description_limit = 240
 ```
 
 要改回扁平 provider，启用 `skills` 并停用 `skills_tree`；两者不能同时启用。
+
+## 布局与 channel
+
+`layout` 是内置 shell：顶部导航，下面是 `left` / `center` / `right` 三区。页面仍写入 reflux 的 `routes` 槽并放在中区；左右两区是列表槽（`layout.left`、`layout.right`），功能扩展向其中追加自己的 island。空区域不显示内容。
+
+扩展只声明自己的 island，不拥有 shell：
+
+```python
+@api.region("left", key="channel")
+def channel_region(ctx, scope, props):
+    return h.frame(...)
+```
+
+布局负责放置；它不会写入、清空或替换其他扩展的槽。页面绘制时需要再追加一个 island，使用 `ctx.slot("layout.left").append(...)`，不要用 `set`。
+
+`channel` 使用左侧区域显示持久化会话历史。存储后端是配置项，不是聊天页的职责：
+
+```toml
+[extension.channel]
+backend = "sqlite"                    # sqlite（默认）或 postgres
+path = ".reskill/channels.sqlite3"    # sqlite
+dsn = ""                              # postgres：显式 DSN；空值回退到 [postgres]
+
+# [extension.channel]
+# backend = "postgres"
+# dsn = "postgresql://user:pass@host/db"
+```
+
+SQLite 不需要额外服务，是本地默认值。PostgreSQL 是显式选择，需要可选依赖 `psycopg`（`uv sync --extra channel-postgres`）。聊天页的实时窗口仍在内存中；channel store 负责持久化的会话列表与消息。
 
 ## @island 使用
 

@@ -6,7 +6,7 @@ reSKILL is an agent application on reflux: pages, routing, devices, connections,
 
 It keeps no FastAPI, exposes no OpenAI-compatible API, and maintains no second frontend. The browser protocol, authentication, session entry, and UI output all belong to reSKILL's own reflux application.
 
-Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2 authentication has landed; features are now extensions: packaged built-ins `chat` (page, island, uplink), `auth` (login seam), `cgi` (CGI/PHP format), `skills_tree` (hierarchical skill provider), and `settings` (page-options editor). The flat `skills` provider remains available as an alternative. Real writes from the memory extension have not yet been integration-tested. This document, together with `docs/DESIGN.md`, `docs/PLAN.md`, and `docs/adr/`, is the basis for further implementation.
+Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2 authentication has landed; features are now extensions: packaged built-ins `chat` (page, island, uplink), `channel` (persisted conversation sidebar), `layout` (shell and nav), `auth` (login seam), `cgi` (CGI/PHP format), `skills_tree` (hierarchical skill provider), and `settings` (page-options editor). The flat `skills` provider remains available as an alternative. The channel store is local SQLite by default; PostgreSQL is an explicit backend choice. Real writes from a memory extension have not yet been integration-tested. This document, together with `docs/DESIGN.md`, `docs/PLAN.md`, and `docs/adr/`, is the basis for further implementation.
 
 ## Position
 
@@ -23,13 +23,15 @@ Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2
 | Pages and connections | reflux | Routing, shell, device, socket, slots, and frames; pages are the composition root |
 | View models | reflux `@app.island` | Each island has its own scope, signals, and lifecycle; it can be placed at any node position |
 | Agent | `reskill.core` | LLM tool loop, event stream, and session binding; no dependency on an HTTP framework |
-| Extensions | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.uplink` / `api.shell` / `api.login` / `api.skill_format`; chat, auth, cgi, skills_tree, and settings are themselves extensions |
+| Extensions | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.region` / `api.uplink` / `api.shell` / `api.login` / `api.skill_format`; chat, channel, layout, auth, cgi, skills_tree, and settings are themselves extensions |
+| Layout | `reskill/extensions/layout` (built-in) | Owns the shell: top navigation, body `nav` / `left` / `center` / `right` regions, empty regions collapsed |
+| Channel | `reskill/extensions/channel` (built-in) | Persisted conversation list in `layout.left`; storage backend `sqlite` (default) or `postgres` |
 | Skills | `reskill/extensions/skills` (built-in) | Flat provider: `skill.py` / `SKILL.md` type detection, loading, and execution; Python skills can be exported to the classic format |
 | CGI format | `reskill/extensions/cgi` (built-in) | Extension-owned `SkillFormat`: only `skill.php`; CGI environment and JSON stdin; PHP runtime is external |
 | Skill tree | `reskill/extensions/skills_tree` (built-in) | Hierarchical provider: branch descriptions in the prompt, leaf names only, BM25 discovery over leaf descriptions |
 | Settings | `reskill/extensions/settings` (built-in) | Page-options editor for core.css tokens; throttled persistence in `.reskill-settings.json` |
 | Auth | `reskill/extensions/auth` (built-in) | The static/token verification flow and login view in `flow.py`; reflux stores identity and tokens |
-| Storage | PostgreSQL | Sessions, messages, and native view nodes; the old block model is migrated once |
+| Storage | Channel store: SQLite (default) or PostgreSQL | Channels and messages; the chat page still keeps its live window in memory. There is no separate memory extension in this build. |
 
 ## Data flow
 
@@ -41,21 +43,21 @@ reSKILL (reflux App)
   ├─ page: routing + shell + h.island(...)
   ├─ island: forms / charts / messages / tool state
   ├─ agent adapter: LLMAgent.arun() → slot writes
-  └─ extensions: cgi / skills_tree / memory / history
+  └─ extensions: layout / channel / chat / cgi / skills_tree / settings
         │
-        └─ PostgreSQL
+        └─ channel store: SQLite (default) or PostgreSQL
 ```
 
 Classic skill scripts remain subprocesses. `skill.py` is the trusted in-process Python format and can register `@island` directly. Synchronous results are returned as tool nodes; live pushes go through reSKILL's internal ingress, without restoring FastAPI.
 
 ## Extensions
 
-Extension roots belong to the project; reSKILL ships `auth`, `chat`, `cgi`, `skills`, `skills_tree`, and `settings` in the package. `[extensions]` in `config.toml` is the enablement source:
+Extension roots belong to the project; reSKILL ships `auth`, `channel`, `chat`, `cgi`, `layout`, `skills`, `skills_tree`, and `settings` in the package. `[extensions]` in `config.toml` is the enablement source:
 
 ```toml
 [extensions]
 paths = ["extensions"]
-enabled = ["auth", "chat", "cgi", "skills_tree", "settings", "hello"]
+enabled = ["auth", "chat", "channel", "layout", "cgi", "skills_tree", "settings", "hello"]
 ```
 
 Load order: project `paths` are searched first, then packaged built-ins. A project can therefore provide its own `extensions/hello`; if a project defines `auth`, `cgi`, `chat`, `skills`, `skills_tree`, or `settings` with the same name, the project version overrides the built-in. Two extensions with the same name in the same project layer raise an error instead of silently picking one. `extensions.path` is the legacy single-root field and remains supported; new projects should use `paths`.
@@ -138,6 +140,43 @@ branch_description_limit = 240
 ```
 
 To use the flat provider instead, enable `skills` and disable `skills_tree`; the two cannot be enabled together.
+
+## Layout and channel
+
+`layout` is the built-in shell: a navigation row, then a body with `left`, `center`, and `right`
+regions. A page is still written into reflux's `routes` slot in the center; the left and right
+regions are list slots (`layout.left`, `layout.right`) that features append to. An empty region has
+no visible content.
+
+An extension contributes an island without owning the shell:
+
+```python
+@api.region("left", key="channel")
+def channel_region(ctx, scope, props):
+    return h.frame(...)
+```
+
+The layout places the island; it never writes, clears, or replaces another extension's slot. Use
+`ctx.slot("layout.left").append(...)` when a feature needs to add a second island at page-draw time;
+append rather than `set`.
+
+`channel` uses that left region for persisted conversation history. Its backend is configuration,
+not a chat-page concern:
+
+```toml
+[extension.channel]
+backend = "sqlite"                    # sqlite (default) or postgres
+path = ".reskill/channels.sqlite3"    # sqlite
+dsn = ""                              # postgres: explicit DSN; blank falls back to [postgres]
+
+# [extension.channel]
+# backend = "postgres"
+# dsn = "postgresql://user:pass@host/db"
+```
+
+SQLite needs no service and is the local default. PostgreSQL is selected explicitly and needs the
+optional `psycopg` dependency (`uv sync --extra channel-postgres`). The chat page still holds its
+live window in memory; the channel store owns the durable channel list and messages.
 
 ## Using @island
 

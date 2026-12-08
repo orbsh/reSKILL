@@ -18,6 +18,7 @@ __all__ = [
     "HOST",
     "Island",
     "Page",
+    "Region",
     "Shell",
     "Uplink",
     "reset_host",
@@ -47,6 +48,15 @@ class Island:
 
 
 @dataclass(frozen=True, slots=True)
+class Region:
+    """One island placed in a layout area: `nav`, `left`, `center`, or `right`."""
+
+    area: str
+    key: str | None
+    fn: Callable[..., Any]
+
+
+@dataclass(frozen=True, slots=True)
 class Uplink:
     name: str
     fn: Callable[..., Any]
@@ -66,6 +76,7 @@ class Contributions:
 
     pages: list[Page] = field(default_factory=list)
     islands: list[Island] = field(default_factory=list)
+    regions: list[Region] = field(default_factory=list)
     uplinks: list[Uplink] = field(default_factory=list)
     auth: list[AuthGate] = field(default_factory=list)
     shells: list[Shell] = field(default_factory=list)
@@ -81,6 +92,9 @@ class Contributions:
                 app.island()(island.fn)
             else:
                 app.island(island.name)(island.fn)
+
+        for region in self.regions:
+            app.island()(region.fn)
 
         for page in self.pages:
             app.page(page.path, title=page.title, auth=auth and page.auth)(page.fn)
@@ -121,6 +135,7 @@ def reset_host() -> None:
     """Drop collected contributions (tests that reload extensions)."""
     HOST.pages.clear()
     HOST.islands.clear()
+    HOST.regions.clear()
     HOST.uplinks.clear()
     HOST.auth.clear()
     HOST.shells.clear()

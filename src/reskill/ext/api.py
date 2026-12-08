@@ -14,7 +14,7 @@ from typing import Any
 from reskill.core.ext.api import ExtensionAPI
 from reskill.skills.registry import register_skill_format
 
-from .contributions import AuthGate, Contributions, Island, Page, Shell, Uplink
+from .contributions import AuthGate, Contributions, Island, Page, Region, Shell, Uplink
 
 __all__ = ["ReskillAPI"]
 
@@ -83,6 +83,26 @@ class ReskillAPI(ExtensionAPI):
 
         def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
             self.contributions.uplinks.append(Uplink(name=name, fn=fn, auth=auth, slot=slot))
+            return fn
+
+        return decorator
+
+    def region(
+        self,
+        area: str,
+        *,
+        key: str | None = None,
+    ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+        """Place an island in the layout's `nav`, `left`, `center`, or `right` region.
+
+        The layout extension owns the shell; a region contribution is only the island. Regions are
+        appended by the layout, never written into another extension's slot with `set`.
+        """
+        if area not in {"nav", "left", "center", "right"}:
+            raise ValueError(f"unknown layout region: {area!r}")
+
+        def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
+            self.contributions.regions.append(Region(area=area, key=key, fn=fn))
             return fn
 
         return decorator

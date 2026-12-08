@@ -1,0 +1,10 @@
+name = "channel"
+namespace = "channel"
+api = 1
+entry = "extension.py"
+
+[setting]
+backend = "sqlite"
+path = ".reskill/channels.sqlite3"
+dsn = ""
+title_max_chars = 40
