@@ -1,0 +1,242 @@
+"""The chat-side runtime a skill gets while it is executing.
+
+Most skill methods only return data. A small number need to ask the user something *during* the
+call: render a form, wait for the submit, and continue with the values. That is a blocking call by
+construction — the tool thread is parked on a future while the reflux connection keeps serving.
+
+The runtime is created by the chat page (it owns the delivery and the turn's view slot) and handed
+to the agent context. The skill reaches it through :func:`reskill.skills.ask`, which reads the
+context variable set around a Python skill method.
+"""
+
+from __future__ import annotations
+
+from concurrent.futures import Future
+from typing import Any
+from uuid import uuid4
+
+from reflux import signals
+from reflux.sdk import h
+
+from .skills.jsonable import jsonable
+
+__all__ = ["ChatSkillRuntime", "UISubmitTimeoutError"]
+
+
+class UISubmitTimeoutError(TimeoutError):
+    """No user submission arrived before the wait deadline."""
+
+
+def _normalise_fields(fields: Any) -> list[dict[str, str]]:
+    """Accept the small shape a skill author writes, not a second schema language."""
+    out: list[dict[str, str]] = []
+    for index, field in enumerate(fields or []):
+        if isinstance(field, str):
+            name = field.strip()
+            label = field
+        elif isinstance(field, dict):
+            name = str(field.get("name") or "").strip()
+            label = str(field.get("label") or name)
+        else:
+            name = ""
+            label = ""
+        if not name:
+            raise ValueError(f"field {index} needs a non-empty name")
+        out.append({"name": name, "label": label})
+    return out
+
+
+def _submitted(value: Any) -> dict[str, Any]:
+    if isinstance(value, dict):
+        nested = value.get("values")
+        return nested if isinstance(nested, dict) else value
+    return {}
+
+
+class ChatSkillRuntime:
+    """One turn's bridge from a skill method to the conversation.
+
+    ``views`` is a slot in the assistant row. A blocking form is emitted there before the future is
+    awaited, so the user sees the form while the tool thread is parked.
+    """
+
+    def __init__(self, ctx: Any, views: Any, *, timeout: float = 300.0) -> None:
+        self.ctx = ctx
+        self.views = views
+        self.timeout = timeout
+
+    def ui(
+        self,
+        view: Any = None,
+        *,
+        key: str | None = None,
+        props: dict[str, Any] | None = None,
+    ) -> Any:
+        """Send one view now; the skill decides when and how many times to call this."""
+        if view is None:
+            return None
+        items = list(view) if isinstance(view, (list, tuple)) else [view]
+        sent: list[Any] = []
+        for item in items:
+            node = self._node(item, key=key, props=props)
+            self.views.append(node)
+            sent.append(node)
+        return sent[0] if len(sent) == 1 else sent
+
+    def wait_ui(
+        self,
+        view: Any = None,
+        *,
+        fields: Any = None,
+        title: str = "",
+        submit: str = "提交",
+        timeout: float | None = None,
+        key: str | None = None,
+        props: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Emit a form and park until it is submitted; return the submitted values.
+
+        ``fields`` builds the standard form. ``view`` is for a skill-owned form node; the runtime
+        replaces its sink with the waiter, so the node's submit goes straight to this future.
+        """
+        future: Future[dict[str, Any]] = Future()
+
+        def submitted(value: Any) -> None:
+            if not future.done():
+                future.set_result(_submitted(value))
+
+        if fields is not None:
+            node = self._form(fields, title=title, submit=submit, future=submitted)
+        elif view is not None:
+            node = self._waiting_view(view, submitted, key=key, props=props)
+        else:
+            raise ValueError("wait_ui needs fields= or view=")
+        self.views.append(node)
+
+        limit = self.timeout if timeout is None else timeout
+        try:
+            return future.result(timeout=limit)
+        except TimeoutError as exc:
+            label = title or "表单"
+            raise UISubmitTimeoutError(
+                f"用户没有操作，{label}超时（{limit:g} 秒），本次技能执行已中断"
+            ) from exc
+
+    def ask(
+        self,
+        fields: Any,
+        *,
+        title: str = "",
+        submit: str = "提交",
+        timeout: float | None = None,
+    ) -> dict[str, Any]:
+        """Backward-compatible convenience alias for the blocking form."""
+        return self.wait_ui(
+            fields=fields,
+            title=title,
+            submit=submit,
+            timeout=timeout,
+        )
+
+    def _node(
+        self,
+        view: Any,
+        *,
+        key: str | None = None,
+        props: dict[str, Any] | None = None,
+    ) -> Any:
+        if callable(view) and getattr(view, "__reflux_island__", None):
+            island_key = key or f"skill-ui:{uuid4().hex}"
+            return self.ctx.island(view, key=island_key, props=props or {})
+        if isinstance(view, dict) and isinstance(view.get("island"), str):
+            name = view["island"]
+            component = self.ctx.app.islands.get(name)
+            if component is None:
+                raise KeyError(f"skill view names unknown island {name!r}")
+            island_key = str(view.get("key") or key or f"skill-view:{name}")
+            island_props = view.get("props") if isinstance(view.get("props"), dict) else props
+            return self.ctx.island(component, key=island_key, props=island_props or {})
+        return jsonable(view)
+
+    def _form(
+        self,
+        fields: Any,
+        *,
+        title: str,
+        submit: str,
+        future: Any,
+    ) -> Any:
+        normalized = _normalise_fields(fields)
+        call_id = uuid4().hex
+
+        def form(ctx: Any, scope: Any, props: dict[str, Any]) -> Any:
+            note = signals.Signal(h.text("")).bind(scope / "note")
+
+            def done(value: Any) -> None:
+                future(value)
+                note.value = h.text("已提交", variant="muted")
+
+            children = [h.text(title, variant="heading-3")] if title else []
+            inputs: list[Any] = []
+            for field in normalized:
+                children.append(h.text(field["label"], variant="muted"))
+                inputs.append(h.input(tag=field["name"], id=f"ask-{call_id}-{field['name']}"))
+            children.append(
+                h.loom(
+                    *inputs,
+                    h.button(submit),
+                    sink=done,
+                    submit=["enter", "button"],
+                    id=f"ask-{call_id}-submit",
+                )
+            )
+            children.append(h.text(source=note, id=f"ask-{call_id}-note"))
+            return h.frame(*children, id=f"ask-{call_id}", variant="card")
+
+        form.__reflux_island__ = "skill_form"  # type: ignore[attr-defined]
+        form.__reskill_island__ = "skill_form"  # type: ignore[attr-defined]
+        return self.ctx.island(form, key=f"skill-ask:{call_id}", props={})
+
+    def _waiting_view(
+        self,
+        view: Any,
+        submitted: Any,
+        *,
+        key: str | None,
+        props: dict[str, Any] | None,
+    ) -> Any:
+        if callable(view) or (isinstance(view, dict) and view.get("island")):
+            raise TypeError(
+                "wait_ui(view=...) needs a form node with a sink; use fields= or build the form "
+                "with h.frame/h.loom and pass the node"
+            )
+        data = jsonable(view)
+        bound = False
+
+        def bind(node: Any) -> Any:
+            nonlocal bound
+            if isinstance(node, dict):
+                if "sink" in node:
+                    node["sink"] = {"__landing__": submitted, "__auth__": False}
+                    bound = True
+                for child in node.get("children") or []:
+                    bind(child)
+            elif isinstance(node, list):
+                for child in node:
+                    bind(child)
+            return node
+
+        data = bind(data)
+        if not bound:
+            raise ValueError("wait_ui view has no sink to attach the waiter to")
+
+        def form(ctx: Any, scope: Any, props: dict[str, Any]) -> Any:
+            return data
+
+        form.__reflux_island__ = "skill_form"  # type: ignore[attr-defined]
+        form.__reskill_island__ = "skill_form"  # type: ignore[attr-defined]
+        return self.ctx.island(
+            form,
+            key=key or f"skill-wait:{uuid4().hex}",
+            props=props or {},
+        )

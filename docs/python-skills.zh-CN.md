@@ -74,6 +74,54 @@ class Skill:
 
 方法可以是同步或异步的。异步方法会被运行时 await；需要异步客户端时可以用异步方法。
 
+## 技能上下文：`ctx.ui` 和 `ctx.wait_ui`
+
+声明名为 `ctx` 参数的脚本方法会收到运行时注入的 `SkillCtx`。这个参数不会进入生成的 interface 和 tool schema：
+
+```python
+from reskill.skills import SkillCtx
+
+
+class Skill:
+    """商品操作。"""
+
+    def search(self, ctx: SkillCtx, query: str = "") -> list[dict]:
+        cards = self._query(query)
+        for card in cards:
+            ctx.ui(
+                self.product_card,
+                key=f"product:{card['id']}",
+                props={"card": card},
+            )
+        return cards
+```
+
+`ctx.ui(view, key=..., props=...)` 立即发送一个视图，可以按技能需要调用任意多次。`view` 可以是：
+
+- `@skill.island` 组件（如上）；
+- 原始 reflux 节点或节点列表；
+- 视图引用，如 `{"island": "product_card", "key": ..., "props": {...}}`。
+
+`ctx.wait_ui(...)` 是阻塞表单。它发出表单并返回用户提交的值：
+
+```python
+values = ctx.wait_ui(
+    fields=[
+        {"name": "receiver", "label": "收件人"},
+        {"name": "phone", "label": "电话"},
+    ],
+    title="填写收件信息",
+    submit="继续",
+    timeout=300,
+)
+```
+
+`wait_ui` 把技能 worker 线程停在表单 sink 解析的 future 上；它不轮询，也不阻塞 reflux 连接循环。超时后抛 `UISubmitTimeoutError`，消息可以直接给 LLM，例如 `用户没有操作，填写收件信息超时（300 秒），本次技能执行已中断`。同步方法可以阻塞自己的 worker；异步方法运行在独立事件循环线程里，chat 连接仍能服务其他请求。
+
+`ctx`、`ctx.ui`、`ctx.wait_ui` 需要活跃的 chat turn。CLI/直接 provider 调用、classic 子进程、CGI 技能没有 delivery；这些方法会抛出明确错误，而不是挂起。只发送 UI 后返回 `None` 或空 data，tool loop 会忽略，LLM 不会收到无意义的结果。
+
+`ctx.wait_ui(view=...)` 用于技能自己拥有表单 markup 的情况：传一个带 sink 的 `h.frame`/`h.loom` 节点，运行时会替换该 sink 为等待器。`fields=` 是通用表单构建入口。
+
 ## 参数与类型转换
 
 工具接口把位置参数按字符串传入：
@@ -91,6 +139,7 @@ class Skill:
 - `int`、`bool`、`float`、`str` 注解会尽量转换；
 - 没有传的值保留 Python 默认值；
 - `_` 开头的方法不是操作；
+- 名为 `ctx` 的参数会注入 `SkillCtx`，不进入 tool schema；
 - 直接调用执行 API 时，`params` 字典可以传关键字参数；
 - `params["argv"]` 是列表时，会替换位置参数 `args`。
 
@@ -122,7 +171,7 @@ Python 格式的方法不会收到 agent 的 `context` 参数。需要执行上�
 
 ## 结果分层：data、views 和 LLM
 
-技能结果是一个信封，不是只能给某一个消费者的值。它可以在同一次返回里同时携带给 LLM 的结果和给前端的视图：
+声明 `ctx` 的 Python 技能以 `ctx.ui(...)` 为主要发送方式：技能自己决定时机，可以发送多个视图。技能结果仍然可以携带更底层的 `views` lane，适合没有 `ctx` 的结果，也继续作为 tool result 的桥接：
 
 ```python
 return {
@@ -137,7 +186,7 @@ tool loop 把信封序列化给 LLM；reSKILL 的聊天适配器从 tool result 
 
 - **LLM 层**：`data`（以及正常的 assistant 文本）是模型读到的内容。保持精简、可 JSON 序列化。
 - **前端层**：`views` 是 accrete 节点 JSON 列表。它被校验后插入对话，不替代 LLM 结果，也不是模型渲染的。
-- **表单层**：子进程技能返回声明式 `view` 描述；适配器创建通用 island，并把 submit 绑定到一次新的技能调用。进程内 Python 技能也可以引用 `@skill.island` 注册的组件。
+- **表单层**：Python 技能调用 `ctx.wait_ui(...)` 做阻塞表单，或用 `ctx.ui(...)` 发送表单组件。子进程技能的声明式 `view` 描述是下一层适配；当前桥接只放置 `views`。
 
 这是正常交互：一次执行既可以向前端放一个表单/卡片，也可以给 LLM 一段它在做什么的短描述。它不是“tool result 或 page result”，两条 lane 属于同一个结果。
 
@@ -148,9 +197,10 @@ tool loop 把信封序列化给 LLM；reSKILL 的聊天适配器从 tool result 
 
 当前实现状态：
 
-- `run_skill_script` 目前只把整个结果序列化给 LLM，聊天模型目前只转发 `RunContentEvent`；`views`/`view` 桥接是 P3 未完成项“同步技能结果 → 节点”。
-- 桥接落地前，通过 `run_skill_script` 返回活的 `Accrete` 模型或 `Signal` 会在 JSON 序列化处失败。应返回节点 JSON（`reflux.sdk.dump(...)`）或声明式描述，而不是带 callback 的 Python 模型。
-- `h.island` 不能在 tool 方法里调用：它需要当前页面 delivery。技能返回视图声明；拥有 delivery 的聊天适配器用 `ctx.island` 放置，或把节点写入 slot。
+- `run_skill_script` 会把 pydantic 节点模型转成 wire JSON；`ReskillModel` 把 tool result 的 `views` 变成 `SkillViewsEvent`；`chat.py` 解析每个声明并追加到 assistant 行的 `views` slot。
+- 结果可以用 `{"island": "name", "key": ..., "props": {...}}` 引用 `@skill.island` 注册的组件，也可以携带原始 accrete 节点 JSON。
+- tool 方法仍然不能调用 `h.island(...)`：没有页面绘制，也就没有 delivery。返回声明；聊天适配器持有 delivery。
+- `view`/`views` 桥接用于展示和表单组件。阻塞表单用 Python 技能里的 `ctx.wait_ui(...)`，见上文。
 
 错误也是同一套区分：异常为 LLM 变成 JSON 错误信封；适配器也可以在对话里显示错误节点。
 
@@ -261,36 +311,15 @@ island 方法不会进入 `scripts`；它是视图注册，不是可调用的技
 
 ### 技能输出与 island
 
-运行中的技能不需要拥有页面 handler，也能把视图插入对话：返回一个视图声明，聊天适配器持有 delivery，负责放置：
-
-```python
-def shipping(self) -> dict:
-    """报价前先要收件人。"""
-    return {
-        "data": {"status": "waiting-for-receiver"},   # LLM 读到的内容
-        "view": {
-            "kind": "form",
-            "id": "receiver",
-            "fields": [
-                {"name": "receiver", "label": "收件人"},
-                {"name": "phone", "label": "电话"},
-            ],
-            "submit": {"argv": ["quote"]},
-        },
-    }
-```
-
-适配器校验描述，生成按轮次命名的 island key，并把 submit 绑定到一次新的技能调用。技能不提供 callback URL，也不提供活的 `sink`。
-
-进程内 Python 技能也可以返回一个指向 `@skill.island` 组件的**视图引用**：
+运行中的技能不需要拥有页面 handler，也能把视图插入对话：返回 `views`，聊天适配器持有 delivery，负责放置每个声明：
 
 ```python
 def product_cards(self, sku: str) -> dict:
     return {
-        "data": {"sku": sku},
+        "data": {"sku": sku},                    # LLM 读到的内容
         "views": [
             {
-                "island": "product_card",
+                "island": "product_card",          # 用 @skill.island 注册
                 "key": f"product:{sku}",
                 "props": {"card": card},
             },
@@ -300,13 +329,20 @@ def product_cards(self, sku: str) -> dict:
 
 适配器通过 app 已注册的 islands 解析 `island`，再调用 `ctx.island(...)`。组件和框架 island 是同一个视图模型；`@skill.island` 只改变由谁声明它。
 
-不要在 tool 方法里调用 `h.island(...)`：那里没有页面绘制，也就没有可绑定的 delivery。也不要返回活的 `Signal`/callback 对象。返回 JSON 数据加节点 JSON 或视图描述。
+视图也可以是没有服务端状态的原始 accrete 节点：
 
-### 阻塞表单
+```python
+return {
+    "data": {"count": len(cards)},
+    "views": [{"type": "text", "source": {"default": f"找到 {len(cards)} 个商品"}}],
+}
+```
 
-让正在执行的 tool call 暂停、等用户提交后再恢复**同一个调用**的形式，当前 agent loop 不支持。`ToolSpec.handler` 是同步的，`_execute_tool` 等它返回就结束；表单提交是普通 uplink，会开始一次新的调用/轮次，而不是恢复旧调用。
+不要在 tool 方法里调用 `h.island(...)`：那里没有页面绘制，也就没有可绑定的 delivery。也不要返回活的 `Signal`/callback 对象。返回 JSON 数据加视图引用或原始节点 JSON。
 
-当前支持的形状是非阻塞的：返回表单视图和给 LLM 的描述，结束这次 tool call；submit handler 用提交值重新调用技能。要保留原调用，需要 pending tool invocation、按 turn/tool-call id 索引的 future，以及 `LLMAgent` 里的 resume 路径；这是独立的设计项，不是 island 自然带来的能力。
+### 已弃用的 `ask()` 别名
+
+`reskill.skills.ask(...)` 保留为 `ctx.wait_ui(fields=...)` 的兼容别名。新技能应使用注入的 `ctx`；只有已经 import 它的旧技能才需要别名。两者都需要活跃的 chat turn。
 
 ## 导出为经典格式
 

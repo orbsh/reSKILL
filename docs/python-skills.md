@@ -69,6 +69,54 @@ If `script_path` is omitted, the runtime chooses `run` when it exists; otherwise
 
 Methods may be synchronous or asynchronous. Async methods are awaited by the runtime and are safe to use when the skill needs an async client.
 
+## Skill context: `ctx.ui` and `ctx.wait_ui`
+
+A script method that declares a parameter named `ctx` receives a `SkillCtx` from the runtime. The parameter is injected; it is hidden from the generated interface and tool schema:
+
+```python
+from reskill.skills import SkillCtx
+
+
+class Skill:
+    """Product operations."""
+
+    def search(self, ctx: SkillCtx, query: str = "") -> list[dict]:
+        cards = self._query(query)
+        for card in cards:
+            ctx.ui(
+                self.product_card,
+                key=f"product:{card['id']}",
+                props={"card": card},
+            )
+        return cards
+```
+
+`ctx.ui(view, key=..., props=...)` sends a view immediately and can be called as many times as the skill needs. `view` may be:
+
+- an `@skill.island` component (as above);
+- a raw reflux node or a list of nodes;
+- a view reference such as `{"island": "product_card", "key": ..., "props": {...}}`.
+
+`ctx.wait_ui(...)` is the blocking form. It sends a form and returns the values the user submitted:
+
+```python
+values = ctx.wait_ui(
+    fields=[
+        {"name": "receiver", "label": "收件人"},
+        {"name": "phone", "label": "电话"},
+    ],
+    title="填写收件信息",
+    submit="继续",
+    timeout=300,
+)
+```
+
+`wait_ui` parks the skill's worker thread on a future resolved by the form's sink; it does not poll and does not block the reflux connection loop. When the timeout expires it raises `UISubmitTimeoutError` with a message suitable for the LLM, for example `用户没有操作，填写收件信息超时（300 秒），本次技能执行已中断`. A sync method can block its worker; an async method runs on its own event loop thread, so the chat connection still serves other requests.
+
+`ctx`, `ctx.ui`, and `ctx.wait_ui` need a live chat turn. A CLI/direct provider call, a classic subprocess, or a CGI skill has no delivery; the methods raise a clear error instead of hanging. Returning `None` or an empty data value after sending only UI is ignored by the tool loop; the LLM receives no meaningless result.
+
+`ctx.wait_ui(view=...)` is available when the skill owns the form markup: pass an `h.frame`/`h.loom` node with a sink; the runtime replaces that sink with its waiter. `fields=` is the common form builder.
+
 ## Parameters and coercion
 
 The tool interface passes positional values as strings:
@@ -86,6 +134,7 @@ The runtime inspects the method signature and coerces values according to annota
 - `int`/`bool`/`float`/`str` annotations are converted when possible;
 - missing values are left alone and Python defaults apply;
 - names beginning with `_` are not operations;
+- a parameter named `ctx` is injected as `SkillCtx` and is not part of the tool schema;
 - a `params` dictionary can supply keyword arguments when a caller uses the execution API directly;
 - `params["argv"]` replaces the positional `args` list when it is a list.
 
@@ -117,7 +166,7 @@ The Python format does not receive the agent `context` as a method argument. If 
 
 ## Result lanes: data, views, and the LLM
 
-A skill result is one envelope, not a value assigned to one consumer. It can carry the LLM-facing result and the frontend view in the same return:
+For a Python skill that declares `ctx`, `ctx.ui(...)` is the primary way to send UI: the skill chooses when to send it and may send several views. A skill result can still carry the lower-level `views` lane, which is useful for a result that has no `ctx` (and remains the bridge for tool results):
 
 ```python
 return {
@@ -132,7 +181,7 @@ The tool loop serializes the envelope for the LLM; the reSKILL chat adapter read
 
 - **LLM lane:** `data` (and the normal assistant text) is what the model reads. Keep it compact and JSON-serializable.
 - **Frontend lane:** `views` is a list of accrete node JSON. It is validated and inserted into the conversation; it does not replace the LLM result and it is not rendered by the model.
-- **Form lane:** a subprocess skill returns a declarative `view` description; the adapter creates the generic island and binds submit to a new skill call. An in-process Python skill can instead refer to a component registered with `@skill.island`.
+- **Form lane:** a Python skill calls `ctx.wait_ui(...)` for a blocking form, or sends a form component with `ctx.ui(...)`. A declarative `view` description for subprocess skills is the next adapter layer; the current bridge places `views` only.
 
 This is the normal interaction: one execution can put a form or card in front of the user and give the LLM a short description of what happened. It is not “tool result or page result”; both lanes belong to the same result.
 
@@ -141,11 +190,12 @@ This is the normal interaction: one execution can put a form or card in front of
 1. **Declared view (framework or skill-owned):** `@app.island` / `@skill.island` registers a component with the host and gives it an identity (`key`, `scope`, `props`). A page places it with `h.island` during a draw; a handler or the chat adapter places it later with `ctx.island`.
 2. **Dynamic skill output:** a running skill returns `views` node JSON or a declarative `view` description. The chat adapter inserts that output into the conversation stream; the skill does not need a page handler to place it.
 
-The current implementation status matters:
+The current implementation state:
 
-- `run_skill_script` currently serializes the whole result for the LLM and the chat model currently only forwards `RunContentEvent`; the `views`/`view` bridge is the pending P3 item “Synchronous skill results → nodes”.
-- Until that bridge lands, returning a live `Accrete` model or a `Signal` through `run_skill_script` fails at JSON serialization. Return node JSON (`reflux.sdk.dump(...)`) or the declarative description, not Python models with callbacks.
-- `h.island` cannot be called from a tool method: it needs a current page delivery. The skill returns a view declaration; the chat adapter, which has the delivery, places it with `ctx.island` or writes the node into a slot.
+- `run_skill_script` normalizes pydantic node models to wire JSON; `ReskillModel` turns a tool result's `views` into `SkillViewsEvent`; `chat.py` resolves each declaration and appends it to the assistant row's `views` slot.
+- A result may refer to a registered `@skill.island` component with `{"island": "name", "key": ..., "props": {...}}`, or carry raw accrete node JSON.
+- A tool method still cannot call `h.island(...)`: there is no page draw and therefore no delivery. Return declarations; the chat adapter has the delivery.
+- The `view` / `views` bridge is for display and form components. A blocking form uses `ctx.wait_ui(...)` inside a Python skill, described above.
 
 The same distinction applies to errors: an exception becomes a JSON error envelope for the LLM; the adapter can also show an error node in the conversation.
 
@@ -256,36 +306,15 @@ An island method is excluded from `scripts`; it is a view registration, not a ca
 
 ### Skill output and islands
 
-A running skill can insert a view into the conversation without owning a page handler by returning a view declaration. The chat adapter has the delivery and places it:
-
-```python
-def shipping(self) -> dict:
-    """Ask for the receiver before quoting."""
-    return {
-        "data": {"status": "waiting-for-receiver"},   # what the LLM reads
-        "view": {
-            "kind": "form",
-            "id": "receiver",
-            "fields": [
-                {"name": "receiver", "label": "Recipient"},
-                {"name": "phone", "label": "Phone"},
-            ],
-            "submit": {"argv": ["quote"]},
-        },
-    }
-```
-
-The adapter validates the description, creates an island keyed by the turn, and binds submit to a new skill call. The skill never supplies a callback URL or a live `sink`.
-
-An in-process Python skill may instead return a **view reference** to a component registered with `@skill.island`:
+A running skill can insert a view into the conversation without owning a page handler by returning `views`. The chat adapter has the delivery and places each declaration:
 
 ```python
 def product_cards(self, sku: str) -> dict:
     return {
-        "data": {"sku": sku},
+        "data": {"sku": sku},                    # what the LLM reads
         "views": [
             {
-                "island": "product_card",
+                "island": "product_card",          # registered with @skill.island
                 "key": f"product:{sku}",
                 "props": {"card": card},
             },
@@ -295,13 +324,20 @@ def product_cards(self, sku: str) -> dict:
 
 The adapter resolves `island` through the app's registered islands and calls `ctx.island(...)`. The component is the same view model as a framework island; `@skill.island` only changes who declares it.
 
-Do not call `h.island(...)` inside a tool method: there is no page draw and therefore no delivery to bind. Do not return live `Signal`/callback objects either. Return JSON data plus node JSON or a view description.
+A view can also be a raw accrete node when it needs no server-side state:
 
-### Blocking forms
+```python
+return {
+    "data": {"count": len(cards)},
+    "views": [{"type": "text", "source": {"default": f"找到 {len(cards)} 个商品"}}],
+}
+```
 
-A form that pauses the running tool call and resumes the same call after the user submits is **not supported by the current agent loop**. `ToolSpec.handler` is synchronous, `_execute_tool` waits for its return, and a form submission is an ordinary uplink; it starts a new call/turn rather than resolving the old one.
+Do not call `h.island(...)` inside a tool method: there is no page draw and therefore no delivery to bind. Do not return live `Signal`/callback objects either. Return JSON data plus a view reference or raw node JSON.
 
-The supported non-blocking shape is: return a form view plus an LLM description, end the tool call, and let the submit handler call the skill again with the submitted values. Keeping the original call open requires a pending tool invocation, a future keyed by turn/tool-call id, and a resume path in `LLMAgent`; that is a separate design item, not an implication of islands.
+### Deprecated `ask()` alias
+
+`reskill.skills.ask(...)` remains as a compatibility alias for `ctx.wait_ui(fields=...)`. New skills should use the injected `ctx`; the alias is useful only when a skill already imports it. Both require a live chat turn.
 
 ## Exporting to the classic format
 

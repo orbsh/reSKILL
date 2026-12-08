@@ -61,11 +61,11 @@ Implementation: `AuthFlow` supports `mode=static` and `mode=token`; the packaged
 - [ ] Markdown messages via `h.text(format="md")`
 - [ ] Tool-call status nodes
 - [ ] Form islands (submit, disabled, error, complete)
-- [ ] Blocking form tool call: pending invocation + turn/tool-call future and resume (not part of the non-blocking form contract)
+- [x] Blocking Python-skill form: `ctx.wait_ui()` emits a form, parks the tool thread on a future, resumes with submitted values
+- [x] Synchronous skill results → nodes (`views` bridge in provider, model, chat adapter)
 - [ ] Table nodes
 - [ ] Chart canvas islands
 - [ ] Image nodes
-- [ ] Synchronous skill results → nodes
 - [ ] Old block → node migrator
 - [ ] Read-only rendering of historical messages
 

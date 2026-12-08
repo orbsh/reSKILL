@@ -13,11 +13,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from reflux import Context
-from reflux.sdk import h
+from reflux.sdk import h, parse
 from reflux.sdk.types import Accrete
 from reflux.slots import Slot
 
-from .model import ReskillModel, Turn
+from .model import ReskillModel, SkillViewsEvent, Turn
+from .skill_runtime import ChatSkillRuntime
 
 __all__ = ["Chat", "ChatSettings", "composer", "on_disconnect", "on_send", "on_stop", "page", "settings", "state"]
 
@@ -169,23 +170,39 @@ async def send(ctx: Context, chat: Chat, text: str) -> None:
     chat.record("user", text)
     context = list(chat.turns)
     reply = ctx.slot(f"reply.{seq}")
+    views = ctx.slot(f"reply.{seq}.views")
+    if hasattr(chat.model, "bind_runtime"):
+        chat.model.bind_runtime(ChatSkillRuntime(ctx, views))
     with ctx.turn():
         (slots / "messages").append(row(h.text(text), id=f"row-user-{seq}"))
-        (slots / "messages").append(row(h.text(source=reply), id=f"row-bot-{seq}"))
+        (slots / "messages").append(
+            row(h.text(source=reply), h.tiles(source=views), id=f"row-bot-{seq}")
+        )
         reply.set(h.text(""))
         (slots / "status").set(h.text(f"正在回答…（{chat.model.name}）"))
-    chat.task = launch(stream(ctx, chat, reply, context))
+    chat.task = launch(stream(ctx, chat, reply, views, context))
 
 
-async def stream(ctx: Context, chat: Chat, reply: Slot, context: list[Turn]) -> None:
+async def stream(
+    ctx: Context,
+    chat: Chat,
+    reply: Slot,
+    views: Slot,
+    context: list[Turn],
+) -> None:
     pieces: list[str] = []
     failure: Exception | None = None
     try:
-        async for chunk in chat.model.reply(context):
+        async for item in chat.model.reply(context):
             if chat.stop.is_set():
                 break
-            pieces.append(chunk)
-            reply.patch(TEXT_VALUE, chunk, op="append")
+            if isinstance(item, SkillViewsEvent):
+                _append_views(ctx, views, item.views)
+                continue
+            if not isinstance(item, str):
+                continue
+            pieces.append(item)
+            reply.patch(TEXT_VALUE, item, op="append")
             if chat.delay:
                 await asyncio.sleep(chat.delay)
     except asyncio.CancelledError:
@@ -208,6 +225,28 @@ async def stream(ctx: Context, chat: Chat, reply: Slot, context: list[Turn]) -> 
         return
     chat.record("assistant", "".join(pieces))
     (slots / "status").set(h.text(chat.status()))
+
+
+def _view_node(ctx: Context, view: Any) -> Any:
+    """Resolve one view declaration into an ordinary node."""
+    if isinstance(view, dict) and isinstance(view.get("island"), str):
+        name = view["island"]
+        component = ctx.app.islands.get(name)
+        if component is None:
+            raise KeyError(f"skill view names unknown island {name!r}")
+        key = str(view.get("key") or f"skill-view:{name}")
+        props = view.get("props")
+        return ctx.island(component, key=key, props=props if isinstance(props, dict) else {})
+    return parse(view)
+
+
+def _append_views(ctx: Context, views: Slot, nodes: list[Any]) -> None:
+    """Place a skill result's frontend lane in the assistant row."""
+    for view in nodes:
+        try:
+            views.append(_view_node(ctx, view))
+        except Exception as exc:  # a bad skill view is data for the page, not a dead connection
+            views.append(h.text(f"视图错误：{exc}", variant="danger"))
 
 
 async def on_send(ctx: Context, frame: dict) -> None:

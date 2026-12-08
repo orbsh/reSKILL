@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -152,6 +153,112 @@ class Skill:
             PythonSkillFormat().load(root, api=api)
 
             self.assertEqual([name for name, _ in api.islands], ["shipping"])
+
+    def test_python_skill_tool_serialises_view_nodes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "cards"
+            root.mkdir()
+            (root / "skill.py").write_text(
+                '''"""Card skill."""
+from reflux.sdk import h
+
+
+class Skill:
+    """Card skill."""
+
+    def cards(self) -> dict:
+        """Return a card."""
+        return {"data": {"count": 1}, "views": [h.frame(h.text("card"))]}
+
+    def only_ui(self) -> None:
+        """Return nothing; the UI was sent separately."""
+        return None
+'''
+            )
+            provider = SkillsProvider([str(Path(tmp))])
+            tool = next(spec for spec in provider.tool_specs() if spec.name == "run_skill_script")
+            payload = json.loads(tool.handler({"skill_name": "cards", "script_path": "cards"}))
+            self.assertEqual(payload["data"], {"count": 1})
+            self.assertEqual(payload["views"][0]["type"], "frame")
+            empty = tool.handler({"skill_name": "cards", "script_path": "only_ui"})
+            self.assertEqual(empty, "")
+
+    def test_python_skill_can_ask_the_turn_runtime(self) -> None:
+        from reskill.core.context import AgentContext
+
+        class Runtime:
+            def ask(self, fields, **kwargs):
+                return {"name": "Alice"}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "ask"
+            root.mkdir()
+            (root / "skill.py").write_text(
+                '''"""Ask skill."""
+from reskill.skills import ask
+
+
+class Skill:
+    """Ask skill."""
+
+    def need_name(self) -> dict:
+        """Ask for a name."""
+        return {"answer": ask(["name"])}
+'''
+            )
+            provider = SkillsProvider([str(Path(tmp))])
+            result = asyncio.run(
+                provider.execute(
+                    skill="ask",
+                    script="need_name",
+                    args=[],
+                    params={},
+                    context=AgentContext(metadata={"skill_runtime": Runtime()}),
+                )
+            )
+            self.assertEqual(result["data"], {"answer": {"name": "Alice"}})
+
+    def test_python_skill_can_emit_ui_through_ctx(self) -> None:
+        from reskill.core.context import AgentContext
+
+        class Runtime:
+            def __init__(self) -> None:
+                self.sent: list[tuple] = []
+
+            def ui(self, view, **kwargs):
+                self.sent.append((view, kwargs))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "ui"
+            root.mkdir()
+            (root / "skill.py").write_text(
+                '''"""UI skill."""
+
+
+class Skill:
+    """UI skill."""
+
+    def greet(self, ctx, name: str = "world") -> dict:
+        """Send a greeting and return the name."""
+        ctx.ui({"type": "text", "source": {"default": f"hi {name}"}})
+        return {"name": name}
+'''
+            )
+            provider = SkillsProvider([str(Path(tmp))])
+            runtime = Runtime()
+            result = asyncio.run(
+                provider.execute(
+                    skill="ui",
+                    script="greet",
+                    args=[],
+                    params={"name": "Alice"},
+                    context=AgentContext(metadata={"skill_runtime": runtime}),
+                )
+            )
+            self.assertEqual(result["data"], {"name": "Alice"})
+            self.assertEqual(len(runtime.sent), 1)
+            parameters = provider.get("ui").spec.interface["methods"]["greet"]["parameters"]
+            self.assertEqual([parameter["name"] for parameter in parameters], ["name"])
 
     def test_python_skill_exports_to_classic_skill_md(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

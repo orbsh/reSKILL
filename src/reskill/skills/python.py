@@ -19,6 +19,8 @@ from pathlib import Path
 from typing import Any, get_type_hints
 
 from reskill.core.ext.skill import SkillNotFound, SkillSpec
+from reskill.skills.context import SkillCtx
+from reskill.skills.runtime import CURRENT_RUNTIME
 
 from .base import SkillFormatError
 
@@ -99,7 +101,7 @@ def _interface(cls: type) -> dict[str, Any]:
             hints = {}
         parameters = []
         for pname, param in sig.parameters.items():
-            if pname in {"self", "cls"}:
+            if pname in {"self", "cls", "ctx"}:
                 continue
             annotation = hints.get(pname, param.annotation)
             parameters.append(
@@ -275,7 +277,7 @@ class PythonSkill:
             hints = get_type_hints(method)
         except Exception:  # noqa: BLE001 - annotations are optional
             hints = {}
-        call_args = list(args)
+        call_args: list[Any] = list(args)
         call_params = dict(params)
         argv = call_params.pop("argv", None)
         if isinstance(argv, list):
@@ -285,10 +287,25 @@ class PythonSkill:
                 call_params[key] = _coerce(value, hints.get(key, signature.parameters[key].annotation))
 
         try:
-            if inspect.iscoroutinefunction(method):
-                result = _run_coroutine_sync(method(*call_args, **call_params))
-            else:
-                result = method(*call_args, **call_params)
+            runtime = None
+            getter = getattr(context, "get_metadata", None)
+            if callable(getter):
+                runtime = getter("skill_runtime")
+            token = CURRENT_RUNTIME.set(runtime)
+            try:
+                ctx_param = signature.parameters.get("ctx")
+                if ctx_param is not None:
+                    positional = list(signature.parameters.values())
+                    if positional and positional[0].name == "ctx":
+                        call_args.insert(0, SkillCtx(runtime))
+                    else:
+                        call_params["ctx"] = SkillCtx(runtime)
+                if inspect.iscoroutinefunction(method):
+                    result = _run_coroutine_sync(method(*call_args, **call_params))
+                else:
+                    result = method(*call_args, **call_params)
+            finally:
+                CURRENT_RUNTIME.reset(token)
         except Exception as exc:  # noqa: BLE001 - method errors are part of the result
             return {"data": None, "error": str(exc), "code": -1}
 

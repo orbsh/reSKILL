@@ -61,11 +61,11 @@
 - [ ] `h.text(format="md")` 的 markdown 消息
 - [ ] 工具调用状态节点
 - [ ] 表单 island（提交、禁用、错误、完成）
-- [ ] 阻塞式表单 tool call：pending invocation + 按 turn/tool-call 的 future 与 resume（不属于非阻塞表单契约）
+- [x] Python 技能阻塞表单：`ctx.wait_ui()` 发出表单，tool 线程停在 future 上，提交后带 values 恢复
+- [x] 同步技能结果 → 节点（provider、model、chat adapter 的 `views` 桥接）
 - [ ] 表格节点
 - [ ] 图表 canvas island
 - [ ] 图片节点
-- [ ] 技能同步结果 → 节点
 - [ ] 旧 block → 节点迁移器
 - [ ] 历史消息只读渲染
 

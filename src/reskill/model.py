@@ -7,6 +7,7 @@ engine: `LLMAgent.arun()` yields core events, and each content event becomes one
 
 from __future__ import annotations
 
+import json
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from typing import Any
@@ -15,9 +16,16 @@ from .core.config import AgentConfig, LLMConfig
 from .core.config import settings as core_settings
 from .core.context import AgentContext
 from .core.engine import create_agent
-from .core.events import RunContentEvent
+from .core.events import RunContentEvent, ToolCallCompletedEvent
 
-__all__ = ["ReskillModel", "Turn"]
+__all__ = ["ReskillModel", "SkillViewsEvent", "Turn"]
+
+
+@dataclass(frozen=True)
+class SkillViewsEvent:
+    """A skill result carried frontend nodes; the chat adapter places them."""
+
+    views: list[Any]
 
 
 @dataclass(frozen=True)
@@ -66,19 +74,52 @@ class ReskillModel:
         self.include_history = (
             not core_settings.memory.enabled if include_history is None else include_history
         )
+        # Set by the chat page for the current turn. It is deliberately opaque here: the model
+        # layer only hands it to the skill execution context; skill/chat knows what it means.
+        self.runtime: Any = None
 
-    async def reply(self, context: list[Turn]) -> AsyncIterator[str]:
-        """Yield assistant text as the engine produces it."""
+    def bind_runtime(self, runtime: Any) -> None:
+        """Attach the per-turn skill runtime (blocking forms and view placement)."""
+        self.runtime = runtime
+
+    async def reply(self, context: list[Turn]) -> AsyncIterator[Any]:
+        """Yield assistant text, plus skill view events for the chat adapter."""
         if not context or context[-1].role != "user":
             return
         prompt = context[-1].text
         if self.include_history and len(context) > 1:
             prompt = f"{_transcript(context[:-1])}\n\nuser: {prompt}"
+        metadata: dict[str, Any] = {}
+        if self.runtime is not None:
+            metadata["skill_runtime"] = self.runtime
         agent = self.factory(
             llm=self.llm,
             agent_config=self.agent_config,
-            context=AgentContext(user_id=self.user_id, session_id=self.session_id),
+            context=AgentContext(
+                user_id=self.user_id,
+                session_id=self.session_id,
+                metadata=metadata,
+            ),
         )
         async for event in agent.arun(prompt, user_id=self.user_id, session_id=self.session_id):
             if isinstance(event, RunContentEvent) and event.content:
                 yield event.content
+            elif isinstance(event, ToolCallCompletedEvent):
+                views = _views_of(event.tool)
+                if views:
+                    yield SkillViewsEvent(views)
+
+
+def _views_of(tool: Any) -> list[Any] | None:
+    """Frontend nodes in a skill tool result, or None for every other tool result."""
+    result = getattr(tool, "result", None)
+    if not isinstance(result, str):
+        return None
+    try:
+        payload = json.loads(result)
+    except (TypeError, ValueError):
+        return None
+    views = payload.get("views") if isinstance(payload, dict) else None
+    if not isinstance(views, list) or not views:
+        return None
+    return views

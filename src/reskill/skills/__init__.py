@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from .base import LoadedSkill, SkillFormat, SkillFormatConflictError, SkillFormatError
 from .classic import ClassicSkill, ClassicSkillFormat
+from .context import SkillCtx
 from .export import export_python_skill
 from .markers import CGI_MARKERS
 from .provider import SkillsProvider
@@ -18,6 +19,7 @@ from .registry import (
     register_skill_format,
     reset_skill_formats,
 )
+from .runtime import ask
 
 __all__ = [
     "CGI_MARKERS",
@@ -26,11 +28,13 @@ __all__ = [
     "LoadedSkill",
     "PythonSkill",
     "PythonSkillFormat",
+    "SkillCtx",
     "SkillFormat",
     "SkillFormatConflictError",
     "SkillFormatError",
     "SkillsProvider",
     "available_formats",
+    "ask",
     "detect_format",
     "export_python_skill",
     "island",

@@ -12,6 +12,7 @@ from reskill.core.ext.skill import SkillNotFound, SkillSpec
 from reskill.core.ext.tools import ToolSpec
 
 from .base import SkillFormat, SkillFormatConflictError, SkillFormatError
+from .jsonable import is_empty_result, jsonable
 from .registry import available_formats, detect_format
 
 logger = structlog.get_logger(__name__)
@@ -259,4 +260,6 @@ class SkillsProvider:
             return json.dumps({"error": str(exc), "code": -1})
         if task_id is not None and isinstance(result, dict):
             result.setdefault("task_id", task_id)
-        return json.dumps(result, ensure_ascii=False)
+        if is_empty_result(result):
+            return ""
+        return json.dumps(jsonable(result), ensure_ascii=False)
