@@ -115,6 +115,27 @@ An exception raised by a method is converted to:
 
 The Python format does not receive the agent `context` as a method argument. If a skill needs execution context, use a separate mechanism or a skill design that passes the needed values explicitly. Do not add a `ctx` parameter expecting the host to fill it.
 
+## Who receives the return value?
+
+A return value is data. The caller decides whether it goes to the LLM or to the frontend; the format does not inspect the value and route it automatically.
+
+- **Agent/tool path:** `run_skill_script` calls the provider and then `json.dumps(result)` before returning the tool result to the LLM. The value must be JSON-serializable. A reflux `Accrete` node, a bound callback, or a `Signal` cannot cross this path.
+- **Frontend/page path:** a page handler or an uplink calls the skill provider directly, receives `result["data"]`, and can return or insert `Accrete` nodes. The reflux host serializes those nodes to the browser. Inside a page draw, place an island with `h.island(...)`; after the draw, use `ctx.island(...)`.
+
+Do not expect one method to work as both a tool result and a page result. Keep the two shapes separate:
+
+```python
+def search(self, query: str) -> list[dict]:
+    """Return JSON data for the agent tool."""
+
+def search_cards(self, query: str) -> list[Accrete]:
+    """Return page nodes for the frontend; call during a page draw."""
+```
+
+`search_cards` is a normal Python method, not an island; its caller owns the page draw. If a tool calls it through `run_skill_script`, JSON serialization fails, which is the expected boundary rather than a routing feature. Use a private helper or call it only from the page/uplink that owns the view.
+
+The same distinction applies to errors: an exception becomes a JSON error envelope on the tool path, while a page handler can show the error in a slot or return an error node.
+
 ## The optional `SKILL_METADATA` module variable
 
 A module-level dictionary is merged into the generated metadata:
@@ -137,9 +158,16 @@ Only direct files are listed; subdirectories are not automatically exposed. Read
 
 ## Reflux islands
 
-`@skill.island` registers a reflux island from a trusted in-process Python skill:
+An island is a server-side view model with an identity, placed inside a page. The Python-format spelling has three parts:
+
+1. **Declare** the component with `@skill.island(name)`.
+2. **Place** it with `h.island(component, key=..., props=...)` while the page is being drawn.
+3. **Write later state** through the island's `scope`, usually with a `Signal`.
+
+### Declare
 
 ```python
+from reflux import signals
 from reflux.sdk import h
 from reskill.skills import skill
 
@@ -147,19 +175,75 @@ from reskill.skills import skill
 class Skill:
     """A skill with a greeting island."""
 
-    def greet(self, name: str = "world") -> dict:
-        return {"message": f"Hello, {name}!"}
-
-    @skill.island("skill-greeting")
+    @skill.island("greeting")
     def greeting(self, ctx, scope, props):
-        return h.text(f"Hello, {props.get('name', 'world')}!", id="skill-greeting")
+        note = signals.Signal(h.text("")).bind(scope / "note")
+
+        def submit(value):
+            note.value = h.text(f"Hello, {value.get('name', 'world')}!")
+
+        return h.frame(
+            h.loom(
+                h.input(tag="name", id="greeting-name"),
+                h.button("Greet"),
+                sink=submit,
+                submit=["enter", "button"],
+                id="greeting-form",
+            ),
+            h.text(source=note, id="greeting-note"),
+            id="greeting-island",
+        )
 ```
 
-An island method is collected only when a host `api` is available. The decorator itself is only a marker: `PythonSkill` discovers the marked method and calls `api.island(...)` during skill loading.
+The component signature is `(ctx, scope, props)`:
 
-Registration is two-stage. `api.island` does not mount anything immediately; it appends an `Island` declaration to the host contributions. `Contributions.apply(app)` later calls `app.island(...)` after `build_app` creates the reflux app, so the actual mount is deferred until the app exists.
+- `ctx` is the reflux delivery context for this connection;
+- `scope` is the `IslandScope` derived from the verified island key; use `scope / "name"` for per-instance slots;
+- `props` is the dict passed to `h.island`; it is not arbitrary state storage.
+
+The method must return an `Accrete` node. Returning `None` is an error. A `sink` may be a plain callable or a slot; a callback closure is allowed because the component is in-process.
+
+### Place during a page draw
+
+```python
+@api.page("/products", title="Products")
+def products(ctx, match):
+    return h.frame(
+        *skill.search_cards("cup"),
+        id="products-page",
+    )
+```
+
+`h.island` expands the component immediately and uses the current page delivery as its scope. It is therefore only valid while the page handler is building its tree.
+
+For a view emitted after the draw, such as an uplink handler appending a card after a tool result, use `ctx.island`:
+
+```python
+async def on_search(ctx, frame):
+    node = ctx.island(product_card, key="product:42", props={"card": card})
+    (ctx.slot / "results").append(node)
+```
+
+`h.island` and `ctx.island` differ only in where the delivery comes from; both produce the same ordinary `Accrete` tree. The frontend never sees an `island` wire type.
+
+### Registration is two-stage
+
+An island method is collected only when a host `api` is available. The decorator itself is only a marker: `PythonSkill` discovers the marked method and calls `api.island(...)` during skill loading. The marker sets both the reSKILL marker and the reflux marker so `h.island` accepts the component.
+
+`api.island` does not mount anything immediately; it appends an `Island` declaration to the host contributions. `Contributions.apply(app)` later calls `app.island(...)` after `build_app` creates the reflux app, so the actual mount is deferred until the app exists.
 
 An island method is excluded from `scripts`; it is a view registration, not a callable skill operation. Classic subprocess skills cannot use this decorator. This still requires the Python callable to live in the host process: a child process cannot hand the host's contribution list a live bound method without a bridge.
+
+### Keys, state, and lifecycle
+
+- `key` is business identity, not a counter: use `product:<id>` or `turn:<id>`. Two placements with the same key intentionally share one scope.
+- `props` is the initial data for the component. To survive a redraw, write values to `scope / "..."` or `.store(...)`; do not rely on the Python object being reconstructed.
+- A page owns the list. When a card/message/row leaves the tree, call `scope.dispose()` so its cells and views do not grow without bound.
+- Use `Signal(...).bind(scope / "name")` for writable state. If the value is not itself an `Accrete` node, give the signal a view before using it as a source.
+
+### Islands and the tool path
+
+An island is a frontend view, not a tool result. Do not return `h.island(...)` from a method that an agent calls through `run_skill_script`: the tool layer calls `json.dumps` on the result, and `Accrete`/callbacks are not JSON-serializable. Return JSON data for the tool path and place islands in the page path, as described in “Who receives the return value?”.
 
 ## Exporting to the classic format
 

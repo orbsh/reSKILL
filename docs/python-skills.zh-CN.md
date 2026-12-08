@@ -120,6 +120,27 @@ return {"data": None, "error": "order not found", "code": 3}
 
 Python 格式的方法不会收到 agent 的 `context` 参数。需要执行上下文时，用其他机制传值，或者把需要的字段显式作为方法参数。不要加一个期待宿主自动填充的 `ctx` 参数。
 
+## 返回值是给谁的？
+
+返回值只是数据。它给 LLM 还是给前端，由调用方决定；格式不会检查返回值再自动路由。
+
+- **agent/tool 路径**：`run_skill_script` 调用 provider，然后对结果执行 `json.dumps(result)`，再交给 LLM。返回值必须能 JSON 序列化。reflux `Accrete` 节点、bound callback、`Signal` 都不能走这条路径。
+- **前端/页面路径**：页面 handler 或 uplink 直接调用技能 provider，拿到 `result["data"]`，可以返回或插入 `Accrete` 节点。reflux 宿主把这些节点序列化到浏览器。页面绘制期间用 `h.island(...)`；绘制结束后用 `ctx.island(...)`。
+
+不要指望一个方法同时充当 tool result 和 page result。把两种形状分开：
+
+```python
+def search(self, query: str) -> list[dict]:
+    """给 agent tool 返回 JSON 数据。"""
+
+def search_cards(self, query: str) -> list[Accrete]:
+    """给前端返回页面节点；在页面绘制期间调用。"""
+```
+
+`search_cards` 是普通 Python 方法，不是 island；页面绘制由它的调用方负责。如果通过 `run_skill_script` 调用它，JSON 序列化会失败；这是预期边界，不是自动路由。用私有 helper，或者只在拥有视图的 page/uplink 里调用它。
+
+错误也是同一套区分：tool 路径把异常变成 JSON 错误信封；页面路径可以把错误写入 slot，或返回错误节点。
+
 ## 可选的 `SKILL_METADATA`
 
 模块级字典会合并进生成的 metadata：
@@ -142,9 +163,16 @@ skills/orders/references/schema.md
 
 ## Reflux island
 
-`@skill.island` 从受信任的进程内 Python 技能注册 reflux island：
+island 是带身份的服务端视图模型，放在页面里。Python 格式分三部分：
+
+1. **声明**组件：`@skill.island(name)`。
+2. **放置**：页面绘制期间用 `h.island(component, key=..., props=...)`。
+3. **更新状态**：通过 island 的 `scope` 写后续状态，通常用 `Signal`。
+
+### 声明
 
 ```python
+from reflux import signals
 from reflux.sdk import h
 from reskill.skills import skill
 
@@ -152,19 +180,75 @@ from reskill.skills import skill
 class Skill:
     """带问候 island 的技能。"""
 
-    def greet(self, name: str = "world") -> dict:
-        return {"message": f"Hello, {name}!"}
-
-    @skill.island("skill-greeting")
+    @skill.island("greeting")
     def greeting(self, ctx, scope, props):
-        return h.text(f"Hello, {props.get('name', 'world')}!", id="skill-greeting")
+        note = signals.Signal(h.text("")).bind(scope / "note")
+
+        def submit(value):
+            note.value = h.text(f"Hello, {value.get('name', 'world')}!")
+
+        return h.frame(
+            h.loom(
+                h.input(tag="name", id="greeting-name"),
+                h.button("Greet"),
+                sink=submit,
+                submit=["enter", "button"],
+                id="greeting-form",
+            ),
+            h.text(source=note, id="greeting-note"),
+            id="greeting-island",
+        )
 ```
 
-只有宿主传入 `api` 时 island 方法才会被收集。装饰器本身只是标记：`PythonSkill` 发现带标记的方法，在技能加载时调用 `api.island(...)`。
+组件签名是 `(ctx, scope, props)`：
 
-注册是两阶段的。`api.island` 不会立刻挂载任何东西；它把一条 `Island` 声明追加到宿主 contributions。`build_app` 创建 reflux app 后，`Contributions.apply(app)` 才调用 `app.island(...)`，所以真正的挂载延迟到 app 存在之后。
+- `ctx`：当前连接对应的 reflux delivery context；
+- `scope`：由已验证 island key 推出的 `IslandScope`；每个实例的 slot 用 `scope / "name"`；
+- `props`：传给 `h.island` 的 dict，不是任意状态存储。
+
+方法必须返回 `Accrete` 节点；返回 `None` 是错误。`sink` 可以是普通 callable 或 slot；组件在进程内，所以闭包 callback 可以使用。
+
+### 在页面绘制期间放置
+
+```python
+@api.page("/products", title="Products")
+def products(ctx, match):
+    return h.frame(
+        *skill.search_cards("cup"),
+        id="products-page",
+    )
+```
+
+`h.island` 会立即展开组件，并把当前页面 delivery 作为 scope。因此它只能在页面 handler 构建节点树时使用。
+
+绘制结束后才产生的视图，例如 uplink handler 在工具结果之后追加卡片，用 `ctx.island`：
+
+```python
+async def on_search(ctx, frame):
+    node = ctx.island(product_card, key="product:42", props={"card": card})
+    (ctx.slot / "results").append(node)
+```
+
+`h.island` 和 `ctx.island` 的区别只是 delivery 从哪里来；两者都产生普通的 `Accrete` 树。前端永远看不到 `island` 这种 wire 类型。
+
+### 注册是两阶段的
+
+只有宿主传入 `api` 时 island 方法才会被收集。装饰器本身只是标记：`PythonSkill` 发现带标记的方法，在技能加载时调用 `api.island(...)`。标记同时设置 reSKILL 标记和 reflux 标记，这样 `h.island` 才能接受这个组件。
+
+`api.island` 不会立刻挂载任何东西；它把一条 `Island` 声明追加到宿主 contributions。`build_app` 创建 reflux app 后，`Contributions.apply(app)` 才调用 `app.island(...)`，所以真正的挂载延迟到 app 存在之后。
 
 island 方法不会进入 `scripts`；它是视图注册，不是可调用的技能操作。经典子进程技能不能使用这个装饰器。这仍然要求 Python callable 位于宿主进程内：子进程如果不做桥接，无法把活的 bound method 交给宿主的 contribution 列表。
+
+### Key、状态与生命周期
+
+- `key` 是业务身份，不是计数器：用 `product:<id>` 或 `turn:<id>`。相同 key 的两次放置会刻意共享一个 scope。
+- `props` 是组件的初始数据。重绘后要保留的值写到 `scope / "..."` 或 `.store(...)`，不要依赖 Python 对象被重建。
+- 列表归页面所有。卡片/消息/行离开节点树时调用 `scope.dispose()`，否则 cells 和 views 会持续增长。
+- 可写状态用 `Signal(...).bind(scope / "name")`。如果值本身不是 `Accrete` 节点，先给 signal 一个 view，再把它当 source 用。
+
+### island 与 tool 路径
+
+island 是前端视图，不是 tool result。不要在 agent 通过 `run_skill_script` 调用的方法里返回 `h.island(...)`：tool 层会对结果执行 `json.dumps`，`Accrete`/callbacks 不能 JSON 序列化。tool 路径返回 JSON 数据，页面路径放置 island，见前文“返回值是给谁的？”。
 
 ## 导出为经典格式
 
