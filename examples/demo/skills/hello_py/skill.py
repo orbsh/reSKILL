@@ -1,6 +1,6 @@
 """A trusted Python skill.
 
-Its class docstring is the skill description; public methods become operations. `@skill.island` is
+Its class docstring is the skill description; methods marked with `@skill` become operations. `@skill.island` is
 only a registration marker: the built-in `skills` extension mounts the bound method on the reflux app.
 """
 
@@ -11,9 +11,11 @@ from reflux.sdk import h
 from reskill.skills import skill
 
 
-class Skill:
+@skill
+class HelloSkill:
     """Greet a person and show a small greeting island."""
 
+    @skill
     def greet(self, name: str = "world") -> dict:
         """Return a greeting for `name`."""
         return {"message": f"Hello, {name}!"}

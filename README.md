@@ -125,7 +125,7 @@ The provider detects the type first, then loads the directory with the matching 
 
 The CGI/PHP format is an extension-owned format (`extensions/cgi`), not code inside `skills`. It claims only `skill.php`; the entry name is configured as `[extension.cgi] entry = "skill.php"`. Enable `cgi` before `skills_tree` or `skills`; the format extension only registers the format and does not edit the provider. `skill.php` can `require` existing project code; reSKILL passes `RESKILL_PROJECT_ROOT` and `RESKILL_SKILL_DIR`. When `SKILL.md` and `skill.php` coexist, the entrypoint wins and `SKILL.md` supplies metadata.
 
-For the Python format, the class name prefers `Skill`; otherwise the first public class is used. The class docstring is the description, and public methods plus type annotations generate the interface. More formats can be registered from an extension with `api.skill_format(...)`; the format interface is only `detect(directory)` and `load(directory)`.
+For the Python format, the class must be marked with `@skill` (or `@expose`); its name is free and exactly one marked class is allowed. The class docstring is the description, and marked methods plus type annotations generate the interface; unmarked methods are ignored. More formats can be registered from an extension with `api.skill_format(...)`; the format interface is only `detect(directory)` and `load(directory)`.
 
 The tree exposes `discover_skills`, `get_skill_instructions`, `get_skill_reference`, and `run_skill_script` tools. `discover_skills` uses SQLite FTS5 BM25 and falls back to in-memory substring matching for short queries. Configure it under `[extension.skills_tree]`:
 
@@ -182,7 +182,8 @@ Python skills can also use `@skill.island`, but only inside a trusted in-process
 ```python
 from reskill.skills import skill
 
-class Skill:
+@skill
+class OrderSkill:
     """Order operations."""
 
     @skill.island("shipping")

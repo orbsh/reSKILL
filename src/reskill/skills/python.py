@@ -24,7 +24,18 @@ from reskill.skills.runtime import CURRENT_RUNTIME
 
 from .base import SkillFormatError
 
-__all__ = ["PythonSkill", "PythonSkillFormat", "island", "skill"]
+__all__ = ["PythonSkill", "PythonSkillFormat", "expose", "island", "skill"]
+
+
+def expose(obj: Any) -> Any:
+    """Mark a class or method as part of the Python skill surface.
+
+    The Python format no longer guesses from the class name or from "public" methods: a class must
+    carry this marker and every executable method must carry it too. A module with an unmarked class
+    or method is not indexed.
+    """
+    setattr(obj, "__reskill_expose__", True)
+    return obj
 
 
 def _mark_island(fn: Any, name: str) -> Any:
@@ -56,6 +67,11 @@ class _SkillNamespace:
     """Allow the `@skill.island(...)` spelling inside a Python skill."""
 
     island = staticmethod(island)
+    expose = staticmethod(expose)
+
+    def __call__(self, obj: Any) -> Any:
+        """Use `@skill` on a class or method as the expose marker."""
+        return expose(obj)
 
 
 skill = _SkillNamespace()
@@ -92,6 +108,8 @@ def _method_doc(method: Any) -> str:
 def _interface(cls: type) -> dict[str, Any]:
     methods: dict[str, Any] = {}
     for name, raw in inspect.getmembers(cls, predicate=inspect.isfunction):
+        if not getattr(raw, "__reskill_expose__", False):
+            continue
         if name.startswith("_") or name in {"execute"}:
             continue
         sig = inspect.signature(raw)
@@ -342,11 +360,15 @@ class PythonSkillFormat:
             for value in vars(module).values()
             if inspect.isclass(value) and value.__module__ == module_name
         ]
-        cls = next((value for value in classes if value.__name__ == "Skill"), None)
-        if cls is None:
-            cls = next((value for value in classes if not value.__name__.startswith("_")), None)
-        if cls is None:
-            raise SkillFormatError(f"{path}: no public class found")
+        marked = [value for value in classes if getattr(value, "__reskill_expose__", False)]
+        if not marked:
+            raise SkillFormatError(
+                f"{path}: no class marked with @skill (or @expose) found"
+            )
+        if len(marked) > 1:
+            names = ", ".join(value.__name__ for value in marked)
+            raise SkillFormatError(f"{path}: multiple classes marked with @skill: {names}")
+        cls = marked[0]
         try:
             return PythonSkill(directory, module, cls, api=api)
         except Exception as exc:

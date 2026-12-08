@@ -12,6 +12,7 @@ from reskill.skills import (
     ClassicSkillFormat,
     PythonSkillFormat,
     SkillFormatConflictError,
+    SkillFormatError,
     SkillsProvider,
     detect_format,
     export_python_skill,
@@ -86,15 +87,21 @@ class TestPythonSkills(SkillFormatCase):
         (root / "skill.py").write_text(
             '''"""Order operations."""
 
-from reskill.skills import island
+from reskill.skills import island, skill
 
 
-class Skill:
+@skill
+class OrderSkill:
     """Order operations."""
 
+    @skill
     def quote(self, item_id: str) -> dict:
         """Quote an item."""
         return {"item_id": item_id}
+
+    def helper(self) -> str:
+        """Not a skill operation."""
+        return "helper"
 
     @island("shipping")
     def shipping(self, ctx, scope, props):
@@ -133,6 +140,16 @@ class Skill:
         self.assertEqual(card.__reskill_island__, "product_card")
         self.assertEqual(card.__reflux_island__, "product_card")
 
+    def test_python_skill_requires_a_marked_class(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "plain"
+            root.mkdir()
+            (root / "skill.py").write_text(
+                'class PlainSkill:\n    """No marker."""\n\n    def run(self) -> str:\n        return "no"\n'
+            )
+            with self.assertRaises(SkillFormatError):
+                PythonSkillFormat().load(root)
+
     def test_python_skill_registers_its_islands_with_the_host_api(self) -> None:
         class FakeAPI:
             def __init__(self) -> None:
@@ -162,13 +179,19 @@ class Skill:
                 '''"""Card skill."""
 
 
-class Skill:
+from reskill.skills import skill
+
+
+@skill
+class CardSkill:
     """Card skill."""
 
+    @skill
     def cards(self) -> dict:
         """Return a card."""
         return {"count": 1}
 
+    @skill
     def only_ui(self) -> None:
         """Return nothing; the UI was sent separately."""
         return None
@@ -194,12 +217,14 @@ class Skill:
             root.mkdir()
             (root / "skill.py").write_text(
                 '''"""Ask skill."""
-from reskill.skills import ask
+from reskill.skills import ask, skill
 
 
-class Skill:
+@skill
+class AskSkill:
     """Ask skill."""
 
+    @skill
     def need_name(self) -> dict:
         """Ask for a name."""
         return {"answer": ask(["name"])}
@@ -234,9 +259,14 @@ class Skill:
                 '''"""UI skill."""
 
 
-class Skill:
+from reskill.skills import skill
+
+
+@skill
+class UISkill:
     """UI skill."""
 
+    @skill
     def greet(self, ctx, name: str = "world") -> dict:
         """Send a greeting and return the name."""
         ctx.send_ui({"type": "text", "source": {"default": f"hi {name}"}})

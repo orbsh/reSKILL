@@ -121,7 +121,7 @@ class TestSkillsTree(unittest.TestCase):
         leaf = self.root / "python_leaf"
         leaf.mkdir(parents=True)
         (leaf / "skill.py").write_text(
-            'class Skill:\n    """Python leaf."""\n\n    def greet(self) -> str:\n        return "hi"\n',
+            'from reskill.skills import skill\n\n@skill\nclass Skill:\n    """Python leaf."""\n\n    @skill\n    def greet(self) -> str:\n        return "hi"\n',
             encoding="utf-8",
         )
         provider = SkillsTreeProvider(

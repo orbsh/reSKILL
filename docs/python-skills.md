@@ -27,14 +27,16 @@ The directory name is the skill name. A skill name must be unique in the provide
 ## Minimal skill
 
 ```python
-"""Look up an order and return its status."""
-
 from __future__ import annotations
 
+from reskill.skills import skill
 
-class Skill:
+
+@skill
+class OrderLookup:
     """Look up orders by their public order id."""
 
+    @skill
     def lookup(self, order_id: str, limit: int = 1) -> dict:
         """Return the matching order rows.
 
@@ -51,21 +53,26 @@ class Skill:
 
 The class docstring is the skill description. Its first line is what the provider shows in the catalog and what `skills_tree` uses for discovery. A method docstring becomes part of the generated instructions.
 
-The loader picks the class named `Skill`; if it is absent, it picks the first public class. A module with no public class cannot be loaded.
+The loader only considers classes marked with `@skill` (or `@expose`), and only methods marked the same way become operations. There is no class-name convention: `Skill`, `ProductSearch`, or any other name works. A module with no marked class, or with more than one marked class, cannot be loaded. A class may also be marked with `@skill.expose`; the three spellings set the same marker.
 
 ## Operations and method discovery
 
-Every public method is an executable operation except names starting with `_` and the reserved name `execute`. The generated `SkillSpec` exposes methods as `scripts`; `run_skill_script` calls one of them.
+Every method marked with `@skill` is an executable operation, unless its name starts with `_` or is the reserved name `execute`. Unmarked methods are ordinary Python helpers and do not appear in `SkillSpec.scripts` or the generated interface. The provider exposes marked methods as `scripts`; `run_skill_script` calls one of them.
 
-Use `run` as the default operation when a skill has several methods:
+Use `run` as the default operation when a skill has several marked methods:
 
 ```python
-class Skill:
+@skill
+class OrderSkills:
+    """Order operations."""
+
+    @skill
     def run(self, query: str) -> dict: ...
+    @skill
     def explain(self, query: str) -> dict: ...
 ```
 
-If `script_path` is omitted, the runtime chooses `run` when it exists; otherwise it chooses the only public method. With several methods and no `run`, pass the method name explicitly.
+If `script_path` is omitted, the runtime chooses `run` when it exists; otherwise it chooses the only marked method. With several methods and no `run`, pass the method name explicitly.
 
 Methods may be synchronous or asynchronous. Async methods are awaited by the runtime and are safe to use when the skill needs an async client.
 
@@ -74,12 +81,14 @@ Methods may be synchronous or asynchronous. Async methods are awaited by the run
 A script method that declares a parameter named `ctx` receives a `SkillCtx` from the runtime. The parameter is injected; it is hidden from the generated interface and tool schema:
 
 ```python
-from reskill.skills import SkillCtx
+from reskill.skills import SkillCtx, skill
 
 
-class Skill:
+@skill
+class ProductSearch:
     """Product operations."""
 
+    @skill
     def search(self, ctx: SkillCtx, query: str = "") -> list[dict]:
         cards = self._query(query)
         for card in cards:
@@ -196,7 +205,7 @@ A module-level dictionary is merged into the generated metadata:
 SKILL_METADATA = {"owner": "company", "version": "1.2.0"}
 ```
 
-The runtime adds `format="python"`, `class="Skill"`, and an `islands` list when applicable. Keep business metadata small; descriptions belong in the class/method docstrings.
+The runtime adds `format="python"`, `class="<marked class>"`, and an `islands` list when applicable. Keep business metadata small; descriptions belong in the class/method docstrings.
 
 ## References
 
@@ -224,7 +233,8 @@ from reflux.sdk import h
 from reskill.skills import skill
 
 
-class Skill:
+@skill
+class GreetingSkill:
     """A skill with a greeting island."""
 
     @skill.island("greeting")
@@ -615,8 +625,8 @@ Do not assume `from reskill.utils import query` exists; it does not.
 ## Checklist for a new skill
 
 1. Create `<skill-name>/skill.py`; do not add `SKILL.md` in the same directory.
-2. Add a class named `Skill` with a one-line class docstring.
-3. Expose public methods with typed parameters and defaults.
+2. Add a class marked with `@skill` and a one-line class docstring.
+3. Mark each executable method with `@skill`; add typed parameters and defaults.
 4. Return data directly or return an explicit `data`/`error`/`code` envelope.
 5. Put reference files directly under `references/`.
 6. Mark reflux UI methods with `@skill.island`; do not expect them in `scripts`.

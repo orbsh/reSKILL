@@ -319,9 +319,14 @@ The answer is therefore: **no direct binding; a small, generic view adapter is r
 **`skill.py` is already a built-in Python format.** A class, its docstring, method docstrings, and type annotations are enough to generate the catalog, parameter schema, and LLM prompt:
 
 ```python
-class Skill:
+from reskill.skills import skill
+
+
+@skill
+class OrderSkill:
     """Order operations."""
 
+    @skill
     def quote(self, item_id: str) -> dict:
         """Quote an item."""
 
@@ -330,7 +335,7 @@ class Skill:
         """The shipping form."""
 ```
 
-The built-in `reskill/extensions/skills` detects the directory first: `skill.py` → Python format, `SKILL.md`/`skill.md` → classic format; both present is a configuration error, not a priority guess. Python classes execute in this process, suitable for trusted first-party skills; the classic format remains a subprocess, suitable for third-party/language-neutral skills. The two cannot each own half of a directory: there must be one source of truth. A `skill.py` class name prefers `Skill`; otherwise the first public class is used; public methods generate `SkillSpec.scripts` and `interface`. See [`python-skills.md`](python-skills.md) for the full authoring guide, including `reskill.utils`.
+The built-in `reskill/extensions/skills` detects the directory first: `skill.py` → Python format, `SKILL.md`/`skill.md` → classic format; both present is a configuration error, not a priority guess. Python classes execute in this process, suitable for trusted first-party skills; the classic format remains a subprocess, suitable for third-party/language-neutral skills. The two cannot each own half of a directory: there must be one source of truth. The loader only considers a class marked with `@skill` (or `@expose`), and only marked methods become `SkillSpec.scripts` and `interface`; an unmarked class or method is ignored. See [`python-skills.md`](python-skills.md) for the full authoring guide, including `reskill.utils`.
 
 The CGI/PHP format is an extension-owned format at `extensions/cgi`, not code in `skills`. Only `skill.php` is supported; the entry name is configured as `[extension.cgi] entry = "skill.php"`. `SKILL.md` supplies metadata/instructions, and the entrypoint wins over classic. Enable `cgi` before `skills`/`skills_tree` so the provider sees the format during scanning. `skill.php` can require existing project code and expose only selected operations; it runs as a subprocess with CGI variables, a JSON payload on stdin, and `RESKILL_PROJECT_ROOT` / `RESKILL_SKILL_DIR`. PHP runtime installation and `php-cgi` availability are outside reSKILL. See [`php-skills.md`](php-skills.md) for the complete usage guide.
 
@@ -341,7 +346,9 @@ Python-format `@skill.island` is implemented, but it is only a **registration ma
 ```python
 from reskill.skills import skill
 
-class Skill:
+
+@skill
+class OrderSkill:
     """Order operations."""
 
     @skill.island("shipping")

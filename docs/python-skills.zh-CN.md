@@ -27,14 +27,16 @@ Python 格式面向受信任的第一方代码，不适合不受信任的第三�
 ## 最小技能
 
 ```python
-"""查询订单并返回状态。"""
-
 from __future__ import annotations
 
+from reskill.skills import skill
 
-class Skill:
+
+@skill
+class OrderLookup:
     """按公开订单号查询订单。"""
 
+    @skill
     def lookup(self, order_id: str, limit: int = 1) -> dict:
         """返回匹配的订单行。
 
@@ -51,26 +53,26 @@ class Skill:
 
 类 docstring 是技能描述。第一行会进入 provider 的 catalog，也是 `skills_tree` 做发现时使用的描述。方法 docstring 会进入自动生成的 instructions。
 
-loader 优先选择名为 `Skill` 的类；没有时选择第一个公开类。没有公开类的模块无法加载。
+loader 只考虑用 `@skill`（或 `@expose`）标记的类，只有同样标记的方法才会成为操作。没有类名约定：`Skill`、`ProductSearch` 或其他名字都可以。没有标记类、或标记了多个类的模块无法加载。类也可以写成 `@skill.expose`；三种写法设置同一个标记。
 
 ## 操作与方法发现
 
-除以下情况外，所有公开方法都是可执行操作：
+用 `@skill` 标记的方法才是可执行操作；名字以 `_` 开头或保留名 `execute` 除外。没有标记的方法只是普通 Python 辅助方法，不会出现在 `SkillSpec.scripts` 或生成的 interface 里。provider 把这些标记方法放进 `scripts`，`run_skill_script` 调用其中一个。
 
-- 名字以 `_` 开头的方法不暴露；
-- 保留名 `execute` 不暴露。
-
-生成后的 `SkillSpec` 把这些方法放进 `scripts`，`run_skill_script` 调用其中一个。
-
-技能有多个方法时，用 `run` 作为默认操作：
+技能有多个标记方法时，用 `run` 作为默认操作：
 
 ```python
-class Skill:
+@skill
+class OrderSkills:
+    """订单操作。"""
+
+    @skill
     def run(self, query: str) -> dict: ...
+    @skill
     def explain(self, query: str) -> dict: ...
 ```
 
-不传 `script_path` 时，运行时优先选 `run`；没有 `run` 且只有一个公开方法时选那个方法。有多个方法又没有 `run` 时，必须显式传方法名。
+不传 `script_path` 时，运行时优先选 `run`；没有 `run` 且只有一个标记方法时选那个方法。有多个方法又没有 `run` 时，必须显式传方法名。
 
 方法可以是同步或异步的。异步方法会被运行时 await；需要异步客户端时可以用异步方法。
 
@@ -79,12 +81,14 @@ class Skill:
 声明名为 `ctx` 参数的脚本方法会收到运行时注入的 `SkillCtx`。这个参数不会进入生成的 interface 和 tool schema：
 
 ```python
-from reskill.skills import SkillCtx
+from reskill.skills import SkillCtx, skill
 
 
-class Skill:
+@skill
+class ProductSearch:
     """商品操作。"""
 
+    @skill
     def search(self, ctx: SkillCtx, query: str = "") -> list[dict]:
         cards = self._query(query)
         for card in cards:
@@ -201,7 +205,7 @@ def search(self, ctx: SkillCtx, query: str = "") -> list[dict]:
 SKILL_METADATA = {"owner": "company", "version": "1.2.0"}
 ```
 
-运行时会额外加入 `format="python"`、`class="Skill"`，有 island 时加入 `islands`。业务 metadata 保持精简；描述放在类/方法 docstring。
+运行时会额外加入 `format="python"`、`class="<标记类>"`，有 island 时加入 `islands`。业务 metadata 保持精简；描述放在类/方法 docstring。
 
 ## References
 
@@ -229,8 +233,9 @@ from reflux.sdk import h
 from reskill.skills import skill
 
 
-class Skill:
-    """带问候 island 的技能。"""
+@skill
+class GreetingSkill:
+    """带 greeting island 的技能。"""
 
     @skill.island("greeting")
     def greeting(self, ctx, scope, props):
@@ -620,8 +625,8 @@ from reskill.utils.iceberg import load_iceberg_table
 ## 新技能检查清单
 
 1. 创建 `<skill-name>/skill.py`；不要在同一目录放 `SKILL.md`。
-2. 加一个名为 `Skill` 的类，写一行类 docstring。
-3. 公开方法使用类型注解和默认值。
+2. 加一个用 `@skill` 标记的类，写一行类 docstring。
+3. 每个可执行方法加 `@skill` 标记，使用类型注解和默认值。
 4. 直接返回数据，或返回显式的 `data`/`error`/`code` 信封。
 5. 参考文件直接放在 `references/` 下。
 6. reflux UI 方法用 `@skill.island` 标记；不要期待它出现在 `scripts`。

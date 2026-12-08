@@ -125,7 +125,7 @@ provider 先做类型检测，再按格式加载；目录只能命中一个格�
 
 CGI/PHP 格式是扩展自带的格式（`extensions/cgi`），不在 `skills` 扩展里实现。它只认 `skill.php`；入口名配置为 `[extension.cgi] entry = "skill.php"`。启用 `cgi` 要先于 `skills_tree` 或 `skills`；格式扩展只注册格式，不改 provider。`skill.php` 可以 require 现有项目代码；reSKILL 会传 `RESKILL_PROJECT_ROOT` 和 `RESKILL_SKILL_DIR`。`SKILL.md` 与 `skill.php` 同时存在时，入口优先，`SKILL.md` 作为元数据。
 
-Python 格式的类名优先 `Skill`，否则取第一个公开类；类文档字符串是描述，公开方法和类型标注生成接口。更多格式可以在扩展里用 `api.skill_format(...)` 注册，接口只有 `detect(directory)` 和 `load(directory)` 两个方法。
+Python 格式的类必须用 `@skill`（或 `@expose`）标记；类名自由，且只允许一个标记类。类文档字符串是描述，标记方法和类型标注生成接口；未标记方法会被忽略。更多格式可以在扩展里用 `api.skill_format(...)` 注册，接口只有 `detect(directory)` 和 `load(directory)` 两个方法。
 
 树提供 `discover_skills`、`get_skill_instructions`、`get_skill_reference`、`run_skill_script` 四个工具。`discover_skills` 使用 SQLite FTS5 的 BM25，短查询退回内存子串匹配。配置写在 `[extension.skills_tree]`：
 
@@ -182,7 +182,8 @@ Python 技能也可以使用 `@skill.island`，但它只在受信任的进程内
 ```python
 from reskill.skills import skill
 
-class Skill:
+@skill
+class OrderSkill:
     """订单操作。"""
 
     @skill.island("shipping")

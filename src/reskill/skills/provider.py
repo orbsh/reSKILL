@@ -207,7 +207,7 @@ class SkillsProvider:
                 name="run_skill_script",
                 description=(
                     "Run a skill operation. For classic skills this executes a script; for Python "
-                    "skills it calls a public method. Pass args for positional values."
+                    "skills it calls a marked method. Pass args for positional values."
                 ),
                 parameters={
                     "type": "object",
