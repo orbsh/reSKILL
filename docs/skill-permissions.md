@@ -86,6 +86,16 @@ Registration happens in the extension's `register(api)` phase. Do not call `api.
 
 `skill.filter` is deliberately not in core's hook list and is not an exclusive hook. It does not need a dispatcher to exist at registration time; if no skill provider is installed, the handler is inert.
 
+### 3.1 Where `user_id` comes from
+
+There are three request surfaces, and an extension uses the one it participates in:
+
+- **Agent hooks** (`llm.system_prompt`, `llm.tools`, and the filter event): `ev.context` is an `AgentContext`; read `ev.context.user_id` (or the event's `user_id` property).
+- **Pages, uplinks, and islands**: the handler receives reflux's `Context`; read `ctx.user`. A region or island component reads `scope.ctx.user`.
+- **Startup**: `register(api)` has no request and no user. A permission decision cannot be made there; only the catalog scan belongs there.
+
+reflux sets `ctx.user` from the login seam. The auth extension's `AuthFlow.verify` returns `(True, user_id, info)`; reflux keeps `user_id` on the device and stores `info` as `ctx.session`. The current `ReskillModel` copies `ctx.user` into `AgentContext.user_id`, but it does not copy `ctx.session` into `AgentContext.metadata`. Therefore `user_id` is immediately available to a filter handler, while roles/tenant/entitlements carried in `ctx.session` need an explicit bridge into `AgentContext.metadata` (or a dedicated session field) if the filter must read them. Do not import the auth extension's internals.
+
 ## 4. Where the filter is applied
 
 ### 4.1 System prompt

@@ -86,6 +86,16 @@ async def visible_names(context, specs):
 
 `skill.filter` 故意不在 core 的 hook 名单里，也不是排他 hook。注册时不要求 dispatcher 已存在；如果没有技能 provider，handler 不执行。
 
+### 3.1 `user_id` 从哪里来
+
+扩展按自己参与的请求面取身份，共三种：
+
+- **Agent hooks**（`llm.system_prompt`、`llm.tools` 和 filter event）：`ev.context` 是 `AgentContext`，读 `ev.context.user_id`（或事件自己的 `user_id` property）；
+- **页面、uplink、island**：handler 收到 reflux 的 `Context`，读 `ctx.user`；region/island 组件读 `scope.ctx.user`；
+- **启动期**：`register(api)` 没有请求，也没有用户。权限判断不能在这里做；这里只属于 catalog 扫描。
+
+reflux 从 login seam 设置 `ctx.user`。auth 扩展的 `AuthFlow.verify` 返回 `(True, user_id, info)`；reflux 把 `user_id` 放在 device 上，把 `info` 存为 `ctx.session`。当前 `ReskillModel` 把 `ctx.user` 复制到 `AgentContext.user_id`，但**没有**把 `ctx.session` 复制到 `AgentContext.metadata`。所以 filter handler 可以立刻拿到 `user_id`；如果还要角色、租户或 entitlement，这些来自 `ctx.session` 的信息需要显式桥接到 `AgentContext.metadata`（或专门的 session 字段）。不要 import auth 扩展的内部实现。
+
 ## 4. 过滤作用的位置
 
 ### 4.1 System prompt
