@@ -24,7 +24,7 @@ Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2
 | View models | reflux `@app.island` | Each island has its own scope, signals, and lifecycle; it can be placed at any node position |
 | Agent | `reskill.core` | LLM tool loop, event stream, and session binding; no dependency on an HTTP framework |
 | Extensions | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.region` / `api.uplink` / `api.shell` / `api.login` / `api.skill_format`; chat, channel, layout, auth, cgi, skills_tree, and settings are themselves extensions |
-| Layout | `reskill/extensions/layout` (built-in) | Owns the shell: top navigation, body `nav` / `left` / `center` / `right` regions, empty regions collapsed |
+| Layout | `reskill/extensions/layout` (built-in) | Owns the shell: three-zone header (`nav` left, `status` center, `profile` right), body `left` / `center` / `right` columns; empty body regions collapsed; notification layer placement is configurable |
 | Channel | `reskill/extensions/channel` (built-in) | Persisted conversation list in `layout.left`; storage backend `sqlite` (default) or `postgres` |
 | Skills | `reskill/extensions/skills` (built-in) | Flat provider: `skill.py` / `SKILL.md` type detection, loading, and execution; Python skills can be exported to the classic format |
 | CGI format | `reskill/extensions/cgi` (built-in) | Extension-owned `SkillFormat`: only `skill.php`; CGI environment and JSON stdin; PHP runtime is external |
@@ -143,21 +143,39 @@ To use the flat provider instead, enable `skills` and disable `skills_tree`; the
 
 ## Layout and channel
 
-`layout` is the built-in shell: a navigation row, then a body with `left`, `center`, and `right`
-regions. A page is still written into reflux's `routes` slot in the center; the left and right
-regions are list slots (`layout.left`, `layout.right`) that features append to. An empty region has
-no visible content.
+`layout` is the built-in shell: a three-zone header over a body with `left`, `center`, and `right`
+regions. The header is one row:
 
-An extension contributes an island without owning the shell:
+- `nav` (left) — navigation;
+- `status` (center) — status / notification content;
+- `profile` (right) — profile, configuration, and the notification button.
+
+A page is still written into reflux's `routes` slot in the center; the left and right body regions
+are list slots (`layout.left`, `layout.right`) that features append to. An empty body region has no
+visible content.
+
+An extension contributes an island without owning the shell. The new header areas are `status` and
+`profile`; `settings` now lives in `profile`:
 
 ```python
-@api.region("left", key="channel")
-def channel_region(scope, props):
+@api.region("status", key="turn")
+def turn_status(scope, props):
     return h.frame(...)
 ```
 
-The layout places the island; it never writes, clears, or replaces another extension's slot. Use
-`ctx.slot("layout.left").append(...)` when a feature needs to add a second island at page-draw time;
+Notification content is a separate `notification` region. The layout places it according to
+`[extension.layout]`:
+
+```toml
+[extension.layout]
+notification_position = "floating"  # floating (default) or header
+```
+
+`floating` puts the `notification` contributions in a fixed layer beside the header; `header` puts
+them inside the header's `status` zone. The layout owns only the placement: a notification extension
+contributes the content, and the `profile` zone is where a feature places its notification button.
+The layout never writes, clears, or replaces another extension's slot. Use
+`ctx.slot("layout.left").append(...)` when a feature needs to add a second body island at page-draw time;
 append rather than `set`.
 
 `channel` uses that left region for persisted conversation history. Its backend is configuration,

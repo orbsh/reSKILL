@@ -54,6 +54,8 @@ Implementation: `AuthFlow` supports `mode=static` and `mode=token`; the packaged
 
 ## P3 — native views
 
+- [x] Shell header split into three zones: `nav` left, `status` center, `profile` right; notification content is a separate `notification` region whose placement is `[extension.layout] notification_position = "floating" | "header"` (default floating); `settings` moved to `profile` — 2026-12-09
+
 - [x] Skill provider: `skill.py` / `SKILL.md` type detection, format-specific loading, tools, and prompts
 - [x] Export Python skills as classic `SKILL.md` (`reskill-skill export`)
 - [x] `skills_tree`: hierarchical prompt, unlimited depth, leaf-name index, SQLite FTS5 BM25 discovery

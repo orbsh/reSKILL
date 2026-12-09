@@ -1,9 +1,13 @@
-"""The built-in layout: a navigation bar and a left / center / right body.
+"""The built-in layout: a three-part header over a left / center / right body.
 
 The layout owns the shell so pages and features do not each invent a frame. Regions are the one
 extension seam:
 
-- `api.region("nav", key="...")(component)` — an island in the top navigation;
+- `api.region("nav", key="...")` — the left navigation zone of the header;
+- `api.region("status", key="...")` — the center status / notification zone;
+- `api.region("profile", key="...")` — the right profile / configuration zone;
+- `api.region("notification", key="...")` — a notification-layer contribution, placed either
+  inside the header's status zone or in a floating layer (see `notification_position`);
 - `api.region("left", ...)`, `"center"`, `"right"` — islands in the body columns.
 
 The body columns are `tiles` slots (`layout.left`, `layout.center`, `layout.right`): a feature may
@@ -16,17 +20,28 @@ page's slot; it only reads it.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
+from pydantic import BaseModel
 from reflux import ROUTES_SLOT, Context
 from reflux.sdk import h
 from reflux.sdk.types import Accrete
 
 from reskill.ext.contributions import HOST
 
-__all__ = ["shell"]
+__all__ = ["LayoutConfig", "shell"]
 
-AREAS = ("nav", "left", "center", "right")
+AREAS = ("nav", "status", "profile", "notification", "left", "center", "right")
+HEADER_AREAS = ("nav", "status", "profile")
+
+
+class LayoutConfig(BaseModel):
+    """The layout's own choices; regions stay in extensions."""
+
+    notification_position: Literal["floating", "header"] = "floating"
+
+
+CONFIG = LayoutConfig()
 
 
 def _component(ctx: Context, region: Any) -> Accrete:
@@ -34,9 +49,14 @@ def _component(ctx: Context, region: Any) -> Accrete:
     return ctx.island(region.fn, key=key, path="layout")
 
 
-def _nav(ctx: Context) -> Accrete:
-    nodes = [_component(ctx, region) for region in HOST.regions if region.area == "nav"]
-    return h.frame(*nodes, id="layout-nav", horizontal=True, grid={"gap": "8px"})
+def _zone(ctx: Context, area: str, extra: tuple[Accrete, ...] = ()) -> Accrete:
+    nodes = [_component(ctx, region) for region in HOST.regions if region.area == area]
+    nodes.extend(extra)
+    return h.frame(*nodes, id=f"layout-{area}", horizontal=True, grid={"gap": "8px"})
+
+
+def _notification_nodes(ctx: Context) -> list[Accrete]:
+    return [_component(ctx, region) for region in HOST.regions if region.area == "notification"]
 
 
 def _region(ctx: Context, area: str) -> Accrete:
@@ -68,8 +88,38 @@ def _nav_settings(scope: Any, props: dict[str, Any]) -> Accrete:
     )
 
 
+def _header(ctx: Context) -> tuple[Accrete, Accrete | None]:
+    """The header is one row with three zones; the notification layer has a configured home."""
+    notifications = _notification_nodes(ctx)
+    in_header = CONFIG.notification_position == "header"
+    header = h.frame(
+        _zone(ctx, "nav"),
+        _zone(ctx, "status", tuple(notifications) if in_header else ()),
+        _zone(ctx, "profile"),
+        id="layout-header",
+        grid={"grid-template-columns": "auto 1fr auto", "gap": "12px"},
+    )
+    if not notifications or in_header:
+        return header, None
+    # A floating layer is a sibling of the shell, not another grid row: `position: fixed` takes it
+    # out of flow, so it can sit above the page without changing the header or body geometry.
+    overlay = h.frame(
+        *notifications,
+        id="layout-notifications",
+        style={
+            "position": "fixed",
+            "top": "72px",
+            "right": "16px",
+            "z-index": "40",
+            "display": "grid",
+            "gap": "8px",
+        },
+    )
+    return header, overlay
+
+
 def shell(ctx: Context) -> Accrete:
-    """The frame around every page: nav on top, three body columns, empty regions collapsed."""
+    """The frame around every page: a three-zone header, three body columns, empty regions collapsed."""
     # Settings owns the page-options slot, not the shell. Seed it before the shell frame is built so
     # its members reach the client before the tree that reads them.
     try:
@@ -92,9 +142,12 @@ def shell(ctx: Context) -> Accrete:
         id="layout-body",
         grid={"grid-template-columns": "auto 1fr auto", "gap": "12px", "height": "100%"},
     )
+    header, overlay = _header(ctx)
+    children = [header, body]
+    if overlay is not None:
+        children.append(overlay)
     tree = h.frame(
-        _nav(ctx),
-        body,
+        *children,
         id="layout-shell",
         grid={"grid-template-rows": "auto 1fr", "height": "100vh", "gap": "8px"},
     )
@@ -104,6 +157,9 @@ def shell(ctx: Context) -> Accrete:
 
 
 def register(api) -> None:
+    global CONFIG
+
+    CONFIG = api.config(LayoutConfig)
     api.region("nav", key="chat")(_nav_chat)
-    api.region("nav", key="settings")(_nav_settings)
+    api.region("profile", key="settings")(_nav_settings)
     api.shell(shell)

@@ -49,7 +49,7 @@ class Island:
 
 @dataclass(frozen=True, slots=True)
 class Region:
-    """One island placed in a layout area: `nav`, `left`, `center`, or `right`."""
+    """One island placed in a layout area: header `nav` / `status` / `profile` / `notification`, body `left` / `center` / `right`."""
 
     area: str
     key: str | None

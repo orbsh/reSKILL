@@ -24,7 +24,7 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 | 视图模型 | reflux `@app.island` | 每个 island 有自己的作用域、信号、生命周期，可嵌在任意节点位置 |
 | Agent | `reskill.core` | LLM 工具循环、事件流、会话绑定，不依赖 HTTP 框架 |
 | 扩展 | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.region` / `api.uplink` / `api.shell` / `api.login` / `api.skill_format`；chat、channel、layout、auth、cgi、skills_tree、settings 自身就是扩展 |
-| 布局 | `reskill/extensions/layout`（内置） | 拥有 shell：顶部导航，主体 `nav` / `left` / `center` / `right` 区域，空区域不显示 |
+| 布局 | `reskill/extensions/layout`（内置） | 拥有 shell：头部三区（左 `nav`、中 `status`、右 `profile`），主体 `left` / `center` / `right` 三列；空的上体区域不显示；通知层位置可配置 |
 | Channel | `reskill/extensions/channel`（内置） | 在 `layout.left` 显示持久化会话列表；存储后端 `sqlite`（默认）或 `postgres` |
 | 技能（扁平） | `reskill/extensions/skills`（内置） | `skill.py` / `SKILL.md` 类型检测、加载、执行；Python 技能可导出为经典格式 |
 | CGI 格式 | `reskill/extensions/cgi`（内置） | 扩展自带的 `SkillFormat`：只支持 `skill.php`；CGI 环境 + JSON stdin；PHP 运行时外部提供 |
@@ -143,17 +143,30 @@ branch_description_limit = 240
 
 ## 布局与 channel
 
-`layout` 是内置 shell：顶部导航，下面是 `left` / `center` / `right` 三区。页面仍写入 reflux 的 `routes` 槽并放在中区；左右两区是列表槽（`layout.left`、`layout.right`），功能扩展向其中追加自己的 island。空区域不显示内容。
+`layout` 是内置 shell：头部是一行三区，下面是 `left` / `center` / `right` 三列。头部三区是：
 
-扩展只声明自己的 island，不拥有 shell：
+- `nav`（左）：导航；
+- `status`（中）：状态 / 通知内容；
+- `profile`（右）：profile、配置和通知按钮。
+
+页面仍写入 reflux 的 `routes` 槽并放在中区；左右两区是列表槽（`layout.left`、`layout.right`），功能扩展向其中追加自己的 island。空的上体区域不显示内容。
+
+扩展只声明自己的 island，不拥有 shell。新增的头部区域是 `status` 和 `profile`；`settings` 现在挂在 `profile` 上：
 
 ```python
-@api.region("left", key="channel")
-def channel_region(scope, props):
+@api.region("status", key="turn")
+def turn_status(scope, props):
     return h.frame(...)
 ```
 
-布局负责放置；它不会写入、清空或替换其他扩展的槽。页面绘制时需要再追加一个 island，使用 `ctx.slot("layout.left").append(...)`，不要用 `set`。
+通知内容单独走 `notification` 区域。布局按 `[extension.layout]` 放置它：
+
+```toml
+[extension.layout]
+notification_position = "floating"  # floating（默认）或 header
+```
+
+`floating` 把 `notification` 贡献放进头部旁边的固定悬浮层；`header` 把它们放进头部的 `status` 区。布局只负责位置：通知内容由通知扩展贡献，通知按钮由功能扩展放在 `profile` 区。布局不写入、清空或替换其他扩展的槽。页面绘制时需要再追加一个 body island，使用 `ctx.slot("layout.left").append(...)`，不要用 `set`。
 
 `channel` 使用左侧区域显示持久化会话历史。存储后端是配置项，不是聊天页的职责：
 

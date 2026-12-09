@@ -54,6 +54,8 @@
 
 ## P3 — 原生视图
 
+- [x] shell 头部拆成三区：左 `nav`、中 `status`、右 `profile`；通知内容是独立的 `notification` 区域，位置由 `[extension.layout] notification_position = "floating" | "header"` 决定（默认 floating）；`settings` 移到 `profile` — 2026-12-09
+
 - [x] 技能 provider：`skill.py` / `SKILL.md` 类型检测、按格式加载、工具与提示词
 - [x] Python 技能导出为经典 `SKILL.md`（`reskill-skill export`）
 - [x] `skills_tree`：树形提示词、不限层级、叶节点索引、SQLite FTS5 BM25 发现

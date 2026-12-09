@@ -2,3 +2,6 @@ name = "layout"
 namespace = "layout"
 api = 1
 entry = "extension.py"
+
+[setting]
+notification_position = "floating"  # floating (default) or header

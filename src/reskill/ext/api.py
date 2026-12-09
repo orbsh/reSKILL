@@ -93,12 +93,14 @@ class ReskillAPI(ExtensionAPI):
         *,
         key: str | None = None,
     ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-        """Place an island in the layout's `nav`, `left`, `center`, or `right` region.
+        """Place an island in a layout region.
 
+        The header has `nav` (left), `status` (center), `profile` (right), and `notification`
+        (the configured notification layer). The body has `left`, `center`, and `right`.
         The layout extension owns the shell; a region contribution is only the island. Regions are
         appended by the layout, never written into another extension's slot with `set`.
         """
-        if area not in {"nav", "left", "center", "right"}:
+        if area not in {"nav", "status", "profile", "notification", "left", "center", "right"}:
             raise ValueError(f"unknown layout region: {area!r}")
 
         def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
