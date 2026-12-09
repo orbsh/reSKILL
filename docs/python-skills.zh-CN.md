@@ -298,6 +298,24 @@ async def on_search(ctx, frame):
 
 `h.island` 和 `ctx.island` 的区别只是 delivery 从哪里来；两者都产生普通的 `Accrete` 树。前端永远看不到 `island` 这种 wire 类型。
 
+### 直接写 slot
+
+`ctx.slot` 是绑定到当前页面 delivery 的句柄。用 `/` 构造页面级名字，再在句柄上调用动词：
+
+```python
+results = ctx.slot / "results"
+results.set(node)                 # 用一个节点替换槽
+results.append(row_node)          # 给列表槽追加一行
+results.patch("label", "done")    # 修改槽内已有节点的某个字段
+results.remove(row_id)            # 按 id 删除列表行
+```
+
+`sink=ctx.slot / "chat" / "send"` 只是上行地址，不会写数据。handler 里用 `set`、`append`、`patch` 或 `remove` 写入。
+
+槽里装的是节点。槽要装值，先声明值到节点的映射：`slot.view(lambda value: h.text(value))`，或者把 `Signal` 绑定到该槽；之后 `set(value)` / `append(value)` 会走 view。没有 view 的槽只接受节点。
+
+直接写不会凭空创建组件：页面树必须已经用 `source=...` 引用同一个槽，否则客户端没有可更新的位置。`ctx.slot` 是页面级；island 内部用 `scope.signal("name", value)`，让写入留在该实例的命名空间里。
+
 ### 注册是两阶段的
 
 只有宿主传入 `api` 时 island 方法才会被收集。装饰器本身只是标记：`PythonSkill` 发现带标记的方法，在技能加载时调用 `api.island(...)`。标记同时设置 reSKILL 标记和 reflux 标记，这样 `h.island` 才能接受这个组件。

@@ -298,6 +298,24 @@ async def on_search(ctx, frame):
 
 `h.island` and `ctx.island` differ only in where the delivery comes from; both produce the same ordinary `Accrete` tree. The frontend never sees an `island` wire type.
 
+### Write to a slot directly
+
+`ctx.slot` is a handle bound to the current page delivery. Build a page-level name with `/` and call the verb on the handle:
+
+```python
+results = ctx.slot / "results"
+results.set(node)                 # replace the slot with one node
+results.append(row_node)          # add a row to a list slot
+results.patch("label", "done")    # patch a field inside the node already there
+results.remove(row_id)            # remove a list row by id
+```
+
+`sink=ctx.slot / "chat" / "send"` is only an address for an uplink; it does not write data. A handler writes with `set`, `append`, `patch`, or `remove`.
+
+A slot holds nodes. For a slot that holds a value, declare the value-to-node mapping first with `slot.view(lambda value: h.text(value))` or use a `Signal` bound to that slot; then `set(value)` and `append(value)` go through the view. A slot with no view accepts nodes only.
+
+A direct write does not create a widget: the page tree must already reference the same slot with `source=...`, or the client has nothing to update. `ctx.slot` is page-level; inside an island use `scope.signal("name", value)` so the write stays under the island's instance namespace.
+
 ### Registration is two-stage
 
 An island method is collected only when a host `api` is available. The decorator itself is only a marker: `PythonSkill` discovers the marked method and calls `api.island(...)` during skill loading. The marker sets both the reSKILL marker and the reflux marker so `h.island` accepts the component.
