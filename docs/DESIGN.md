@@ -2,6 +2,19 @@
 
 English | [简体中文](DESIGN.zh-CN.md)
 
+## 0. Architecture at a glance
+
+reSKILL is the top layer of the stack: reSKILL → reflux → fluxen. It is an agent application, not a UI kit: it owns the page, the session, and the extension wiring, while reflux owns routing, devices, connections, and frames, and fluxen only draws.
+
+- **One process.** The reflux App + `reskill.core` (LLM tool loop, event stream, session binding) + extensions run in one Python process. There is no FastAPI server, no separate React frontend, and no compatibility layer between old and new UI formats.
+- **One UI output.** Pages, login, session lists, chat, and UI produced by tools all become reflux nodes and reflux frames. The old structured-block path is gone.
+- **A microkernel.** `build_app()` only creates the reflux App and applies extension contributions; it knows no concrete page or auth implementation. Built-ins are `layout`, `channel`, `chat`, `auth`, `cgi`, `skills`, `skills_tree`, and `settings`; a project can override any of them by name.
+- **Regions, not a monolith.** The built-in `layout` extension owns the shell: a top `nav` plus body `left` / `center` / `right` columns; empty regions collapse. An extension mounts its island into a region with `@api.region("left", key="...")`, so `channel` can own the conversation sidebar without knowing `chat`.
+- **Sessions are stored, not copied.** The `channel` extension persists sessions and messages in SQLite by default (PostgreSQL is an explicit backend); the message list is a `VirtualSignal` that reads a window from the store, and the model keeps its own bounded context window.
+- **Skills are the extension point.** `skills_tree` builds a hierarchy from directories: branch descriptions go into the system prompt, leaf names go in without descriptions, and leaf descriptions are indexed in SQLite FTS5 for BM25 discovery through `discover_skills`. The flat `skills` provider remains as the alternative.
+- **Three skill formats.** A trusted `skill.py` runs in-process, exposes tools through `@entry`, and can declare an interactive `@app.island` view; `SKILL.md` + `scripts/` runs as a subprocess and reads references on demand; `skill.php` runs through `php-cgi` for existing CGI/PHP systems.
+- **Non-goals.** No OpenAI-compatible REST/SSE API, no embedding as a component in an existing React/Vue page, and no second frontend. reSKILL takes over the whole reflux application page.
+
 ## 1. Goals
 
 reSKILL is an independent reflux agent application. The agent and extension code has been physically moved into `reskill/core/`; it does not depend on the SkillForge package and does not promise compatibility with it. The end state has exactly one page surface, one connection surface, one identity source, and one UI state.
