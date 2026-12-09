@@ -19,7 +19,12 @@ from pydantic import BaseModel, Field
 from reskill.core.ext.hooks import dispatch_first
 from reskill.core.ext.memory import TaskGateEvent
 from reskill.extensions.skills_tree.provider import DEFAULT_PRUNE, SkillsTreeProvider
-from reskill.skills import ClassicSkillFormat, PythonSkillFormat, available_formats
+from reskill.skills import (
+    ClassicSkillFormat,
+    PythonSkillFormat,
+    available_formats,
+)
+from reskill.skills.access import visible_names
 
 logger = structlog.get_logger(__name__)
 
@@ -67,18 +72,26 @@ def register(api) -> None:
 
     @api.hook("skill.catalog", exclusive=True)
     async def catalog(ev) -> list:
-        return await asyncio.to_thread(provider.catalog)
+        specs = await asyncio.to_thread(provider.catalog)
+        allowed = await visible_names(ev.context, specs)
+        return [spec for spec in specs if spec.name in allowed]
 
     @api.hook("skill.select", exclusive=True)
     async def select(ev) -> list:
-        return await asyncio.to_thread(provider.catalog)
+        specs = await asyncio.to_thread(provider.catalog)
+        allowed = await visible_names(ev.context, specs)
+        return [spec for spec in specs if spec.name in allowed]
 
     @api.hook("skill.load", exclusive=True)
     async def load(ev) -> str:
-        return await asyncio.to_thread(provider.load, ev.skill, ev.kind, ev.path)
+        specs = await asyncio.to_thread(provider.catalog)
+        allowed = await visible_names(ev.context, specs)
+        return await asyncio.to_thread(provider.load, ev.skill, ev.kind, ev.path, allowed)
 
     @api.hook("skill.execute", exclusive=True)
     async def execute(ev) -> dict[str, Any]:
+        specs = await asyncio.to_thread(provider.catalog)
+        allowed = await visible_names(ev.context, specs)
         if ev.agent is not None:
             gate = await dispatch_first(
                 "memory.task.gate",
@@ -97,12 +110,17 @@ def register(api) -> None:
             args=ev.args,
             params=ev.params,
             context=ev.context,
+            allowed=allowed,
         )
 
     @api.hook("llm.system_prompt")
     async def system_prompt(ev) -> str:
-        return provider.system_prompt_snippet()
+        specs = await asyncio.to_thread(provider.catalog)
+        allowed = await visible_names(ev.context, specs)
+        return provider.system_prompt_snippet(allowed)
 
     @api.hook("llm.tools")
     async def tools(ev) -> list:
-        return provider.tool_specs(ev.agent)
+        specs = await asyncio.to_thread(provider.catalog)
+        allowed = await visible_names(ev.context, specs)
+        return provider.tool_specs(ev.agent, allowed)

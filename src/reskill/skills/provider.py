@@ -112,17 +112,23 @@ class SkillsProvider:
             self.build()
         return [loaded.spec for loaded in self._skills.values()]
 
-    def get(self, name: str) -> Any:
+    def get(self, name: str, allowed: set[str] | None = None) -> Any:
         if not self._loaded:
             self.build()
         loaded = self._skills.get(name)
-        if loaded is None:
+        if loaded is None or (allowed is not None and name not in allowed):
             raise SkillNotFound(name)
         return loaded
 
     # ── read / execute ──────────────────────────────────────
-    def load(self, skill: str, kind: str, path: str | None = None) -> str:
-        return self.get(skill).read(kind, path)
+    def load(
+        self,
+        skill: str,
+        kind: str,
+        path: str | None = None,
+        allowed: set[str] | None = None,
+    ) -> str:
+        return self.get(skill, allowed).read(kind, path)
 
     async def execute(
         self,
@@ -132,8 +138,9 @@ class SkillsProvider:
         args: list[str],
         params: dict[str, Any],
         context: Any,
+        allowed: set[str] | None = None,
     ) -> dict[str, Any]:
-        loaded = self.get(skill)
+        loaded = self.get(skill, allowed)
         return await loaded.execute(script=script, args=args, params=params, context=context)
 
     def execute_sync(
@@ -144,8 +151,9 @@ class SkillsProvider:
         args: list[str],
         params: dict[str, Any],
         context: Any,
+        allowed: set[str] | None = None,
     ) -> dict[str, Any]:
-        loaded = self.get(skill)
+        loaded = self.get(skill, allowed)
         return loaded.execute_sync(script=script, args=args, params=params, context=context)
 
     # ── prompt / tools ──────────────────────────────────────
@@ -176,7 +184,7 @@ class SkillsProvider:
         lines.append("</skills_system>")
         return "\n".join(lines)
 
-    def tool_specs(self, agent: Any | None = None) -> list[ToolSpec]:
+    def tool_specs(self, agent: Any | None = None, allowed: set[str] | None = None) -> list[ToolSpec]:
         return [
             ToolSpec(
                 name="get_skill_instructions",
@@ -188,7 +196,7 @@ class SkillsProvider:
                     },
                     "required": ["skill_name"],
                 },
-                handler=lambda args: self._tool_instructions(args),
+                handler=lambda args: self._tool_instructions(args, allowed),
             ),
             ToolSpec(
                 name="get_skill_reference",
@@ -201,7 +209,7 @@ class SkillsProvider:
                     },
                     "required": ["skill_name", "reference_path"],
                 },
-                handler=lambda args: self._tool_reference(args),
+                handler=lambda args: self._tool_reference(args, allowed),
             ),
             ToolSpec(
                 name="run_skill_script",
@@ -223,42 +231,48 @@ class SkillsProvider:
                     },
                     "required": ["skill_name"],
                 },
-                handler=lambda args: self._tool_run_script(args, agent),
+                handler=lambda args: self._tool_run_script(args, agent, allowed),
                 uses_quota=True,
             ),
         ]
 
-    def _tool_instructions(self, args: dict[str, Any]) -> str:
+    def _tool_instructions(self, args: dict[str, Any], allowed: set[str] | None = None) -> str:
         name = str(args.get("skill_name", ""))
         try:
             return json.dumps(
-                {"skill_name": name, "instructions": self.load(name, "instructions")},
+                {"skill_name": name, "instructions": self.load(name, "instructions", allowed=allowed)},
                 ensure_ascii=False,
             )
         except SkillNotFound:
-            return json.dumps(
-                {"error": f"Skill '{name}' not found", "available": [s.name for s in self.catalog()]}
-            )
+            available = [
+                spec.name
+                for spec in self.catalog()
+                if allowed is None or spec.name in allowed
+            ]
+            return json.dumps({"error": f"Skill '{name}' not found", "available": available})
 
-    def _tool_reference(self, args: dict[str, Any]) -> str:
+    def _tool_reference(self, args: dict[str, Any], allowed: set[str] | None = None) -> str:
         name = str(args.get("skill_name", ""))
         path = str(args.get("reference_path", ""))
         try:
-            spec = self.get(name).spec
+            spec = self.get(name, allowed).spec
         except SkillNotFound:
             return json.dumps({"error": f"Skill '{name}' not found"})
         if path not in spec.references:
-            return json.dumps(
-                {"error": f"Reference '{path}' not found", "available": spec.references}
-            )
-        return self.load(name, "reference", path)
+            return json.dumps({"error": f"Reference '{path}' not found", "available": spec.references})
+        return self.load(name, "reference", path, allowed)
 
-    def _tool_run_script(self, args: dict[str, Any], agent: Any | None) -> str | tuple[str, bool]:
+    def _tool_run_script(
+        self,
+        args: dict[str, Any],
+        agent: Any | None,
+        allowed: set[str] | None = None,
+    ) -> str | tuple[str, bool]:
         name = str(args.get("skill_name", ""))
         script = str(args["script_path"]) if args.get("script_path") else None
         if args.get("readSource"):
             try:
-                return self.load(name, "source", script)
+                return self.load(name, "source", script, allowed)
             except Exception as exc:  # noqa: BLE001 - tool errors are textual
                 return json.dumps({"error": str(exc)})
 
@@ -271,6 +285,7 @@ class SkillsProvider:
                 args=argv,
                 params={},
                 context=getattr(agent, "context", None),
+                allowed=allowed,
             )
         except Exception as exc:  # noqa: BLE001 - tool errors are textual
             return json.dumps({"error": str(exc), "code": -1})
@@ -281,6 +296,4 @@ class SkillsProvider:
         try:
             return json.dumps(result, ensure_ascii=False)
         except TypeError as exc:
-            return json.dumps(
-                {"error": f"skill result is not JSON-serializable: {exc}", "code": -1}
-            )
+            return json.dumps({"error": f"skill result is not JSON-serializable: {exc}", "code": -1})

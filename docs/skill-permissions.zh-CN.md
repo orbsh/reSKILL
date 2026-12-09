@@ -2,7 +2,9 @@
 
 [English](skill-permissions.md) | 简体中文
 
-状态：方案，未落地。范围：`src/reskill/extensions/skills/`、`src/reskill/extensions/skills_tree/`、`src/reskill/skills/`，以及 `llm.system_prompt` / `llm.tools` 这条请求路径。
+状态：模板已落地。范围：`src/reskill/extensions/skill_filter/`、`src/reskill/extensions/skills/`、`src/reskill/extensions/skills_tree/` 和 `src/reskill/skills/access.py`。
+
+内置 `skill_filter` 扩展就是模板：从当前用户的内存 allowlist 读取；没有记录时返回 `None`（不限制）；`/skill-permissions` 页面修改这份内存 store。所有 provider 入口都已接上；生产部署替换 store，不改页面和 provider 契约。
 
 ## 1. 问题
 
@@ -134,13 +136,21 @@ FTS 索引是全局的。查询后丢弃可见集合之外的行。索引返回 
 
 ### 4.4 直接调用
 
-页面 handler 和其他直调方从已认证的 session 构造 `AgentContext`，不接受 `user_id` 参数。技能工具或页面表单都不允许把 user id 放进参数。如果 `skill.load` / `skill.execute` 以后有了调用方，它们也必须做同样的可见性检查。
+页面 handler 和其他直调方从已认证的 session 构造 `AgentContext`，不接受 `user_id` 参数。技能工具或页面表单都不允许把 user id 放进参数。`skill.load` / `skill.execute` 现在没有内置调用方，但 handler 已经做了同样的可见性检查。
+
+### 4.5 内置模板配置页
+
+内置 `skill_filter` 扩展拥有 `/skill-permissions`：
+
+- 只修改当前已认证页面用户（`ctx.user`）；
+- store 没有记录 = 不限制；显式集合 = allowlist；空集合 = 全部隐藏；
+- 页面直接修改内存 `STORE`，下一次 `llm.system_prompt` / `llm.tools` 立即生效，不需要重启或扫描文件系统；
+- 页面用 `context=None` dispatch `skill.catalog` 来列出全部名字（管理视图）；用户请求仍传 `AgentContext`，正常过滤；
+- 生产部署把 `InMemorySkillPermissionStore` 换成由真实存储实现的 `SkillPermissionStore`；页面与 provider 契约不变。
 
 ## 5. 当前代码里的 dispatch 缺口
 
-`src/` 里当前有效的请求 dispatch 是 `llm.tools`、`llm.system_prompt`、`llm.context.build` 和 `memory.open`（`dispatch_first`）。两个 provider 注册了 `skill.catalog`、`skill.select`、`skill.load`、`skill.execute`，但目前没有调用方 dispatch 这四个名字。它们不能当作权限接缝。
-
-不要为了“让每个注册的名字都活跃”而硬加 dispatcher。真实消费方出现时再加；加上时也走同一套可见集合。
+`src/` 里当前有效的请求 dispatch 是 `llm.tools`、`llm.system_prompt`、`llm.context.build` 和 `memory.open`（`dispatch_first`）。模板页面用 `context=None` dispatch `skill.catalog` 获取名字列表。`skill.select`、`skill.load`、`skill.execute` 仍没有内置调用方，但它们的 handler 已经使用同一份可见集合。不要为了“让每个注册的名字都活跃”而硬加 dispatcher；真实消费方出现时再加。
 
 ## 6. 失败与归属规则
 

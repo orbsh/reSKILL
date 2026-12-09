@@ -59,7 +59,7 @@ Implementation: `AuthFlow` supports `mode=static` and `mode=token`; the packaged
 - [x] Skill provider: `skill.py` / `SKILL.md` type detection, format-specific loading, tools, and prompts
 - [x] Export Python skills as classic `SKILL.md` (`reskill-skill export`)
 - [x] `skills_tree`: hierarchical prompt, unlimited depth, leaf-name index, SQLite FTS5 BM25 discovery
-- [ ] Skill visibility filter: scan the catalog once at startup, project it per request through the additive `skill.filter` hook, and apply the same visibility to prompt, search, tools, and direct load/execute — see `docs/skill-permissions.md`
+- [x] Skill visibility filter: scan the catalog once at startup, project it per request through the additive `skill.filter` hook, and apply the same visibility to prompt, search, tools, and direct load/execute; built-in `skill_filter` template + `/skill-permissions` in-memory page — 2026-12-09 — see `docs/skill-permissions.md`
 - [x] `cgi`: extension-owned CGI/PHP skill format, CGI env + JSON stdin, no PHP runtime management
 - [ ] Markdown messages via `h.text(format="md")`
 - [ ] Tool-call status nodes

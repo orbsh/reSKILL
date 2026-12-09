@@ -6,7 +6,7 @@ reSKILL is an agent application on reflux: pages, routing, devices, connections,
 
 It keeps no FastAPI, exposes no OpenAI-compatible API, and maintains no second frontend. The browser protocol, authentication, session entry, and UI output all belong to reSKILL's own reflux application.
 
-Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2 authentication has landed; features are now extensions: packaged built-ins `chat` (page, island, uplink), `channel` (persisted conversation sidebar), `layout` (shell and nav), `auth` (login seam), `cgi` (CGI/PHP format), `skills_tree` (hierarchical skill provider), and `settings` (page-options editor). The flat `skills` provider remains available as an alternative. The channel store is local SQLite by default; PostgreSQL is an explicit backend choice. Real writes from a memory extension have not yet been integration-tested. This document, together with `docs/DESIGN.md`, `docs/PLAN.md`, and `docs/adr/`, is the basis for further implementation.
+Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2 authentication has landed; features are now extensions: packaged built-ins `chat` (page, island, uplink), `channel` (persisted conversation sidebar), `layout` (shell and nav), `auth` (login seam), `cgi` (CGI/PHP format), `skills_tree` (hierarchical skill provider), `skill_filter` (in-memory permission-filter template), and `settings` (page-options editor). The flat `skills` provider remains available as an alternative. The channel store is local SQLite by default; PostgreSQL is an explicit backend choice. Real writes from a memory extension have not yet been integration-tested. This document, together with `docs/DESIGN.md`, `docs/PLAN.md`, and `docs/adr/`, is the basis for further implementation.
 
 ## Position
 
@@ -29,6 +29,7 @@ Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2
 | Skills | `reskill/extensions/skills` (built-in) | Flat provider: `skill.py` / `SKILL.md` type detection, loading, and execution; Python skills can be exported to the classic format |
 | CGI format | `reskill/extensions/cgi` (built-in) | Extension-owned `SkillFormat`: only `skill.php`; CGI environment and JSON stdin; PHP runtime is external |
 | Skill tree | `reskill/extensions/skills_tree` (built-in) | Hierarchical provider: branch descriptions in the prompt, leaf names only, BM25 discovery over leaf descriptions |
+| Skill filter | `reskill/extensions/skill_filter` (built-in) | Template permission extension: in-memory allowlist, `skill.filter` hook, `/skill-permissions` page; replace its store for production |
 | Settings | `reskill/extensions/settings` (built-in) | Page-options editor for core.css tokens; throttled persistence in `.reskill-settings.json` |
 | Auth | `reskill/extensions/auth` (built-in) | The static/token verification flow and login view in `flow.py`; reflux stores identity and tokens |
 | Storage | Channel store: SQLite (default) or PostgreSQL | Channels and messages; the chat message list is a `VirtualSignal` read from the store, while the model keeps a bounded window for context. There is no separate memory extension in this build. |
@@ -141,7 +142,7 @@ branch_description_limit = 240
 
 To use the flat provider instead, enable `skills` and disable `skills_tree`; the two cannot be enabled together.
 
-Permission filtering over the startup catalog is designed in [`docs/skill-permissions.md`](docs/skill-permissions.md); it does not rescan directories per request.
+Permission filtering over the startup catalog is implemented by the built-in `skill_filter` template; the design and provider contract are in [`docs/skill-permissions.md`](docs/skill-permissions.md). It does not rescan directories per request.
 
 ## Layout and channel
 

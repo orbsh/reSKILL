@@ -50,6 +50,7 @@ def _is_empty_result(result: Any) -> bool:
         return False
     return result.get("data") in (None, "", [], {})
 
+
 DEFAULT_PRUNE = (
     ".git",
     ".hg",
@@ -65,6 +66,7 @@ DEFAULT_PRUNE = (
     "build",
     "target",
 )
+
 
 def _clip(text: str, limit: int) -> str:
     text = " ".join(text.split())
@@ -259,9 +261,7 @@ class SkillsTreeProvider:
             except ValueError:
                 dirnames[:] = []
                 continue
-            dirnames[:] = sorted(
-                name for name in dirnames if not name.startswith(".") and name not in self.prune
-            )
+            dirnames[:] = sorted(name for name in dirnames if not name.startswith(".") and name not in self.prune)
             if self.max_depth is not None and depth >= self.max_depth:
                 dirnames[:] = []
             if self._has_skill(current, formats):
@@ -325,27 +325,41 @@ class SkillsTreeProvider:
         self._ensure()
         return [self._loaded[name].spec for name in sorted(self._loaded)]
 
-    def _resolve(self, name: str) -> SkillNode:
+    def allowed_node(self, name: str, allowed: set[str] | None) -> bool:
+        """Whether a resolved skill name survives this request's visibility projection."""
+        return allowed is None or name in allowed
+
+    def _resolve(self, name: str, allowed: set[str] | None = None) -> SkillNode:
         self._ensure()
         key = (name or "").strip().strip("/")
         node = self._nodes.get(key)
-        if node is not None:
+        if node is not None and (allowed is None or node.name in allowed):
             return node
-        matches = self._by_label.get(key, [])
+        matches = [
+            item
+            for item in self._by_label.get(key, [])
+            if allowed is None or item.name in allowed
+        ]
         if len(matches) == 1:
             return matches[0]
         if len(matches) > 1:
             raise AmbiguousSkill(key, matches)
         raise SkillNotFound(key)
 
-    def get(self, name: str) -> Any:
-        node = self._resolve(name)
-        if node.name is None:
+    def get(self, name: str, allowed: set[str] | None = None) -> Any:
+        node = self._resolve(name, allowed)
+        if node.name is None or not self.allowed_node(node.name, allowed):
             raise SkillNotFound(name)
         return self._loaded[node.name]
 
-    def load(self, skill: str, kind: str, path: str | None = None) -> str:
-        return self.get(skill).read(kind, path)
+    def load(
+        self,
+        skill: str,
+        kind: str,
+        path: str | None = None,
+        allowed: set[str] | None = None,
+    ) -> str:
+        return self.get(skill, allowed).read(kind, path)
 
     async def execute(
         self,
@@ -355,10 +369,9 @@ class SkillsTreeProvider:
         args: list[str],
         params: dict[str, Any],
         context: Any,
+        allowed: set[str] | None = None,
     ) -> dict[str, Any]:
-        return await self.get(skill).execute(
-            script=script, args=args, params=params, context=context
-        )
+        return await self.get(skill, allowed).execute(script=script, args=args, params=params, context=context)
 
     def execute_sync(
         self,
@@ -368,19 +381,24 @@ class SkillsTreeProvider:
         args: list[str],
         params: dict[str, Any],
         context: Any,
+        allowed: set[str] | None = None,
     ) -> dict[str, Any]:
-        return self.get(skill).execute_sync(
-            script=script, args=args, params=params, context=context
-        )
+        return self.get(skill, allowed).execute_sync(script=script, args=args, params=params, context=context)
 
     # ── prompt ────────────────────────────────────────────────
-    def system_prompt_snippet(self) -> str:
+    def system_prompt_snippet(self, allowed: set[str] | None = None) -> str:
         self._ensure()
-        return self._prompt
+        if allowed is None:
+            return self._prompt
+        return self._render_prompt(allowed)
 
-    def _render_prompt(self) -> str:
+    def _render_prompt(self, allowed: set[str] | None = None) -> str:
         if not self._root_nodes:
             return ""
+        visible = [node for node in self._root_nodes if self._visible(node, allowed)]
+        if not visible:
+            return ""
+        nodes, leaves = self._visible_counts(visible, allowed)
         lines = [
             "<skills_system>",
             "",
@@ -394,20 +412,44 @@ class SkillsTreeProvider:
             "3. `get_skill_reference(skill_name, reference_path)` - read a reference document.",
             "4. `run_skill_script(skill_name, script_path, args=[...])` - run a skill operation.",
             "",
-            f"## Available Skills ({len(self._nodes)} nodes, {len(self._leaf_nodes)} leaves)",
+            f"## Available Skills ({nodes} nodes, {leaves} leaves)",
         ]
-        for root in self._root_nodes:
-            self._render_node(root, 0, lines)
+        for root in visible:
+            self._render_node(root, 0, lines, allowed)
         lines.append("</skills_system>")
         return "\n".join(lines)
 
-    def _render_node(self, node: SkillNode, depth: int, lines: list[str]) -> None:
+    def _visible(self, node: SkillNode, allowed: set[str] | None) -> bool:
+        if allowed is None:
+            return True
+        if node.name is not None and node.name in allowed:
+            return True
+        return any(self._visible(child, allowed) for child in node.children)
+
+    def _visible_counts(self, roots: list[SkillNode], allowed: set[str] | None) -> tuple[int, int]:
+        nodes = 0
+        leaves = 0
+        stack = list(roots)
+        while stack:
+            node = stack.pop()
+            if not self._visible(node, allowed):
+                continue
+            nodes += 1
+            if node.is_leaf and (allowed is None or node.name in allowed):
+                leaves += 1
+            stack.extend(node.children)
+        return nodes, leaves
+
+    def _render_node(self, node: SkillNode, depth: int, lines: list[str], allowed: set[str] | None = None) -> None:
+        if not self._visible(node, allowed):
+            return
+        own_visible = node.name is not None and (allowed is None or node.name in allowed)
         suffix = ""
-        if node.children and node.description:
+        if node.children and node.description and own_visible:
             suffix = f" — {_clip(node.description, self.branch_description_limit)}"
         lines.append(f"{'  ' * depth}- {node.label}{suffix}")
         for child in node.children:
-            self._render_node(child, depth + 1, lines)
+            self._render_node(child, depth + 1, lines, allowed)
 
     # ── BM25 index ────────────────────────────────────────────
     def _build_index(self) -> None:
@@ -430,10 +472,7 @@ class SkillsTreeProvider:
                 conn.execute("DELETE FROM skills_fts")
                 conn.executemany(
                     "INSERT INTO skills_fts(name, label, description, path) VALUES (?, ?, ?, ?)",
-                    [
-                        (node.name, node.label, node.description, str(node.path))
-                        for node in leaves
-                    ],
+                    [(node.name, node.label, node.description, str(node.path)) for node in leaves],
                 )
                 conn.commit()
             finally:
@@ -453,7 +492,7 @@ class SkillsTreeProvider:
                 if len(word) >= 3:
                     terms.append(word)
             elif len(word) >= 3:
-                terms.extend(word[i:i + 3] for i in range(len(word) - 2))
+                terms.extend(word[i : i + 3] for i in range(len(word) - 2))
         unique: list[str] = []
         for term in terms:
             if term not in unique:
@@ -482,11 +521,13 @@ class SkillsTreeProvider:
             for row in rows
         ]
 
-    def _search_memory(self, query: str, limit: int) -> list[dict[str, Any]]:
+    def _search_memory(self, query: str, limit: int, allowed: set[str] | None = None) -> list[dict[str, Any]]:
         lowered = query.lower()
         terms = re.findall(r"[A-Za-z0-9_]+|[\u4e00-\u9fff]+", lowered) or [lowered]
         scored: list[tuple[int, str, SkillNode]] = []
         for node in self._leaf_nodes:
+            if allowed is not None and node.name not in allowed:
+                continue
             haystack = f"{node.label} {node.description}".lower()
             score = sum(haystack.count(term) for term in terms)
             if lowered in haystack:
@@ -503,7 +544,12 @@ class SkillsTreeProvider:
             for _, _, node in scored[:limit]
         ]
 
-    def search(self, query: str, limit: int | None = None) -> list[dict[str, Any]]:
+    def search(
+        self,
+        query: str,
+        limit: int | None = None,
+        allowed: set[str] | None = None,
+    ) -> list[dict[str, Any]]:
         self._ensure()
         text = (query or "").strip()
         if not text:
@@ -511,16 +557,20 @@ class SkillsTreeProvider:
         top = max(1, min(int(limit or self.top_k), 50))
         if self._index_ready and self._index_file is not None:
             try:
-                rows = self._search_fts(text, top)
+                # Over-fetch when filtering: the global index does not know the current user.
+                rows = self._search_fts(text, top * 4 if allowed is not None else top)
+                if allowed is not None:
+                    rows = [row for row in rows if row["skill_name"] in allowed]
+                rows = rows[:top]
                 if rows:
                     return rows
             except sqlite3.Error as exc:
                 self._index_ready = False
                 logger.warning("skills-tree-fts-error", error=str(exc))
-        return self._search_memory(text, top)
+        return self._search_memory(text, top, allowed)
 
     # ── tools ─────────────────────────────────────────────────
-    def tool_specs(self, agent: Any | None = None) -> list[ToolSpec]:
+    def tool_specs(self, agent: Any | None = None, allowed: set[str] | None = None) -> list[ToolSpec]:
         self._ensure()
         if not self._nodes:
             return []
@@ -540,7 +590,7 @@ class SkillsTreeProvider:
                     },
                     "required": ["query"],
                 },
-                handler=lambda args: self._tool_discover(args),
+                handler=lambda args: self._tool_discover(args, allowed),
             ),
             ToolSpec(
                 name="get_skill_instructions",
@@ -552,7 +602,7 @@ class SkillsTreeProvider:
                     },
                     "required": ["skill_name"],
                 },
-                handler=lambda args: self._tool_instructions(args),
+                handler=lambda args: self._tool_instructions(args, allowed),
             ),
             ToolSpec(
                 name="get_skill_reference",
@@ -565,7 +615,7 @@ class SkillsTreeProvider:
                     },
                     "required": ["skill_name", "reference_path"],
                 },
-                handler=lambda args: self._tool_reference(args),
+                handler=lambda args: self._tool_reference(args, allowed),
             ),
             ToolSpec(
                 name="run_skill_script",
@@ -584,12 +634,12 @@ class SkillsTreeProvider:
                     },
                     "required": ["skill_name"],
                 },
-                handler=lambda args: self._tool_run_script(args, agent),
+                handler=lambda args: self._tool_run_script(args, agent, allowed),
                 uses_quota=True,
             ),
         ]
 
-    def _tool_discover(self, args: dict[str, Any]) -> str:
+    def _tool_discover(self, args: dict[str, Any], allowed: set[str] | None = None) -> str:
         query = str(args.get("query", "")).strip()
         if not query:
             return json.dumps({"error": "query required"})
@@ -598,36 +648,41 @@ class SkillsTreeProvider:
             limit = int(limit) if limit is not None else self.top_k
         except (TypeError, ValueError):
             limit = self.top_k
-        candidates = self.search(query, limit)
+        candidates = self.search(query, limit, allowed)
         payload: dict[str, Any] = {
             "query": query,
             "candidates": candidates,
-            "total_leaves": len(self._leaf_nodes),
+            "total_leaves": len([node for node in self._leaf_nodes if allowed is None or node.name in allowed]),
         }
         if not candidates:
             payload["hint"] = "No match. Try other keywords or browse the tree names."
         return json.dumps(payload, ensure_ascii=False)
 
-    def _tool_instructions(self, args: dict[str, Any]) -> str:
+    def _tool_instructions(self, args: dict[str, Any], allowed: set[str] | None = None) -> str:
         name = str(args.get("skill_name", ""))
         try:
-            text = self.load(name, "instructions")
+            text = self.load(name, "instructions", allowed=allowed)
         except AmbiguousSkill as exc:
             return json.dumps(
                 {"error": f"Ambiguous skill '{name}'", "candidates": exc.candidates},
                 ensure_ascii=False,
             )
         except SkillNotFound:
+            available = [
+                name
+                for name in sorted(self._nodes)
+                if allowed is None or name in allowed
+            ]
             return json.dumps(
-                {"error": f"Skill '{name}' not found", "available": sorted(self._nodes)[:50]}
+                {"error": f"Skill '{name}' not found", "available": available[:50]}
             )
         return json.dumps({"skill_name": name, "instructions": text}, ensure_ascii=False)
 
-    def _tool_reference(self, args: dict[str, Any]) -> str:
+    def _tool_reference(self, args: dict[str, Any], allowed: set[str] | None = None) -> str:
         name = str(args.get("skill_name", ""))
         path = str(args.get("reference_path", ""))
         try:
-            loaded = self.get(name)
+            loaded = self.get(name, allowed)
         except AmbiguousSkill as exc:
             return json.dumps(
                 {"error": f"Ambiguous skill '{name}'", "candidates": exc.candidates},
@@ -636,19 +691,22 @@ class SkillsTreeProvider:
         except SkillNotFound:
             return json.dumps({"error": f"Skill '{name}' not found"})
         if path not in loaded.spec.references:
-            return json.dumps(
-                {"error": f"Reference '{path}' not found", "available": loaded.spec.references}
-            )
-        return self.load(name, "reference", path)
+            return json.dumps({"error": f"Reference '{path}' not found", "available": loaded.spec.references})
+        return self.load(name, "reference", path, allowed)
 
-    def _tool_run_script(self, args: dict[str, Any], agent: Any | None = None) -> str | tuple[str, bool]:
+    def _tool_run_script(
+        self,
+        args: dict[str, Any],
+        agent: Any | None = None,
+        allowed: set[str] | None = None,
+    ) -> str | tuple[str, bool]:
         name = str(args.get("skill_name", ""))
         script = args.get("script_path")
         script = str(script) if script else None
         argv = [str(item) for item in (args.get("args") or [])]
         task_id = int(args["task_id"]) if args.get("task_id") is not None else None
         try:
-            loaded = self.get(name)
+            loaded = self.get(name, allowed)
         except AmbiguousSkill as exc:
             return json.dumps(
                 {"error": f"Ambiguous skill '{name}'", "candidates": exc.candidates},
@@ -659,13 +717,11 @@ class SkillsTreeProvider:
 
         if args.get("readSource"):
             try:
-                return self.load(name, "source", script)
+                return self.load(name, "source", script, allowed)
             except Exception as exc:  # noqa: BLE001 - tool errors are textual
                 return json.dumps({"error": f"Failed to read script: {exc}"})
         if script and script not in loaded.spec.scripts:
-            return json.dumps(
-                {"error": f"Script '{script}' not found", "available": loaded.spec.scripts}
-            )
+            return json.dumps({"error": f"Script '{script}' not found", "available": loaded.spec.scripts})
         try:
             result = self.execute_sync(
                 skill=name,
@@ -673,6 +729,7 @@ class SkillsTreeProvider:
                 args=argv,
                 params={},
                 context=getattr(agent, "context", None),
+                allowed=allowed,
             )
         except Exception as exc:  # noqa: BLE001 - tool errors are textual
             return json.dumps({"error": str(exc), "code": -1})
@@ -683,6 +740,4 @@ class SkillsTreeProvider:
         try:
             return json.dumps(result, ensure_ascii=False)
         except TypeError as exc:
-            return json.dumps(
-                {"error": f"skill result is not JSON-serializable: {exc}", "code": -1}
-            )
+            return json.dumps({"error": f"skill result is not JSON-serializable: {exc}", "code": -1})

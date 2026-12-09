@@ -2,7 +2,9 @@
 
 English | [简体中文](skill-permissions.zh-CN.md)
 
-Status: design; not landed. Scope: `src/reskill/extensions/skills/`, `src/reskill/extensions/skills_tree/`, `src/reskill/skills/`, and the `llm.system_prompt` / `llm.tools` request path.
+Status: template landed. Scope: `src/reskill/extensions/skill_filter/`, `src/reskill/extensions/skills/`, `src/reskill/extensions/skills_tree/`, and `src/reskill/skills/access.py`.
+
+The built-in `skill_filter` extension is the template: it reads the current user's allowlist from an in-memory store, returns `None` (unrestricted) when no entry exists, and serves `/skill-permissions` to change that store. Every provider entry point is wired; a production deployment replaces the store, not the page or the provider contract.
 
 ## 1. Problem
 
@@ -134,13 +136,21 @@ The FTS index is global. Query it, then discard rows outside the visible set. If
 
 ### 4.4 Direct calls
 
-Page handlers and other direct callers construct `AgentContext` from the authenticated session, not from a `user_id` argument. A skill tool or page form must never accept a user id as a parameter. `skill.load` and `skill.execute` must apply the same visibility check if those provider hooks get a caller.
+Page handlers and other direct callers construct `AgentContext` from the authenticated session, not from a `user_id` argument. A skill tool or page form must never accept a user id as a parameter. `skill.load` and `skill.execute` apply the same visibility check; they currently have no built-in caller, but their handlers are guarded for the future.
+
+### 4.5 Template configuration page
+
+The built-in `skill_filter` extension owns `/skill-permissions`:
+
+- the authenticated page owner is the only user it edits (`ctx.user`);
+- an empty store entry means "unrestricted"; an explicit set is an allowlist; the empty set hides all;
+- the page writes `STORE` in memory, so the next `llm.system_prompt`/`llm.tools` call sees the change without a restart or a filesystem scan;
+- `skill.catalog` is dispatched by the page with `context=None` to enumerate names for the admin view; user requests still pass their `AgentContext` and are filtered;
+- a production deployment swaps `InMemorySkillPermissionStore` for a `SkillPermissionStore` backed by its source of truth; the page and provider contracts do not change.
 
 ## 5. Dispatch gaps in the current tree
 
-The active request dispatches in `src/` are `llm.tools`, `llm.system_prompt`, `llm.context.build`, and `memory.open` (`dispatch_first`). The providers register `skill.catalog`, `skill.select`, `skill.load`, and `skill.execute`, but there is currently no caller that dispatches those four names. They must not be used as the permission seam.
-
-Do not add dispatches just to make every registered name active. Add a dispatcher when a real consumer exists; if one is added later, it uses the same visible set.
+The active request dispatches in `src/` are `llm.tools`, `llm.system_prompt`, `llm.context.build`, and `memory.open` (`dispatch_first`). The template page dispatches `skill.catalog` with `context=None` for its name list. `skill.select`, `skill.load`, and `skill.execute` still have no built-in caller, but their handlers now project the same visible set. Do not add dispatches just to make every registered name active; add one when a real consumer exists.
 
 ## 6. Failure and ownership rules
 
