@@ -71,6 +71,10 @@ notification_position = "floating"  # floating（默认）或 header
 
 `floating` 把贡献挂到头部旁边的固定悬浮层；`header` 把它们放进头部的 `status` 区。布局只负责位置：通知内容由通知扩展提供，通知按钮由功能扩展放在 `profile`。区域不能用 `set` 写入；需要追加第二个 body island 时用 `ctx.slot("layout.left").append(...)`。
 
+### 3.2 Hook 注册
+
+hook 是按名字订阅的处理器，不是 core 维护的功能名表。首次注册可以用 `exclusive=True` 声明单实现点；此后该点只接受一个 handler，任何后续注册都会失败。替换实现的 provider 标记自己的 hook（例如 `skill.catalog`）；`llm.system_prompt`、`llm.tools` 和未来的过滤点是叠加型，不标排他，按 priority 叠加。core 不维护排他 hook 名单。
+
 ## 4. 页面与 island
 
 ### 4.1 页面只负责路由

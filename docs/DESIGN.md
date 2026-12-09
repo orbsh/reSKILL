@@ -71,6 +71,10 @@ notification_position = "floating"  # floating (default) or header
 
 `floating` mounts the contributions in a fixed layer beside the header; `header` puts them in the header's `status` zone. The layout owns only placement: the notification extension supplies the content, and a feature puts its notification button in `profile`. A region is never written with `set`; adding another body island uses `ctx.slot("layout.left").append(...)`.
 
+### 3.2 Hook registration
+
+A hook is a named subscription, not a core-owned registry of feature names. The first registration may declare `exclusive=True`; from then on the point accepts exactly one handler, and any later registration fails. Providers mark the hooks they replace (for example `skill.catalog`); additive hooks such as `llm.system_prompt`, `llm.tools`, and future filters leave it false and stack by priority. Core does not maintain a list of exclusive names.
+
 ## 4. Pages and islands
 
 ### 4.1 Pages only route

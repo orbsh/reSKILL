@@ -65,19 +65,19 @@ def register(api) -> None:
         except Exception as exc:  # noqa: BLE001 - a broken catalog must not stop the host
             logger.exception("skills-tree-build-failed", error=str(exc))
 
-    @api.hook("skill.catalog")
+    @api.hook("skill.catalog", exclusive=True)
     async def catalog(ev) -> list:
         return await asyncio.to_thread(provider.catalog)
 
-    @api.hook("skill.select")
+    @api.hook("skill.select", exclusive=True)
     async def select(ev) -> list:
         return await asyncio.to_thread(provider.catalog)
 
-    @api.hook("skill.load")
+    @api.hook("skill.load", exclusive=True)
     async def load(ev) -> str:
         return await asyncio.to_thread(provider.load, ev.skill, ev.kind, ev.path)
 
-    @api.hook("skill.execute")
+    @api.hook("skill.execute", exclusive=True)
     async def execute(ev) -> dict[str, Any]:
         if ev.agent is not None:
             gate = await dispatch_first(

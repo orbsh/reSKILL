@@ -2,7 +2,7 @@
 
 核心不持有存储，也不认识 `session_messages` / `tasks`：
 
-- ``memory.open``：每轮开始由核心调用，返回一个会话句柄（provider，单实现）。
+- ``memory.open``：每轮开始由核心调用，返回一个会话句柄（用 ``exclusive=True`` 注册，单实现）。
   句柄由扩展实现，核心只使用三个方法：``push_user_message`` / ``get_context`` /
   ``write_assistant_message``；``drop_pending`` 由会话切换 hook 使用。
 - ``memory.session.drop``：会话切换时通知扩展丢弃旧会话的未落库输入。

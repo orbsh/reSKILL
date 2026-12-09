@@ -5,7 +5,8 @@ hook 是框架向扩展暴露的生命周期埋点。约定：
 - handler 必须是 ``async def``；
 - 按 priority 升序执行，同优先级按加载顺序；
 - 普通 hook 异常隔离，继续下一个；``HookRejected`` 立即中断；
-- provider 型 hook 只允许一个 handler（用于替换实现，例如 skill/auth）。
+- ``exclusive=True`` 的 hook 只允许一个 handler（用于替换实现，例如 skill provider）；
+  排他性由首次注册声明，后到的排他注册或普通注册都会失败。
 """
 from __future__ import annotations
 
@@ -89,16 +90,9 @@ class HookHandler:
     # 扩展自己声明要记录到日志里的内容：事件字段名 / 是否记录返回值。
     log_fields: tuple[str, ...] = ()
     log_result: bool = False
+    # 该 hook 是否只允许一个实现；由首次注册声明，后续注册按它校验。
+    exclusive: bool = False
 
-
-# provider 型 hook：同一时刻只允许一个 handler。
-PROVIDER_HOOKS = {
-    "skill.catalog",
-    "skill.select",
-    "skill.load",
-    "skill.execute",
-    "memory.open",
-}
 
 _registry: dict[str, list[HookHandler]] = {}
 _loop: asyncio.AbstractEventLoop | None = None
@@ -119,7 +113,7 @@ def register_hook(
     *,
     priority: int = 100,
     ext: str | None = None,
-    provider: bool | None = None,
+    exclusive: bool = False,
     log_fields: tuple[str, ...] | list[str] = (),
     log_result: bool = False,
 ) -> None:
@@ -127,9 +121,11 @@ def register_hook(
         raise TypeError(f"hook {name!r} handler 必须是 async def: {fn!r}")
 
     handlers = _registry.setdefault(name, [])
-    if (provider if provider is not None else name in PROVIDER_HOOKS) and handlers:
+    already_exclusive = any(handler.exclusive for handler in handlers)
+    if handlers and (exclusive or already_exclusive):
+        reason = "已声明为排他" if already_exclusive else "排他注册必须来自第一个 handler"
         raise RuntimeError(
-            f"provider hook {name!r} 已有 handler {handlers[0].ext!r}，"
+            f"hook {name!r} 已有 handler {handlers[0].ext!r}（{reason}），"
             f"拒绝注册 {ext or _current_ext.get()!r}"
         )
 
@@ -142,6 +138,7 @@ def register_hook(
             fn_name=getattr(fn, "__qualname__", getattr(fn, "__name__", repr(fn))),
             log_fields=tuple(log_fields),
             log_result=log_result,
+            exclusive=exclusive,
         )
     )
     handlers.sort(key=lambda h: h.priority)
@@ -152,7 +149,7 @@ def hooks(
     fn=None,
     *,
     priority: int = 100,
-    provider: bool | None = None,
+    exclusive: bool = False,
     log_fields: tuple[str, ...] | list[str] = (),
     log_result: bool = False,
 ):
@@ -163,7 +160,7 @@ def hooks(
                 name,
                 func,
                 priority=priority,
-                provider=provider,
+                exclusive=exclusive,
                 log_fields=log_fields,
                 log_result=log_result,
             )
@@ -174,7 +171,7 @@ def hooks(
         name,
         fn,
         priority=priority,
-        provider=provider,
+        exclusive=exclusive,
         log_fields=log_fields,
         log_result=log_result,
     )

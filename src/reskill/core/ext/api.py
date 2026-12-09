@@ -44,12 +44,13 @@ class ExtensionAPI:
         fn: Callable[[Any], Awaitable[Any]] | None = None,
         *,
         priority: int = 100,
-        provider: bool | None = None,
+        exclusive: bool = False,
         log_fields: tuple[str, ...] | list[str] = (),
         log_result: bool = False,
     ):
-        """注册 hook；``provider`` 为 True 时同一 hook 只允许一个 handler。
+        """注册 hook；``exclusive`` 为 True 时同一 hook 只允许一个 handler。
 
+        排他性由第一次注册声明；之后任何注册（排他或普通）都会失败。
         ``log_fields`` / ``log_result`` 声明核心日志里额外要记录的字段与返回值。
         """
         if fn is None:
@@ -59,7 +60,7 @@ class ExtensionAPI:
                     func,
                     priority=priority,
                     ext=self.name,
-                    provider=provider,
+                    exclusive=exclusive,
                     log_fields=log_fields,
                     log_result=log_result,
                 )
@@ -71,7 +72,7 @@ class ExtensionAPI:
             fn,
             priority=priority,
             ext=self.name,
-            provider=provider,
+            exclusive=exclusive,
             log_fields=log_fields,
             log_result=log_result,
         )

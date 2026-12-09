@@ -1,6 +1,6 @@
 """Skill 扩展面契约（ADR-0012）。
 
-核心不再拥有 skill 的发现、读取与执行；这些能力由 provider 型 hook 提供。
+核心不再拥有 skill 的发现、读取与执行；这些能力由排他 hook 提供。
 SkillSpec 是核心与 provider 之间唯一的交换结构（只带元数据，不带正文）。
 """
 from __future__ import annotations
