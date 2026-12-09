@@ -42,6 +42,8 @@ skills/
 
 These still hold in reSKILL. reSKILL does not reinvent the skill runtime; it replaces the host/server/UI layer.
 
+The current tree registers `skill.catalog` / `skill.select` / `skill.load` / `skill.execute` as exclusive provider hooks, but the active agent path dispatches `llm.system_prompt` and `llm.tools`; there is no built-in dispatcher for the four skill provider names. Keep the contracts for direct provider calls, but do not assume a public route or page currently calls them.
+
 ### 1.1 What does not need to change
 
 | Item | Migration treatment |

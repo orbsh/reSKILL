@@ -59,6 +59,7 @@
 - [x] 技能 provider：`skill.py` / `SKILL.md` 类型检测、按格式加载、工具与提示词
 - [x] Python 技能导出为经典 `SKILL.md`（`reskill-skill export`）
 - [x] `skills_tree`：树形提示词、不限层级、叶节点索引、SQLite FTS5 BM25 发现
+- [ ] 技能可见性过滤：启动时扫描一次 catalog，按请求通过叠加型 `skill.filter` hook 投影，并让 prompt、search、tools、直接 load/execute 使用同一套可见性 — 见 `docs/skill-permissions.zh-CN.md`
 - [x] `cgi`：扩展自带的 CGI/PHP 技能格式，CGI 环境变量 + JSON stdin，不管理 PHP 运行时
 - [ ] `h.text(format="md")` 的 markdown 消息
 - [ ] 工具调用状态节点

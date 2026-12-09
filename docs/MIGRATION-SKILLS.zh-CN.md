@@ -42,6 +42,8 @@ skills/
 
 这些在 reSKILL 里仍然成立。reSKILL 不重新发明 skill 运行时；它替换的是 host/server/UI 层。
 
+当前代码把 `skill.catalog` / `skill.select` / `skill.load` / `skill.execute` 注册为排他 provider hook，但 agent 的活跃路径 dispatch 的是 `llm.system_prompt` 和 `llm.tools`；这四个 skill provider 名字没有内置 dispatcher。契约可以保留给直接 provider 调用，但不要假设当前有公开路由或页面在调它们。
+
 ### 1.1 可以不动的东西
 
 | 项目 | 迁移处理 |

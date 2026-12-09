@@ -11,7 +11,7 @@ reSKILL 是三层栈的顶层：reSKILL → reflux → fluxen。它是 agent 应
 - **微内核。** `build_app()` 只创建 reflux App 并应用扩展贡献，不认识具体页面或认证实现。内置扩展是 `layout`、`channel`、`chat`、`auth`、`cgi`、`skills`、`skills_tree` 和 `settings`；项目可以按名字覆盖其中任何一个。
 - **区域，不是铁板一块。** 内置 `layout` 扩展拥有外壳：头部三区（左 `nav`、中 `status`、右 `profile`），下面是 `left` / `center` / `right` 三列，空 body 区域自动折叠。扩展用 `@api.region("left", key="...")` 把自己的 island 挂进对应区域，所以 `channel` 可以拥有会话侧栏而完全不需要认识 `chat`。
 - **会话是存出来的，不是复制的。** `channel` 扩展默认把会话和消息存进 SQLite（PostgreSQL 是显式后端）；消息列表是 `VirtualSignal`，按窗口从存储读取，模型自己维护有界上下文窗口。
-- **技能是扩展点。** `skills_tree` 按目录构建层级：分支描述进入 system prompt，叶子名称进入但不带描述，叶子描述建 SQLite FTS5 索引，供 BM25 通过 `discover_skills` 按需发现。扁平的 `skills` provider 作为替代方案保留。
+- **技能是扩展点。** `skills_tree` 按目录构建层级：分支描述进入 system prompt，叶子名称进入但不带描述，叶子描述建 SQLite FTS5 索引，供 BM25 通过 `discover_skills` 按需发现。扁平的 `skills` provider 作为替代方案保留。用户级可见性是在这份启动期 catalog 上按请求做的投影；见 `docs/skill-permissions.zh-CN.md`。
 - **三种技能格式。** 受信任的 `skill.py` 进程内运行，通过 `@entry` 暴露工具，也可以用 `@app.island` 声明交互式视图；`SKILL.md` + `scripts/` 以子进程运行并按需读 references；`skill.php` 通过 `php-cgi` 运行，接既有 CGI/PHP 系统。
 - **非目标。** 不提供 OpenAI 兼容的 REST/SSE API，不作为组件嵌进现有 React/Vue 页面，也不维护第二个前端。reSKILL 接管整个 reflux 应用页面。
 
@@ -73,7 +73,7 @@ notification_position = "floating"  # floating（默认）或 header
 
 ### 3.2 Hook 注册
 
-hook 是按名字订阅的处理器，不是 core 维护的功能名表。首次注册可以用 `exclusive=True` 声明单实现点；此后该点只接受一个 handler，任何后续注册都会失败。替换实现的 provider 标记自己的 hook（例如 `skill.catalog`）；`llm.system_prompt`、`llm.tools` 和未来的过滤点是叠加型，不标排他，按 priority 叠加。core 不维护排他 hook 名单。
+hook 是按名字订阅的处理器，不是 core 维护的功能名表。注册时不检查是否已有 dispatcher：handler 只是挂在字符串 key 下；没人 dispatch 时它不执行，拼错名字也是静默 no-op。首次注册可以用 `exclusive=True` 声明单实现点；此后该点只接受一个 handler，任何后续注册都会失败。替换实现的 provider 标记自己的 hook（例如 `skill.catalog`）；`llm.system_prompt`、`llm.tools` 和未来的过滤点是叠加型，不标排他，按 priority 叠加。扩展之间不传扩展对象；生产方 dispatch 事件，所有注册到该名字的 handler 都会收到。core 不维护排他 hook 名单。
 
 ## 4. 页面与 island
 

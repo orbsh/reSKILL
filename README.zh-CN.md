@@ -141,6 +141,8 @@ branch_description_limit = 240
 
 要改回扁平 provider，启用 `skills` 并停用 `skills_tree`；两者不能同时启用。
 
+基于启动期 catalog 的权限过滤方案见 [`docs/skill-permissions.zh-CN.md`](docs/skill-permissions.zh-CN.md)；它不会按请求重新扫描目录。
+
 ## 布局与 channel
 
 `layout` 是内置 shell：头部是一行三区，下面是 `left` / `center` / `right` 三列。头部三区是：

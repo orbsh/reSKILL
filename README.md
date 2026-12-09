@@ -141,6 +141,8 @@ branch_description_limit = 240
 
 To use the flat provider instead, enable `skills` and disable `skills_tree`; the two cannot be enabled together.
 
+Permission filtering over the startup catalog is designed in [`docs/skill-permissions.md`](docs/skill-permissions.md); it does not rescan directories per request.
+
 ## Layout and channel
 
 `layout` is the built-in shell: a three-zone header over a body with `left`, `center`, and `right`
