@@ -33,17 +33,17 @@ Do not remove `@app.page`: routing is an independent responsibility, and deletin
 
 ```python
 @app.island()
-def skill_form(ctx, scope, props):
-    name = Signal("").bind(scope / "name")
+def skill_form(scope, props):
+    name = scope.signal("name", "")
     return h.frame(
         h.input(tag="name", id="skill-name"),
         h.button("Submit"),
-        sink=lambda value: submit(ctx, scope, value),
+        sink=lambda value: submit(scope, value),
     )
 ```
 
-- `scope` is the slot scope for this instance, composed of the page path and the key.
-- `Signal`/`Computed` declarations inside the function use `scope / "name"` as identity; a redraw retrieves the same value.
+- `scope` is the slot scope for this instance, composed of the page path and the key, and exposes `scope.ctx` as the delivery.
+- Island state uses `scope.signal("name", value)`; a redraw retrieves the same value.
 - Handlers are closures registered at draw time and automatically belong to the instance.
 - The function returns ordinary reflux nodes; no new accrete type is introduced, and the renderer does not need to know about islands.
 
@@ -59,7 +59,7 @@ h.island(skill_form, key=f"turn:{turn_id}", props={"turn_id": turn_id})
 
 ### 2.4 Do not add `@bind`
 
-`Signal.bind(scope / "field")` is the binding primitive. Adding `@bind` would create a second declaration style and leave two models coexisting: "the value is a signal" and "the value is state managed by a decorator."
+`scope.signal("field", value)` is the island binding API. Adding `@bind` would create a second declaration style and leave two models coexisting: "the value is a signal" and "the value is state managed by a decorator."
 
 ### 2.5 Do not add `@component`
 

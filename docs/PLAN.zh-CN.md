@@ -10,7 +10,7 @@
 
 - [x] `@app.island`：注册一个有作用域的视图模型函数
 - [x] `h.island(fn, key=..., props=...)`：在任意节点位置放置
-- [x] `IslandScope`：`scope / "field"` 生成稳定槽名，页面路径参与命名空间
+- [x] `IslandScope`：`scope.signal("field", value)` 生成稳定槽名，页面路径参与命名空间
 - [x] 相同 key 重画取回同一个 `Signal`；不同 key 完全隔离
 - [x] `scope.dispose()`：清 cells、views、signal/effect 引用
 - [x] `@app.page` 保持路由职责不变；页面可以返回 island

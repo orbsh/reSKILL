@@ -235,12 +235,11 @@ An island is a server-side view model with an identity, placed inside a page. Th
 
 1. **Declare** the component with `@island` (function name) or `@island("name")` (explicit name).
 2. **Place** it with `h.island(component, key=..., props=...)` while the page is being drawn.
-3. **Write later state** through the island's `scope`, usually with a `Signal`.
+3. **Write later state** through `scope.signal(...)`.
 
 ### Declare
 
 ```python
-from reflux import signals
 from reflux.sdk import h
 from reskill.skills import Skill, entry, island
 
@@ -249,8 +248,8 @@ class GreetingSkill(Skill):
     """A skill with a greeting island."""
 
     @island("greeting")
-    def greeting(self, ctx, scope, props):
-        note = signals.Signal(h.text("")).bind(scope / "note")
+    def greeting(self, scope, props):
+        note = scope.signal("note", h.text(""))
 
         def submit(value):
             note.value = h.text(f"Hello, {value.get('name', 'world')}!")
@@ -268,10 +267,10 @@ class GreetingSkill(Skill):
         )
 ```
 
-The component signature is `(ctx, scope, props)`:
+The component signature is `(scope, props)`:
 
-- `ctx` is the reflux delivery context for this connection;
-- `scope` is the `IslandScope` derived from the verified island key; use `scope / "name"` for per-instance slots;
+- `scope` is the `IslandScope` derived from the verified island key; `scope.ctx` is the reflux delivery for this connection;
+- `scope.signal("name", value)` creates per-instance state, optionally with `render=` for the value-to-node mapping;
 - `props` is the dict passed to `h.island`; it is not arbitrary state storage.
 
 The method must return an `Accrete` node. Returning `None` is an error. A `sink` may be a plain callable or a slot; a callback closure is allowed because the component is in-process.
@@ -310,9 +309,9 @@ An island method is excluded from `scripts`; it is a view registration, not a ca
 ### Keys, state, and lifecycle
 
 - `key` is business identity, not a counter: use `product:<id>` or `turn:<id>`. Two placements with the same key intentionally share one scope.
-- `props` is the initial data for the component. To survive a redraw, write values to `scope / "..."` or `.store(...)`; do not rely on the Python object being reconstructed.
+- `props` is the initial data for the component. To survive a redraw, write values to `scope.signal(...)` or `.store(...)`; do not rely on the Python object being reconstructed.
 - A page owns the list. When a card/message/row leaves the tree, call `scope.dispose()` so its cells and views do not grow without bound.
-- Use `Signal(...).bind(scope / "name")` for writable state. If the value is not itself an `Accrete` node, give the signal a view before using it as a source.
+- Use `scope.signal("name", value, render=...)` for writable state. If the value is not itself an `Accrete` node, pass a `render=` function before using it as a source.
 
 ### Skill output and islands
 

@@ -33,17 +33,17 @@ def counter(ctx, match):
 
 ```python
 @app.island()
-def skill_form(ctx, scope, props):
-    name = Signal("").bind(scope / "name")
+def skill_form(scope, props):
+    name = scope.signal("name", "")
     return h.frame(
         h.input(tag="name", id="skill-name"),
         h.button("提交"),
-        sink=lambda value: submit(ctx, scope, value),
+        sink=lambda value: submit(scope, value),
     )
 ```
 
-- `scope` 是该实例的槽作用域，由页面路径 + key 组成。
-- 函数内声明的 `Signal`/`Computed` 以 `scope / "name"` 为 identity；重画时取回同一个值。
+- `scope` 是该实例的槽作用域，由页面路径 + key 组成，并通过 `scope.ctx` 暴露 delivery。
+- island 状态用 `scope.signal("name", value)`；重画时取回同一个值。
 - handler 是绘制时注册的闭包，自动属于该实例。
 - 返回普通 reflux 节点；不新增 accrete 类型，渲染器不需要知道 island。
 
@@ -59,7 +59,7 @@ h.island(skill_form, key=f"turn:{turn_id}", props={"turn_id": turn_id})
 
 ### 2.4 不增加 `@bind`
 
-`Signal.bind(scope / "field")` 就是绑定原语。再加 `@bind` 会制造第二种声明方式，并让“值是信号”与“值是装饰器管理的状态”两套模型并存。
+`scope.signal("field", value)` 就是 island 的绑定 API。再加 `@bind` 会制造第二种声明方式，并让“值是信号”与“值是装饰器管理的状态”两套模型并存。
 
 ### 2.5 不增加 `@component`
 

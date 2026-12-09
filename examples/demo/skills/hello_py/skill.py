@@ -20,6 +20,6 @@ class HelloSkill(Skill):
         return {"message": f"Hello, {name}!"}
 
     @island("skill-greeting")
-    def greeting(self, ctx, scope, props):
+    def greeting(self, scope, props):
         """A reflux island that renders a greeting."""
         return h.text(f"Hello, {props.get('name', 'world')}!", id="skill-greeting")

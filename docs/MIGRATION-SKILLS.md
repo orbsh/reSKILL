@@ -119,17 +119,17 @@ The problem is not the form itself; it is ownership:
 In reSKILL, a form is a view model placed inside a page:
 
 ```python
-from reflux import Signal
 from reflux.sdk import h
 
 @app.island()
-def shipping_form(ctx, scope, props):
-    receiver = Signal(props.get("receiver", "")).bind(scope / "receiver")
-    status = Signal("").bind(scope / "status")
+def shipping_form(scope, props):
+    ctx = scope.ctx
+    receiver = scope.signal("receiver", props.get("receiver", ""))
+    status = scope.signal("status", "")
 
     async def submit(value):
         result = await save_shipping(ctx, value)
-        status.set("Saved" if result.ok else result.error)
+        status.value = "Saved" if result.ok else result.error
 
     return h.frame(
         h.text("Shipping details", variant="heading-2"),
@@ -164,8 +164,8 @@ ctx.island(shipping_form, key=f"shipping:{turn_id}", props={"turn_id": turn_id})
 Conventions:
 
 - `key` is a business identity (turn id, order id), not a counter; the same key reuses the same scope and signals.
-- `scope / "receiver"` is the instance's slot; different keys are isolated automatically, with no page-level prefix.
-- The submit handler is a closure registered when the island is drawn and naturally knows its own `ctx`, `scope`, and `props`.
+- `scope.signal("receiver", value)` is the instance's state; different keys are isolated automatically, with no page-level prefix.
+- The submit handler is a closure registered when the island is drawn and naturally knows its own `scope` and `props`; `scope.ctx` is the delivery.
 - When the form completes, the page calls `scope.dispose()` to clear the instance's `__cells__` and `app.views`; do not rely on "not drawn next round means automatically destroyed."
 - Validation, submitting, error, and success are all signals on this island, not content shoved into assistant text.
 
@@ -173,7 +173,7 @@ Conventions:
 
 The improvement is in three places, not "the page will fly":
 
-1. **Instance isolation**: one message can have one form, and multiple forms can coexist; `key` determines the scope, and `Signal.bind(scope / "...")` does not leak across instances. The old approach needed frontend or hand-written prefixes to maintain identity.
+1. **Instance isolation**: one message can have one form, and multiple forms can coexist; `key` determines the scope, and `scope.signal(...)` does not leak across instances. The old approach needed frontend or hand-written prefixes to maintain identity.
 2. **Closed submission loop**: the submit handler executes inside the current application and can access `ctx.user`, permissions, the current session, and extension hooks; no `callback_url`, and no second authentication on a public HTTP route.
 3. **Unified rendering and history**: forms, tables, charts, and text are all reflux nodes; refresh, replay, and history reads use the same path, with no second block interpreter.
 
@@ -278,8 +278,9 @@ Sketch:
 
 ```python
 @app.island()
-def skill_form(ctx, scope, props):
-    status = Signal("").bind(scope / "status")
+def skill_form(scope, props):
+    ctx = scope.ctx
+    status = scope.signal("status", "")
 
     async def submit(values):
         result = await execute_skill(
@@ -287,7 +288,7 @@ def skill_form(ctx, scope, props):
             props["skill"],
             {"argv": props["submit"]["argv"], **values},
         )
-        status.set(result.get("error") or "Submitted")
+        status.value = result.get("error") or "Submitted"
 
     return h.frame(
         *[h.input(tag=field["name"], id=f"skill-{field['name']}") for field in props["fields"]],
@@ -330,7 +331,7 @@ class OrderSkill(Skill):
         """Quote an item."""
 
     @island("shipping")
-    def shipping(self, ctx, scope, props):
+    def shipping(self, scope, props):
         """The shipping form."""
 ```
 
@@ -350,8 +351,8 @@ class OrderSkill(Skill):
     """Order operations."""
 
     @island("shipping")
-    def shipping(self, ctx, scope, props):
-        status = Signal("").bind(scope / "status")
+    def shipping(self, scope, props):
+        status = scope.signal("status", "")
         ...
         return h.frame(...)
 ```
@@ -501,13 +502,14 @@ def run(...):
 ```python
 # reSKILL page: the view and submission both live in the application
 @app.island()
-def quantity_form(ctx, scope, props):
-    quantity = Signal(props.get("quantity", 1)).bind(scope / "quantity")
-    status = Signal("").bind(scope / "status")
+def quantity_form(scope, props):
+    ctx = scope.ctx
+    quantity = scope.signal("quantity", props.get("quantity", 1))
+    status = scope.signal("status", "")
 
     async def submit(value):
         result = await add_to_cart(ctx, props["sku"], value)
-        status.set("Added" if result.ok else result.error)
+        status.value = "Added" if result.ok else result.error
 
     return h.frame(
         h.text(f"SKU {props['sku']}"),

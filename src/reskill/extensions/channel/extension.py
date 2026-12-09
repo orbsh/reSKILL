@@ -113,13 +113,14 @@ def _refresh(ctx: Context) -> None:
         signal.value = _entries(ctx, str(ctx.data.get("channel_id") or ""))
 
 
-def sidebar(ctx: Context, scope: Any) -> Accrete:
+def sidebar(scope: Any) -> Accrete:
     """The left history list, bound to a keyed signal in the island's scope.
 
     The signal is the list; `h.tiles(source=scope / "channels")` renders it. A click updates the
     selected id and then writes the new list to the signal, so the server sends the row diff instead
     of rebuilding the shell. The value lives on the server for this connection (in `ctx.data`).
     """
+    ctx = scope.ctx
     if store is None or not ctx.user:
         return _anonymous(ctx)
 
@@ -167,9 +168,9 @@ def sidebar(ctx: Context, scope: Any) -> Accrete:
     )
 
 
-def sidebar_region(ctx: Context, scope: Any, props: dict[str, Any]) -> Accrete:
+def sidebar_region(scope: Any, props: dict[str, Any]) -> Accrete:
     """The layout's left-region component: a region is an island with the standard signature."""
-    return sidebar(ctx, scope)
+    return sidebar(scope)
 
 
 def register(api) -> None:

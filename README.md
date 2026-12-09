@@ -152,7 +152,7 @@ An extension contributes an island without owning the shell:
 
 ```python
 @api.region("left", key="channel")
-def channel_region(ctx, scope, props):
+def channel_region(scope, props):
     return h.frame(...)
 ```
 
@@ -185,16 +185,15 @@ still keeps a bounded window for context.
 
 ```python
 from reflux.sdk import h
-from reflux.signals import Signal
 
 def register(api):
     # Bare and named decorator forms both work.
     @api.island("counter")
-    def counter(ctx, scope, props):
-        count = Signal(0).bind(scope / "count")
+    def counter(scope, props):
+        count = scope.signal("count", 0, render=lambda value: h.text(str(value)))
 
         def add(value):
-            count.set(count.get() + 1)
+            count.value += 1
 
         return h.frame(
             h.text(source=count),
@@ -226,7 +225,7 @@ class OrderSkill(Skill):
     """Order operations."""
 
     @island
-    def shipping(self, ctx, scope, props):
+    def shipping(self, scope, props):
         return h.frame(..., id="shipping")
 ```
 

@@ -119,17 +119,17 @@ push_back({
 在 reSKILL 里，表单是页面中的一块视图模型：
 
 ```python
-from reflux import Signal
 from reflux.sdk import h
 
 @app.island()
-def shipping_form(ctx, scope, props):
-    receiver = Signal(props.get("receiver", "")).bind(scope / "receiver")
-    status = Signal("").bind(scope / "status")
+def shipping_form(scope, props):
+    ctx = scope.ctx
+    receiver = scope.signal("receiver", props.get("receiver", ""))
+    status = scope.signal("status", "")
 
     async def submit(value):
         result = await save_shipping(ctx, value)
-        status.set("已保存" if result.ok else result.error)
+        status.value = "已保存" if result.ok else result.error
 
     return h.frame(
         h.text("填写收货信息", variant="heading-2"),
@@ -164,8 +164,8 @@ ctx.island(shipping_form, key=f"shipping:{turn_id}", props={"turn_id": turn_id})
 约定：
 
 - `key` 是业务身份（turn id、订单 id），不是计数器；相同 key 会复用同一个作用域和信号。
-- `scope / "receiver"` 是该实例的槽；不同 key 自动隔离，不需要页面级前缀。
-- 提交 handler 是 island 绘制时注册的闭包，天然知道自己的 `ctx`、`scope` 和 `props`。
+- `scope.signal("receiver", value)` 是该实例的状态；不同 key 自动隔离，不需要页面级前缀。
+- 提交 handler 是 island 绘制时注册的闭包，天然知道自己的 `scope` 和 `props`；`scope.ctx` 是 delivery。
 - 表单完成后由页面调用 `scope.dispose()`，清掉 `__cells__` 和 `app.views` 中的实例；不要依赖“下一轮没画到就自动销毁”。
 - 表单校验、提交中、错误、成功都是这个 island 自己的 signal，不挤进 assistant 文本。
 
@@ -173,7 +173,7 @@ ctx.island(shipping_form, key=f"shipping:{turn_id}", props={"turn_id": turn_id})
 
 提升主要在三处，不是“页面会飞”：
 
-1. **实例隔离**：一条消息一个表单、多个表单同时存在时，`key` 决定作用域，`Signal.bind(scope / "...")` 不会串。旧方案要靠前端或手写前缀维护身份。
+1. **实例隔离**：一条消息一个表单、多个表单同时存在时，`key` 决定作用域，`scope.signal(...)` 不会串。旧方案要靠前端或手写前缀维护身份。
 2. **提交闭环**：提交 handler 直接在当前应用里执行，能拿 `ctx.user`、权限、当前会话和扩展 hook；不需要 `callback_url`，也不需要在公开 HTTP 路由上再认证一次。
 3. **统一渲染与历史**：表单、表格、图表、文本都是 reflux 节点；刷新、重放、历史读取走同一条路径，没有第二套 block 解释器。
 
@@ -278,8 +278,9 @@ reSKILL 的视图适配层负责：
 
 ```python
 @app.island()
-def skill_form(ctx, scope, props):
-    status = Signal("").bind(scope / "status")
+def skill_form(scope, props):
+    ctx = scope.ctx
+    status = scope.signal("status", "")
 
     async def submit(values):
         result = await execute_skill(
@@ -287,7 +288,7 @@ def skill_form(ctx, scope, props):
             props["skill"],
             {"argv": props["submit"]["argv"], **values},
         )
-        status.set(result.get("error") or "已提交")
+        status.value = result.get("error") or "已提交"
 
     return h.frame(
         *[h.input(tag=field["name"], id=f"skill-{field['name']}") for field in props["fields"]],
@@ -330,7 +331,7 @@ class OrderSkill(Skill):
         """Quote an item."""
 
     @island("shipping")
-    def shipping(self, ctx, scope, props):
+    def shipping(self, scope, props):
         """The shipping form."""
 ```
 
@@ -350,8 +351,8 @@ class OrderSkill(Skill):
     """Order operations."""
 
     @island("shipping")
-    def shipping(self, ctx, scope, props):
-        status = Signal("").bind(scope / "status")
+    def shipping(self, scope, props):
+        status = scope.signal("status", "")
         ...
         return h.frame(...)
 ```
@@ -501,13 +502,14 @@ def run(...):
 ```python
 # reSKILL 页面：视图和提交都在应用里
 @app.island()
-def quantity_form(ctx, scope, props):
-    quantity = Signal(props.get("quantity", 1)).bind(scope / "quantity")
-    status = Signal("").bind(scope / "status")
+def quantity_form(scope, props):
+    ctx = scope.ctx
+    quantity = scope.signal("quantity", props.get("quantity", 1))
+    status = scope.signal("status", "")
 
     async def submit(value):
         result = await add_to_cart(ctx, props["sku"], value)
-        status.set("已加入" if result.ok else result.error)
+        status.value = "已加入" if result.ok else result.error
 
     return h.frame(
         h.text(f"SKU {props['sku']}"),

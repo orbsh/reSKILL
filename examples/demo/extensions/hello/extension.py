@@ -7,14 +7,13 @@ host API rather than a page-level global.
 
 from __future__ import annotations
 
-from reflux import signals
 from reflux.sdk import h
 
 
 def register(api) -> None:
     @api.island()
-    def greeting(ctx, scope, props):
-        name = signals.Signal("").bind(scope / "name")
+    def greeting(scope, props):
+        name = scope.signal("name", "")
 
         def submit(value):
             name.value = str(value.get("name") or "")

@@ -235,12 +235,11 @@ island 是带身份的服务端视图模型，放在页面里。Python 格式分
 
 1. **声明**组件：`@island`（用函数名）或 `@island("name")`（显式名字）。
 2. **放置**：页面绘制期间用 `h.island(component, key=..., props=...)`。
-3. **更新状态**：通过 island 的 `scope` 写后续状态，通常用 `Signal`。
+3. **更新状态**：通过 island 的 `scope.signal(...)` 写后续状态。
 
 ### 声明
 
 ```python
-from reflux import signals
 from reflux.sdk import h
 from reskill.skills import Skill, entry, island
 
@@ -249,8 +248,8 @@ class GreetingSkill(Skill):
     """带 greeting island 的技能。"""
 
     @island("greeting")
-    def greeting(self, ctx, scope, props):
-        note = signals.Signal(h.text("")).bind(scope / "note")
+    def greeting(self, scope, props):
+        note = scope.signal("note", h.text(""))
 
         def submit(value):
             note.value = h.text(f"Hello, {value.get('name', 'world')}!")
@@ -268,10 +267,10 @@ class GreetingSkill(Skill):
         )
 ```
 
-组件签名是 `(ctx, scope, props)`：
+组件签名是 `(scope, props)`：
 
-- `ctx`：当前连接对应的 reflux delivery context；
-- `scope`：由已验证 island key 推出的 `IslandScope`；每个实例的 slot 用 `scope / "name"`；
+- `scope`：由已验证 island key 推出的 `IslandScope`；`scope.ctx` 是当前连接的 reflux delivery；
+- `scope.signal("name", value)` 创建实例级状态，可用 `render=` 指定值到节点的映射；
 - `props`：传给 `h.island` 的 dict，不是任意状态存储。
 
 方法必须返回 `Accrete` 节点；返回 `None` 是错误。`sink` 可以是普通 callable 或 slot；组件在进程内，所以闭包 callback 可以使用。
@@ -310,9 +309,9 @@ island 方法不会进入 `scripts`；它是视图注册，不是可调用的技
 ### Key、状态与生命周期
 
 - `key` 是业务身份，不是计数器：用 `product:<id>` 或 `turn:<id>`。相同 key 的两次放置会刻意共享一个 scope。
-- `props` 是组件的初始数据。重绘后要保留的值写到 `scope / "..."` 或 `.store(...)`，不要依赖 Python 对象被重建。
-- 列表归页面所有。卡片/消息/行离开节点树时调用 `scope.dispose()`，否则 cells 和 views 会持续增长。
-- 可写状态用 `Signal(...).bind(scope / "name")`。如果值本身不是 `Accrete` 节点，先给 signal 一个 view，再把它当 source 用。
+- `props` 是组件的初始数据。重绘后要保留的值写到 `scope.signal(...)` 或 `.store(...)`，不要依赖 Python 对象被重建。
+- 页面拥有列表。卡片/消息/行离开树时调用 `scope.dispose()`，避免 cells 和 views 无界增长。
+- 可写状态用 `scope.signal("name", value, render=...)`。如果值本身不是 `Accrete` 节点，先给 `render=` 再把它当 source 用。
 
 ### 技能输出与 island
 

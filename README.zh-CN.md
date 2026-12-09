@@ -149,7 +149,7 @@ branch_description_limit = 240
 
 ```python
 @api.region("left", key="channel")
-def channel_region(ctx, scope, props):
+def channel_region(scope, props):
     return h.frame(...)
 ```
 
@@ -176,16 +176,15 @@ SQLite 不需要额外服务，是本地默认值。PostgreSQL 是显式选择�
 
 ```python
 from reflux.sdk import h
-from reflux.signals import Signal
 
 def register(api):
-    # 裸装饰器或命名装饰器都可以
+    # 裸写和命名两种装饰器写法都支持。
     @api.island("counter")
-    def counter(ctx, scope, props):
-        count = Signal(0).bind(scope / "count")
+    def counter(scope, props):
+        count = scope.signal("count", 0, render=lambda value: h.text(str(value)))
 
         def add(value):
-            count.set(count.get() + 1)
+            count.value += 1
 
         return h.frame(
             h.text(source=count),
@@ -217,7 +216,7 @@ class OrderSkill(Skill):
     """订单操作。"""
 
     @island
-    def shipping(self, ctx, scope, props):
+    def shipping(self, scope, props):
         return h.frame(..., id="shipping")
 ```
 

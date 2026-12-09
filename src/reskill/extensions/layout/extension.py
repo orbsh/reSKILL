@@ -48,7 +48,8 @@ def _region(ctx: Context, area: str) -> Accrete:
     )
 
 
-def _nav_chat(ctx: Context, scope: Any, props: dict[str, Any]) -> Accrete:
+def _nav_chat(scope: Any, props: dict[str, Any]) -> Accrete:
+    ctx = scope.ctx
     return h.loom(
         h.button("对话"),
         sink=lambda _value: ctx.go("/chat"),
@@ -57,7 +58,8 @@ def _nav_chat(ctx: Context, scope: Any, props: dict[str, Any]) -> Accrete:
     )
 
 
-def _nav_settings(ctx: Context, scope: Any, props: dict[str, Any]) -> Accrete:
+def _nav_settings(scope: Any, props: dict[str, Any]) -> Accrete:
+    ctx = scope.ctx
     return h.loom(
         h.button("设置"),
         sink=lambda _value: ctx.go("/settings"),

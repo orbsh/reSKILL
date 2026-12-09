@@ -15,7 +15,6 @@ from concurrent.futures import Future
 from typing import Any
 from uuid import uuid4
 
-from reflux import signals
 from reflux.sdk import dump, h
 
 __all__ = ["ChatSkillRuntime", "UISubmitTimeoutError"]
@@ -178,8 +177,8 @@ class ChatSkillRuntime:
         normalized = _normalise_fields(fields)
         call_id = uuid4().hex
 
-        def form(ctx: Any, scope: Any, props: dict[str, Any]) -> Any:
-            note = signals.Signal(h.text("")).bind(scope / "note")
+        def form(scope: Any, props: dict[str, Any]) -> Any:
+            note = scope.signal("note", h.text(""))
 
             def done(value: Any) -> None:
                 future(value)
@@ -239,7 +238,7 @@ class ChatSkillRuntime:
         if not bound:
             raise ValueError("wait_ui view has no sink to attach the waiter to")
 
-        def form(ctx: Any, scope: Any, props: dict[str, Any]) -> Any:
+        def form(scope: Any, props: dict[str, Any]) -> Any:
             return data
 
         form.__reflux_island__ = "skill_form"  # type: ignore[attr-defined]

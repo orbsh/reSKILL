@@ -185,8 +185,9 @@ def _refresh_messages(ctx: Context, chat: Chat) -> None:
         chat.messages.refresh()
 
 
-def composer(ctx: Context, scope: Any, props: dict[str, Any]) -> Accrete:
+def composer(scope: Any, props: dict[str, Any]) -> Accrete:
     """The composer island: it owns no signals yet, but its scope is the message form's home."""
+    ctx = scope.ctx
     return h.frame(
         h.loom(
             h.input(tag="text", id="composer"),

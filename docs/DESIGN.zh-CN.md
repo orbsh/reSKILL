@@ -71,15 +71,15 @@ def chat_page(ctx, match):
 
 ```python
 @app.island()
-def skill_form(ctx, scope, props):
-    name = Signal("").bind(scope / "name")
-    status = Signal("").bind(scope / "status")
+def skill_form(scope, props):
+    name = scope.signal("name", "")
+    status = scope.signal("status", "")
     return h.frame(
         h.text(source=name, format="text"),
         h.loom(
             h.input(tag="name"),
             h.button("提交"),
-            sink=lambda value: submit_form(ctx, scope, value),
+            sink=lambda value: submit_form(scope, value),
         ),
     )
 ```
@@ -99,7 +99,7 @@ h.island(skill_form, key=f"turn:{turn_id}", props={"turn_id": turn_id})
 - island 返回普通 reflux 节点，不引入新的 accrete 类型，也不要求渲染器认识"island"。
 - 纯展示函数不需要 decorator；只有需要状态、副作用或生命周期的单位才声明为 island。
 
-命名取舍见 `docs/adr/0002-island-view-models.zh-CN.md`。不使用 `@view`，因为它与 `Signal.view()` / `app.views` 的既有含义冲突；不增加 `@bind`，因为 `Signal.bind(scope / "name")` 已经是绑定原语；不增加 `@component`，避免同一概念有两个名字。
+命名取舍见 `docs/adr/0002-island-view-models.zh-CN.md`。不使用 `@view`，因为它与 `Signal.view()` / `app.views` 的既有含义冲突；不增加 `@bind`，因为 `scope.signal(...)` 已经是 island 的绑定 API；不增加 `@component`，避免同一概念有两个名字。
 
 ### 4.3 生命周期
 

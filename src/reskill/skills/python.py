@@ -15,8 +15,9 @@ import re
 import sys
 import threading
 import types
+from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, Any, Callable, get_args, get_origin, get_type_hints
+from typing import Annotated, Any, get_args, get_origin, get_type_hints
 
 from reskill.core.ext.skill import SkillNotFound, SkillSpec
 from reskill.skills.context import SkillCtx
@@ -302,8 +303,8 @@ def _run_coroutine_sync(coro):
 
 def _island_view(name: str, bound):
     """Reflux marks the component object; a bound method has no writable __dict__."""
-    def view(ctx, scope, props):
-        return bound(ctx, scope, props)
+    def view(scope, props):
+        return bound(scope, props)
 
     view.__name__ = name
     return view

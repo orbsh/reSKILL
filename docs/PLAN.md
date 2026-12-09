@@ -10,7 +10,7 @@ Goal: move MVVM from "declarations at the top of a page" to "islands with identi
 
 - [x] `@app.island`: register a scoped view-model function
 - [x] `h.island(fn, key=..., props=...)`: place it at any node position
-- [x] `IslandScope`: `scope / "field"` produces stable slot names, with the page path in the namespace
+- [x] `IslandScope`: `scope.signal("field", value)` produces stable slot names, with the page path in the namespace
 - [x] Redrawing with the same key retrieves the same `Signal`; different keys are fully isolated
 - [x] `scope.dispose()`: clear cells, views, and signal/effect references
 - [x] `@app.page` keeps its routing responsibility; a page may return islands

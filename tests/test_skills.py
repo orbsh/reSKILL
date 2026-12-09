@@ -110,7 +110,7 @@ class OrderSkill(Skill):
         return "helper"
 
     @island("shipping")
-    def shipping(self, ctx, scope, props):
+    def shipping(self, scope, props):
         """The shipping form."""
         return None
 '''
@@ -144,21 +144,21 @@ class OrderSkill(Skill):
         from reskill.skills import island
 
         @island("product_card")
-        def card(ctx, scope, props):
+        def card(scope, props):
             return None
 
         self.assertEqual(card.__reskill_island__, "product_card")
         self.assertEqual(card.__reflux_island__, "product_card")
 
         @island
-        def bare_card(ctx, scope, props):
+        def bare_card(scope, props):
             return None
 
         self.assertEqual(getattr(bare_card, "__reskill_island__"), "bare_card")
         self.assertEqual(getattr(bare_card, "__reflux_island__"), "bare_card")
 
         @island()
-        def empty_card(ctx, scope, props):
+        def empty_card(scope, props):
             return None
 
         self.assertEqual(getattr(empty_card, "__reskill_island__"), "empty_card")

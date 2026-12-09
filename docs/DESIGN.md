@@ -71,15 +71,15 @@ def chat_page(ctx, match):
 
 ```python
 @app.island()
-def skill_form(ctx, scope, props):
-    name = Signal("").bind(scope / "name")
-    status = Signal("").bind(scope / "status")
+def skill_form(scope, props):
+    name = scope.signal("name", "")
+    status = scope.signal("status", "")
     return h.frame(
         h.text(source=name, format="text"),
         h.loom(
             h.input(tag="name"),
             h.button("Submit"),
-            sink=lambda value: submit_form(ctx, scope, value),
+            sink=lambda value: submit_form(scope, value),
         ),
     )
 ```
@@ -99,7 +99,7 @@ Conventions:
 - An island returns ordinary reflux nodes; it introduces no new accrete type and does not require the renderer to understand "islands."
 - Pure display functions do not need the decorator; only units that need state, side effects, or a lifecycle are declared as islands.
 
-See `docs/adr/0002-island-view-models.md` for the naming trade-offs. `@view` is not used because it conflicts with the existing meanings of `Signal.view()` and `app.views`; `@bind` is not added because `Signal.bind(scope / "name")` is already the binding primitive; `@component` is not added because it would give the same concept two names.
+See `docs/adr/0002-island-view-models.md` for the naming trade-offs. `@view` is not used because it conflicts with the existing meanings of `Signal.view()` and `app.views`; `@bind` is not added because `scope.signal(...)` is already the island binding API; `@component` is not added because it would give the same concept two names.
 
 ### 4.3 Lifecycle
 
