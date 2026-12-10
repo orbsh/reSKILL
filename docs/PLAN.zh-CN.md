@@ -60,6 +60,8 @@
 - [x] Python 技能导出为经典 `SKILL.md`（`reskill-skill export`）
 - [x] `skills_tree`：树形提示词、不限层级、叶节点索引、SQLite FTS5 BM25 发现
 - [x] 技能可见性过滤：启动时扫描一次 catalog，按请求通过叠加型 `skill.filter` hook 投影，并让 prompt、search、tools、直接 load/execute 使用同一套可见性；内置 `skill_filter` 模板 + `/skill-permissions` 内存页面 — 2026-12-09 — 见 `docs/skill-permissions.zh-CN.md`
+- [x] 技能 RBAC：`skill_filter` 改名 `skill_rbac`；角色、向上继承的组和显式拒绝挂在未变的 `skill.filter` hook 后；`rbac.source` 排他 hook + `rbac_sql` SQLite 源；`reskill/masks.py` 词表/掩码库；`/skill-rbac` 管理页（表单版；树编辑器等 fluxen 的 `tree` 节点）— 2026-12-10 — 见 `docs/skill-rbac.zh-CN.md`
+- [ ] `/settings` 仍在调用 `h.color`，reflux 已把它换成 `picker` 的 color kind（reflux `3480f65`）；页面绘制报错、`test_settings` 红，直到移植
 - [x] `cgi`：扩展自带的 CGI/PHP 技能格式，CGI 环境变量 + JSON stdin，不管理 PHP 运行时
 - [ ] `h.text(format="md")` 的 markdown 消息
 - [ ] 工具调用状态节点

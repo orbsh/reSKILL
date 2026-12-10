@@ -6,7 +6,7 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 
 它不保留 FastAPI，不提供 OpenAI 兼容 API，也不维护第二套前端。浏览器协议、认证、会话入口和 UI 输出都归 reSKILL 自己的 reflux 应用。
 
-当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 的认证已落地；功能已经改为扩展：包内 built-in `chat`（页面、island、uplink）、`channel`（持久化会话侧栏）、`layout`（shell 与导航）、`auth`（login seam）、`cgi`（CGI/PHP 格式）、`skills_tree`（树形技能 provider）和 `settings`（页面选项设置）。扁平的 `skills` provider 仍作为替代保留。channel 默认使用本地 SQLite，PostgreSQL 是显式选择。记忆扩展的真实写入尚未做集成测试。本文与 `docs/DESIGN.zh-CN.md`、`docs/PLAN.zh-CN.md`、`docs/adr/` 是后续实现的依据。
+当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 的认证已落地；功能已经改为扩展：包内 built-in `chat`（页面、island、uplink）、`channel`（持久化会话侧栏）、`layout`（shell 与导航）、`auth`（login seam）、`cgi`（CGI/PHP 格式）、`skills_tree`（树形技能 provider）、`skill_rbac`（RBAC 策略与 `/skill-rbac` 页面）、`rbac_sql`（SQLite 角色源）和 `settings`（页面选项设置）。扁平的 `skills` provider 仍作为替代保留。channel 默认使用本地 SQLite，PostgreSQL 是显式选择。记忆扩展的真实写入尚未做集成测试。本文与 `docs/DESIGN.zh-CN.md`、`docs/PLAN.zh-CN.md`、`docs/adr/` 是后续实现的依据。
 
 ## 定位
 
@@ -29,7 +29,7 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 | 技能（扁平） | `reskill/extensions/skills`（内置） | `skill.py` / `SKILL.md` 类型检测、加载、执行；Python 技能可导出为经典格式 |
 | CGI 格式 | `reskill/extensions/cgi`（内置） | 扩展自带的 `SkillFormat`：只支持 `skill.php`；CGI 环境 + JSON stdin；PHP 运行时外部提供 |
 | 技能树 | `reskill/extensions/skills_tree`（内置） | 树形 provider：枝节点描述进 prompt，叶节点只放名字，叶描述用 BM25 发现 |
-| 技能过滤 | `reskill/extensions/skill_filter`（内置） | 权限过滤模板：内存 allowlist、`skill.filter` hook、`/skill-permissions` 页面；生产环境替换它的 store |
+| 技能权限 | `reskill/extensions/skill_rbac` + `reskill/extensions/rbac_sql`（内置） | 角色与组之上的 RBAC，挂在 `skill.filter` hook 后；SQLite 源挂在 `rbac.source` 后；`/skill-rbac` 管理页 |
 | 设置 | `reskill/extensions/settings`（内置） | core.css 令牌的页面选项编辑器；节流写入 `.reskill-settings.json` |
 | 认证 | `reskill/extensions/auth/`（内置） | `flow.py` 的 static/token 校验流程与登录视图；reflux 保存身份和 token |
 | 存储 | Channel store：SQLite（默认）或 PostgreSQL | 会话与消息；聊天消息列表是从 store 读取的 `VirtualSignal`，模型仍保留一个有界窗口作上下文。本构建没有独立的 memory 扩展。 |
@@ -142,7 +142,7 @@ branch_description_limit = 240
 
 要改回扁平 provider，启用 `skills` 并停用 `skills_tree`；两者不能同时启用。
 
-基于启动期 catalog 的权限过滤由内置 `skill_filter` 模板实现；设计与 provider 契约见 [`docs/skill-permissions.zh-CN.md`](docs/skill-permissions.zh-CN.md)。它不会按请求重新扫描目录。
+基于启动期 catalog 的权限过滤由内置 `skill_rbac`（策略）与 `rbac_sql`（角色源）实现；缝与 provider 契约见 [`docs/skill-permissions.zh-CN.md`](docs/skill-permissions.zh-CN.md)，角色模型见 [`docs/skill-rbac.zh-CN.md`](docs/skill-rbac.zh-CN.md)。它不会按请求重新扫描目录。
 
 ## 布局与 channel
 

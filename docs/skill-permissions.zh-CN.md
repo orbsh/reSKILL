@@ -2,9 +2,9 @@
 
 [English](skill-permissions.md) | 简体中文
 
-状态：模板已落地。范围：`src/reskill/extensions/skill_filter/`、`src/reskill/extensions/skills/`、`src/reskill/extensions/skills_tree/` 和 `src/reskill/skills/access.py`。
+状态：缝文档。模板已由 `skill_rbac` + `rbac_sql` 取代；角色模型见 `docs/skill-rbac.zh-CN.md`。范围：`src/reskill/skills/access.py`、`skill.filter` hook、`src/reskill/extensions/skills/` 和 `src/reskill/extensions/skills_tree/`。
 
-内置 `skill_filter` 扩展就是模板：从当前用户的内存 allowlist 读取；没有记录时返回 `None`（不限制）；`/skill-permissions` 页面修改这份内存 store。所有 provider 入口都已接上；生产部署替换 store，不改页面和 provider 契约。
+缝与模板一致：handler 返回它认为可见的名字集，provider 的每个入口都经过它投影。内置策略是 `skill_rbac`，从 `rbac.source` 扩展（默认 `rbac_sql`）读取角色、组和拒绝；模型见 `docs/skill-rbac.zh-CN.md`。自定义策略仍是一个 `skill.filter` handler，自定义存储仍是一个 `SkillPermissionStore`。
 
 ## 1. 问题
 
@@ -138,15 +138,15 @@ FTS 索引是全局的。查询后丢弃可见集合之外的行。索引返回 
 
 页面 handler 和其他直调方从已认证的 session 构造 `AgentContext`，不接受 `user_id` 参数。技能工具或页面表单都不允许把 user id 放进参数。`skill.load` / `skill.execute` 现在没有内置调用方，但 handler 已经做了同样的可见性检查。
 
-### 4.5 内置模板配置页
+### 4.5 策略页
 
-内置 `skill_filter` 扩展拥有 `/skill-permissions`：
+内置 `skill_rbac` 扩展拥有 `/skill-rbac`：
 
-- 只修改当前已认证页面用户（`ctx.user`）；
-- store 没有记录 = 不限制；显式集合 = allowlist；空集合 = 全部隐藏；
-- 页面直接修改内存 `STORE`，下一次 `llm.system_prompt` / `llm.tools` 立即生效，不需要重启或扫描文件系统；
+- 编辑权限由 `[extension.skill_rbac] admin_users` 限定，不是页面所有者；用户不能给自己加角色；
+- 策略返回角色授予的名字集（减去拒绝）；匿名与未加载状态返回空集；
+- 写入落到 `rbac.source` 扩展并递增版本，下一次 `llm.system_prompt` / `llm.tools` 立即生效，不需要重启或扫描文件系统；
 - 页面用 `context=None` dispatch `skill.catalog` 来列出全部名字（管理视图）；用户请求仍传 `AgentContext`，正常过滤；
-- 生产部署把 `InMemorySkillPermissionStore` 换成由真实存储实现的 `SkillPermissionStore`；页面与 provider 契约不变。
+- 不用 SQL 的部署注册另一个 `rbac.source`；页面与 provider 契约不变。模型见 `docs/skill-rbac.zh-CN.md`。
 
 ## 5. 当前代码里的 dispatch 缺口
 

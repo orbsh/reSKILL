@@ -1,4 +1,0 @@
-name = "skill_filter"
-namespace = "skill_filter"
-api = 1
-entry = "extension.py"

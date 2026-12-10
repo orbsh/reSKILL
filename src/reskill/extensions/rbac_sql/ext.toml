@@ -1,0 +1,7 @@
+name = "rbac_sql"
+namespace = "rbac_sql"
+api = 1
+entry = "extension.py"
+
+[setting]
+path = ".reskill/rbac.sqlite3"

@@ -1,0 +1,9 @@
+name = "skill_rbac"
+namespace = "skill_rbac"
+api = 1
+entry = "extension.py"
+
+[setting]
+admin_users = []
+ttl = 5.0
+source_retry = 5.0

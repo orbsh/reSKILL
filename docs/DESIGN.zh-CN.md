@@ -8,10 +8,10 @@ reSKILL 是三层栈的顶层：reSKILL → reflux → fluxen。它是 agent 应
 
 - **一个进程。** reflux App + `reskill.core`（LLM 工具循环、事件流、会话绑定）+ extensions 跑在同一个 Python 进程里。没有 FastAPI 服务，没有独立的 React 前端，也没有新旧 UI 格式之间的兼容层。
 - **一套 UI 输出。** 页面、登录、会话列表、聊天，以及工具生成的 UI，全部变成 reflux 节点和 reflux 帧；旧结构化 block 那条路已经删除。
-- **微内核。** `build_app()` 只创建 reflux App 并应用扩展贡献，不认识具体页面或认证实现。内置扩展是 `layout`、`channel`、`chat`、`auth`、`cgi`、`skills`、`skills_tree`、`skill_filter` 和 `settings`；项目可以按名字覆盖其中任何一个。
+- **微内核。** `build_app()` 只创建 reflux App 并应用扩展贡献，不认识具体页面或认证实现。内置扩展是 `layout`、`channel`、`chat`、`auth`、`cgi`、`skills`、`skills_tree`、`skill_rbac`、`rbac_sql` 和 `settings`；项目可以按名字覆盖其中任何一个。
 - **区域，不是铁板一块。** 内置 `layout` 扩展拥有外壳：头部三区（左 `nav`、中 `status`、右 `profile`），下面是 `left` / `center` / `right` 三列，空 body 区域自动折叠。扩展用 `@api.region("left", key="...")` 把自己的 island 挂进对应区域，所以 `channel` 可以拥有会话侧栏而完全不需要认识 `chat`。
 - **会话是存出来的，不是复制的。** `channel` 扩展默认把会话和消息存进 SQLite（PostgreSQL 是显式后端）；消息列表是 `VirtualSignal`，按窗口从存储读取，模型自己维护有界上下文窗口。
-- **技能是扩展点。** `skills_tree` 按目录构建层级：分支描述进入 system prompt，叶子名称进入但不带描述，叶子描述建 SQLite FTS5 索引，供 BM25 通过 `discover_skills` 按需发现。扁平的 `skills` provider 作为替代方案保留。用户级可见性是在这份启动期 catalog 上按请求做的投影；见 `docs/skill-permissions.zh-CN.md`。
+- **技能是扩展点。** `skills_tree` 按目录构建层级：分支描述进入 system prompt，叶子名称进入但不带描述，叶子描述建 SQLite FTS5 索引，供 BM25 通过 `discover_skills` 按需发现。扁平的 `skills` provider 作为替代方案保留。用户级可见性是在这份启动期 catalog 上按请求做的投影；缝见 `docs/skill-permissions.zh-CN.md`，角色模型见 `docs/skill-rbac.zh-CN.md`。
 - **三种技能格式。** 受信任的 `skill.py` 进程内运行，通过 `@entry` 暴露工具，也可以用 `@app.island` 声明交互式视图；`SKILL.md` + `scripts/` 以子进程运行并按需读 references；`skill.php` 通过 `php-cgi` 运行，接既有 CGI/PHP 系统。
 - **非目标。** 不提供 OpenAI 兼容的 REST/SSE API，不作为组件嵌进现有 React/Vue 页面，也不维护第二个前端。reSKILL 接管整个 reflux 应用页面。
 
@@ -51,7 +51,7 @@ reflux 只接管第 2、3 件中的页面与连接部分。第 1 件的 API 面�
 | Skills | `reskill/extensions/skills` + `reskill/skills/` | 格式检测、加载、执行、提示词与工具；扁平 provider |
 | CGI 格式 | `reskill/extensions/cgi/` | 扩展自带的 CGI/PHP 格式；只支持 `skill.php`，入口可配置 |
 | 技能树 | `reskill/extensions/skills_tree/` | 树形提示词、叶节点索引、BM25 发现与动态加载 |
-| 技能过滤 | `reskill/extensions/skill_filter/` + `reskill/skills/access.py` | 权限过滤模板：内存 store、`skill.filter` hook、`/skill-permissions` 页面；所有 provider 入口都经过投影 |
+| 技能权限 | `reskill/extensions/skill_rbac/`、`reskill/extensions/rbac_sql/`、`reskill/skills/access.py`、`reskill/skills/rbac.py` | 角色与组之上的 RBAC 策略，挂在 `skill.filter` hook 后；`rbac.source` 排他 hook + SQLite 源；`/skill-rbac` 管理页；所有 provider 入口经过同一份可见集 |
 | Views | `reskill/views/` | 原生节点构造：消息、表单、表格、图表、工具状态 |
 | Store | `reskill/store.py` | 会话、消息、原生视图节点、历史读取 |
 | Extensions | `reskill/ext` + `reskill/core/ext` + `extensions/` | 页面、island、uplink、认证与 hooks |

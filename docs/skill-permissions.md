@@ -2,9 +2,9 @@
 
 English | [简体中文](skill-permissions.zh-CN.md)
 
-Status: template landed. Scope: `src/reskill/extensions/skill_filter/`, `src/reskill/extensions/skills/`, `src/reskill/extensions/skills_tree/`, and `src/reskill/skills/access.py`.
+Status: seam document. The template was replaced by `skill_rbac` + `rbac_sql`; the role model is `docs/skill-rbac.md`. Scope: `src/reskill/skills/access.py`, the `skill.filter` hook, `src/reskill/extensions/skills/`, and `src/reskill/extensions/skills_tree/`.
 
-The built-in `skill_filter` extension is the template: it reads the current user's allowlist from an in-memory store, returns `None` (unrestricted) when no entry exists, and serves `/skill-permissions` to change that store. Every provider entry point is wired; a production deployment replaces the store, not the page or the provider contract.
+The seam is unchanged from the template: a handler answers with the names it considers visible, and every provider entry point projects through it. The built-in policy is `skill_rbac`, which reads roles, groups and denies from an `rbac.source` extension (`rbac_sql` by default); the model is in `docs/skill-rbac.md`. A custom policy is still a `skill.filter` handler, and a custom store is still a `SkillPermissionStore`.
 
 ## 1. Problem
 
@@ -138,15 +138,15 @@ The FTS index is global. Query it, then discard rows outside the visible set. If
 
 Page handlers and other direct callers construct `AgentContext` from the authenticated session, not from a `user_id` argument. A skill tool or page form must never accept a user id as a parameter. `skill.load` and `skill.execute` apply the same visibility check; they currently have no built-in caller, but their handlers are guarded for the future.
 
-### 4.5 Template configuration page
+### 4.5 Policy page
 
-The built-in `skill_filter` extension owns `/skill-permissions`:
+The built-in `skill_rbac` extension owns `/skill-rbac`:
 
-- the authenticated page owner is the only user it edits (`ctx.user`);
-- an empty store entry means "unrestricted"; an explicit set is an allowlist; the empty set hides all;
-- the page writes `STORE` in memory, so the next `llm.system_prompt`/`llm.tools` call sees the change without a restart or a filesystem scan;
+- editing is gated by `[extension.skill_rbac] admin_users`, not by the page owner; a user cannot grant themselves a role;
+- the policy answers with the names its roles grant (minus any deny); anonymous and unloaded states answer the empty set;
+- a write goes to the `rbac.source` extension, bumps its version, and the next `llm.system_prompt`/`llm.tools` call sees it without a restart or a filesystem scan;
 - `skill.catalog` is dispatched by the page with `context=None` to enumerate names for the admin view; user requests still pass their `AgentContext` and are filtered;
-- a production deployment swaps `InMemorySkillPermissionStore` for a `SkillPermissionStore` backed by its source of truth; the page and provider contracts do not change.
+- a deployment that does not use SQL registers another `rbac.source`; the page and provider contracts do not change. The model is `docs/skill-rbac.md`.
 
 ## 5. Dispatch gaps in the current tree
 
