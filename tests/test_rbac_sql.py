@@ -40,17 +40,16 @@ class TestSqliteSource(unittest.TestCase):
         policy.attach(self.store)
         self.assertEqual(policy.permissions("alice"), frozenset({"a", "b"}))
 
-    def test_deny_table_and_group_inheritance(self) -> None:
+    def test_group_inheritance(self) -> None:
         role = self.store.create_role("r")
         self.store.set_role_skills(role, {"a", "b"})
-        self.store.set_role_skills(role, {"b"}, deny=True)
         self.store.add_group(Group(id="dept", name="Dept"))
         self.store.add_group(Group(id="team", parent="dept", name="Team"))
         self.store.assign_group_role("team", role)
         self.store.add_member("dept", "boss")
         policy = RbacPolicy()
         policy.attach(self.store)
-        self.assertEqual(policy.permissions("boss"), frozenset({"a"}))
+        self.assertEqual(policy.permissions("boss"), frozenset({"a", "b"}))
 
     def test_unknown_role_write_is_refused(self) -> None:
         with self.assertRaises(KeyError):

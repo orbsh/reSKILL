@@ -17,8 +17,8 @@
 
 - 主体（用户 id）直接持有角色，也通过组持有角色。
 - 组是一片森林的节点：`(id, parent_id, name)` 邻接表。不要求单根。用户可以属于多个组，有效角色集取并集。
-- 继承向上：一个组的有效权限包含其所有后代的角色。这是策略选择：部门负责人看到部门能看到的东西。角色可以携带显式拒绝集，拒绝优先于允许，所以敏感技能可以在祖先层被排除，而不必拆树。
-- `effective(user) = (⋃ 角色 allow) \ (⋃ 角色 deny)`；用户角色 = 直接角色 ∪ 用户所在组的所有祖先链上的组角色。
+- 继承向上：一个组的有效权限包含其所有后代的角色。这是策略选择：部门负责人看到部门能看到的东西。角色只授予、不拒绝；"不授予"就是唯一的收回方式。要从聚合范围里排除，用的是"这条授予不参与向上聚合"（grant 级 scope），不是第二张表——同一件事的两种写法必然漂移。
+- `effective(user) = ⋃ 角色 allow`；用户角色 = 直接角色 ∪ 用户所在组的所有祖先链上的组角色。
 - 匿名（无 `user_id`）得到空集。没有匿名放行。
 - 没有授予的技能不可见。新技能默认拒绝；授予是显式动作。
 
@@ -27,7 +27,6 @@
 ```sql
 CREATE TABLE role   (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE);
 CREATE TABLE grant_ (role_id TEXT NOT NULL, skill TEXT NOT NULL, PRIMARY KEY (role_id, skill));
-CREATE TABLE deny_  (role_id TEXT NOT NULL, skill TEXT NOT NULL, PRIMARY KEY (role_id, skill));
 CREATE TABLE grp    (id TEXT PRIMARY KEY, parent TEXT, name TEXT NOT NULL);
 CREATE TABLE member (group_id TEXT NOT NULL, user_id TEXT NOT NULL, PRIMARY KEY (group_id, user_id));
 CREATE TABLE held   (user_id TEXT NOT NULL, role_id TEXT NOT NULL, PRIMARY KEY (user_id, role_id));
@@ -59,7 +58,7 @@ provider ──skill.filter──▶ skill_rbac ──rbac.source──▶ rbac_
 - `Vocabulary(names)` 按确定顺序给每个名字一位，暴露 `index(name)`、`size`、`generation`、`full()`；掩码是普通 `int`。
 - `mask_of(vocab, names)`、`names_of(vocab, mask)`（popcount 走法：`m & -m`、`bit_length() - 1`、`m ^= bit`）、`FULL = (1 << n) - 1`。
 - 所有掩码入边界先 `& FULL`。单项权限测试用一位置位的掩码；需求集测试是 `(a & req) == req`。两种写法不可互换，文档分开写。
-- 拒绝是第二张掩码，在并集之后减：`allow & ~deny & FULL`。位运算没有“拒绝优先”，优先级由策略给。
+- 没有拒绝掩码。权限就是每个角色一张允许集，也就不存在要定义对的优先级。
 - 策略缓存 `(user_id, vocabulary.generation) → mask`，每代只还原一次名字集；掩码不出进程。
 
 ## 6. 过滤点
@@ -82,7 +81,7 @@ provider ──skill.filter──▶ skill_rbac ──rbac.source──▶ rbac_
 ## 9. 测试计划
 
 - 掩码：随机角色图上掩码与集合等价；`n = 0, 1, 64, 65`；取反与差集；popcount 还原与顺序无关。
-- 图：向上继承、多根、用户属多组、组表成环 → 加载期识别并拒绝（不是无限遍历）、角色 deny 压过 allow。
+- 图：向上继承、多根、用户属多组、组表成环 → 加载期识别并拒绝（不是无限遍历）；角色不授予某个技能，并不会把另一个角色授予的同一技能拿走。
 - 策略：匿名 → 空；无源 → 空；源抛错 → 空并重试；库里未知技能名加载期保留并告警；新技能在授予前不可见。
 - 缓存：版本递增后不重启即生效；用户缓存不跨代次。
 - 扩展：`skill_rbac` 先于 `rbac_sql` 加载（惰性解析）也能工作；源缺失时 filter 仍已注册。

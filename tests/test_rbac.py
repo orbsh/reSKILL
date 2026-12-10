@@ -57,11 +57,12 @@ class TestPolicy(unittest.TestCase):
         self.source.assign_user_role("alice", "viewer")
         self.assertEqual(self.policy.permissions("alice"), frozenset({"a", "b", "c"}))
 
-    def test_deny_wins_over_union(self) -> None:
-        self.source.set_role_skills("viewer", {"b"}, deny=True)
+    def test_a_grant_is_the_only_permission(self) -> None:
+        # viewer grants {b, c}: holding it adds c and takes nothing from admin's {a, b}
         self.source.assign_user_role("alice", "viewer")
-        # alice holds admin {a, b} and viewer {b, c}; the deny on viewer removes b from the union
-        self.assertEqual(self.policy.permissions("alice"), frozenset({"a", "c"}))
+        self.assertEqual(self.policy.permissions("alice"), frozenset({"a", "b", "c"}))
+        self.source.set_role_skills("viewer", {"c"})
+        self.assertEqual(self.policy.permissions("alice"), frozenset({"a", "b", "c"}))
 
     def test_group_inheritance_runs_upward(self) -> None:
         self.source.add_group(Group(id="dept"))

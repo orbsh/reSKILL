@@ -60,7 +60,7 @@ Implementation: `AuthFlow` supports `mode=static` and `mode=token`; the packaged
 - [x] Export Python skills as classic `SKILL.md` (`reskill-skill export`)
 - [x] `skills_tree`: hierarchical prompt, unlimited depth, leaf-name index, SQLite FTS5 BM25 discovery
 - [x] Skill visibility filter: scan the catalog once at startup, project it per request through the additive `skill.filter` hook, and apply the same visibility to prompt, search, tools, and direct load/execute; built-in `skill_filter` template + `/skill-permissions` in-memory page — 2026-12-09 — see `docs/skill-permissions.md`
-- [x] Skill RBAC: `skill_filter` renamed `skill_rbac`; roles, upward group inheritance and deny behind the unchanged `skill.filter` hook; `rbac.source` exclusive hook + `rbac_sql` SQLite source; `reskill/masks.py` vocabulary/mask library; `/skill-rbac` admin page (forms; the tree editor waits for fluxen's `tree` node) — 2026-12-10 — see `docs/skill-rbac.md`
+- [x] Skill RBAC: `skill_filter` renamed `skill_rbac`; roles and upward group inheritance behind the unchanged `skill.filter` hook; `rbac.source` exclusive hook + `rbac_sql` SQLite source; `reskill/masks.py` vocabulary/mask library; `/skill-rbac` admin page (forms; the tree editor waits for fluxen's `tree` node) — 2026-12-10 — see `docs/skill-rbac.md`
 - [ ] `/settings` still calls `h.color`, which reflux replaced with the `picker` colour kind (reflux `3480f65`); the page errors on draw and `test_settings` is red until it is ported
 - [x] `cgi`: extension-owned CGI/PHP skill format, CGI env + JSON stdin, no PHP runtime management
 - [ ] Markdown messages via `h.text(format="md")`

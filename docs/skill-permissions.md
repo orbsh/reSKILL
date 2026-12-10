@@ -143,7 +143,7 @@ Page handlers and other direct callers construct `AgentContext` from the authent
 The built-in `skill_rbac` extension owns `/skill-rbac`:
 
 - editing is gated by `[extension.skill_rbac] admin_users`, not by the page owner; a user cannot grant themselves a role;
-- the policy answers with the names its roles grant (minus any deny); anonymous and unloaded states answer the empty set;
+- the policy answers with the names its roles grant; anonymous and unloaded states answer the empty set;
 - a write goes to the `rbac.source` extension, bumps its version, and the next `llm.system_prompt`/`llm.tools` call sees it without a restart or a filesystem scan;
 - `skill.catalog` is dispatched by the page with `context=None` to enumerate names for the admin view; user requests still pass their `AgentContext` and are filtered;
 - a deployment that does not use SQL registers another `rbac.source`; the page and provider contracts do not change. The model is `docs/skill-rbac.md`.

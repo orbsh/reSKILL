@@ -22,7 +22,6 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta   (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS role   (id TEXT PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS grant_ (role_id TEXT NOT NULL, skill TEXT NOT NULL, PRIMARY KEY (role_id, skill));
-CREATE TABLE IF NOT EXISTS deny_  (role_id TEXT NOT NULL, skill TEXT NOT NULL, PRIMARY KEY (role_id, skill));
 CREATE TABLE IF NOT EXISTS grp    (id TEXT PRIMARY KEY, parent TEXT, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS member (group_id TEXT NOT NULL, user_id TEXT NOT NULL, PRIMARY KEY (group_id, user_id));
 CREATE TABLE IF NOT EXISTS held   (user_id TEXT NOT NULL, role_id TEXT NOT NULL, PRIMARY KEY (user_id, role_id));
@@ -71,19 +70,15 @@ class RbacSqliteStore:
             for row in conn.execute("SELECT id, name FROM role ORDER BY id"):
                 roles[row["id"]] = Role(id=row["id"], name=row["name"])
             allow: dict[str, set[str]] = {role_id: set() for role_id in roles}
-            deny: dict[str, set[str]] = {role_id: set() for role_id in roles}
             for row in conn.execute("SELECT role_id, skill FROM grant_"):
                 allow.setdefault(row["role_id"], set()).add(row["skill"])
-            for row in conn.execute("SELECT role_id, skill FROM deny_"):
-                deny.setdefault(row["role_id"], set()).add(row["skill"])
             merged = [
                 Role(
                     id=role_id,
                     name=roles[role_id].name if role_id in roles else "",
                     allow=frozenset(allow.get(role_id, ())),
-                    deny=frozenset(deny.get(role_id, ())),
                 )
-                for role_id in sorted(set(allow) | set(deny) | set(roles))
+                for role_id in sorted(set(allow) | set(roles))
             ]
             groups = [
                 Group(id=row["id"], parent=row["parent"], name=row["name"])
@@ -116,14 +111,13 @@ class RbacSqliteStore:
             conn.commit()
         return role_id
 
-    def set_role_skills(self, role_id: str, skills: Collection[str], *, deny: bool = False) -> None:
-        table = "deny_" if deny else "grant_"
+    def set_role_skills(self, role_id: str, skills: Collection[str]) -> None:
         with self._connect() as conn:
             if conn.execute("SELECT 1 FROM role WHERE id = ?", (role_id,)).fetchone() is None:
                 raise KeyError(f"unknown role: {role_id!r}")
-            conn.execute(f"DELETE FROM {table} WHERE role_id = ?", (role_id,))
+            conn.execute("DELETE FROM grant_ WHERE role_id = ?", (role_id,))
             conn.executemany(
-                f"INSERT OR IGNORE INTO {table} (role_id, skill) VALUES (?, ?)",
+                "INSERT OR IGNORE INTO grant_ (role_id, skill) VALUES (?, ?)",
                 [(role_id, str(skill)) for skill in skills],
             )
             self._bump(conn)

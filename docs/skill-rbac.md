@@ -17,8 +17,8 @@ The template `skill_filter` extension proved the seam: every provider surface pr
 
 - A principal (user id) holds roles directly and through groups.
 - A group is a node of a forest: `(id, parent_id, name)` with an adjacency list. The tree is not required to be single-rooted. A principal may belong to several groups; the effective role set is the union.
-- Inheritance runs upward: a group's effective permissions include every role held by its descendants. This is a policy choice: a department head sees what the department sees. A role may carry an explicit deny set, and deny wins over allow, so a sensitive skill can be withheld from an ancestor level without splitting the tree.
-- `effective(user) = (⋃ allow over roles(user)) \ (⋃ deny over the same roles)`; roles(user) = direct roles ∪ roles of every group in the transitive closure of the user's groups' ancestors.
+- Inheritance runs upward: a group's effective permissions include every role held by its descendants. This is a policy choice: a department head sees what the department sees. A role grants; it never denies. Withholding is the absence of a grant, so the escape from an ancestor's aggregated scope is a role that does not take part in the aggregation (a per-grant scope), not a second table — two spellings of "not granted" drift apart.
+- `effective(user) = ⋃ allow over roles(user)`; roles(user) = direct roles ∪ roles of every group in the transitive closure of the user's groups' ancestors.
 - Anonymous (no `user_id`) gets the empty set. There is no anonymous bypass.
 - A skill with no grant is invisible. New skills are denied by default; a grant is an explicit act.
 
@@ -27,7 +27,6 @@ The template `skill_filter` extension proved the seam: every provider surface pr
 ```sql
 CREATE TABLE role   (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE);
 CREATE TABLE grant_ (role_id TEXT NOT NULL, skill TEXT NOT NULL, PRIMARY KEY (role_id, skill));
-CREATE TABLE deny_  (role_id TEXT NOT NULL, skill TEXT NOT NULL, PRIMARY KEY (role_id, skill));
 CREATE TABLE grp    (id TEXT PRIMARY KEY, parent TEXT, name TEXT NOT NULL);
 CREATE TABLE member (group_id TEXT NOT NULL, user_id TEXT NOT NULL, PRIMARY KEY (group_id, user_id));
 CREATE TABLE held   (user_id TEXT NOT NULL, role_id TEXT NOT NULL, PRIMARY KEY (user_id, role_id));
@@ -59,7 +58,7 @@ provider ──skill.filter──▶ skill_rbac ──rbac.source──▶ rbac_
 - `Vocabulary(names)` assigns one bit per distinct name in a deterministic order, exposes `index(name)`, `size`, `generation`, and `full()`; masks are plain `int`.
 - `mask_of(vocab, names)`, `names_of(vocab, mask)` (popcount walk: `m & -m`, `bit_length() - 1`, `m ^= bit`), `FULL = (1 << n) - 1`.
 - Every mask is normalized with `& FULL` at the boundary. A permission test for one permission takes a one-hot mask; a test for a requirement set is `(a & req) == req`. The two spellings are not interchangeable and the doc keeps them apart.
-- Deny is a second mask, subtracted after the union: `allow & ~deny & FULL`. Bit algebra has no "deny wins"; the policy supplies the precedence.
+- There is no deny mask. Permissions are one allow set per role, so no precedence rule exists to get wrong.
 - The policy caches `(user_id, vocabulary.generation) → mask` and converts to names once per generation; masks never leave the process.
 
 ## 6. Where the filter applies
@@ -82,7 +81,7 @@ Unchanged from `docs/skill-permissions.md` §4: prompt rendering, `discover_skil
 ## 9. Test plan
 
 - Masks: mask/set equivalence over random role graphs; `n = 0, 1, 64, 65`; complement and difference; popcount restore order-independence.
-- Graph: upward inheritance, multiple roots, user in several groups, cycle in the group table → identified at load and refused (not an infinite walk), a role with deny beats the allow.
+- Graph: upward inheritance, multiple roots, user in several groups, cycle in the group table → identified at load and refused (not an infinite walk); a role that does not grant a skill cannot remove it from another role.
 - Policy: anonymous → empty; no source → empty; source raising → empty and retried; unknown skill names in the database are kept and warned about at load; a new skill is invisible until granted.
 - Cache: a version bump changes visibility without a restart; a user cache entry does not survive a generation change.
 - Extensions: `skill_rbac` loads before `rbac_sql` (lazy resolution), and the filter is registered even when the source is missing.

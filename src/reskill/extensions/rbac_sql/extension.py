@@ -1,7 +1,7 @@
 """The SQL role source for `skill_rbac`.
 
 This extension owns storage and nothing else: it registers the exclusive `rbac.source` hook and
-returns a store. All policy (roles, inheritance, deny precedence) lives in `reskill/skills/rbac.py`,
+returns a store. All policy (roles and inheritance) lives in `reskill/skills/rbac.py`,
 so a second backend replaces this module without touching the filter.
 """
 

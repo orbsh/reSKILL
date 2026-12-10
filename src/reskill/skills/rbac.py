@@ -11,8 +11,8 @@ Two rules are load-bearing:
 - A policy with no source, no snapshot, or a failing source answers the empty set. The loader drops
   a failed extension's hooks and continues, so "no handler" already means "everything visible";
   this policy must never add a second path to that state.
-- Deny wins. Masks are unioned for allow and subtracted once for deny; bit algebra has no
-  precedence of its own.
+- Grants are the only permissions. A role has one allow set; "not granted" is the only way to
+  withhold, so there is no precedence rule anywhere.
 """
 
 from __future__ import annotations
@@ -43,7 +43,6 @@ class Role:
     id: str
     name: str = ""
     allow: frozenset[str] = frozenset()
-    deny: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,7 +131,6 @@ class RoleSnapshot:
     group_roles: Mapping[str, frozenset[str]]
     vocabulary: Vocabulary
     allow: Mapping[str, int]
-    deny: Mapping[str, int]
     warnings: tuple[str, ...] = field(default=())
 
     def role_names(self) -> set[str]:
@@ -160,7 +158,7 @@ class RoleSource(Protocol):
     def create_role(self, name: str) -> str:
         ...
 
-    def set_role_skills(self, role_id: str, skills: Collection[str], *, deny: bool = False) -> None:
+    def set_role_skills(self, role_id: str, skills: Collection[str]) -> None:
         ...
 
     def assign_user_role(self, user_id: str, role_id: str) -> None:
@@ -182,10 +180,8 @@ def build_snapshot(
     names: set[str] = set()
     for role in role_map.values():
         names.update(role.allow)
-        names.update(role.deny)
     vocabulary = Vocabulary(names)
     allow = {role_id: vocabulary.mask(role.allow) for role_id, role in role_map.items()}
-    deny = {role_id: vocabulary.mask(role.deny) for role_id, role in role_map.items()}
     known = set(role_map)
     warnings = list(graph.warnings)
     for group_id, held in group_roles.items():
@@ -199,7 +195,6 @@ def build_snapshot(
         group_roles={group_id: frozenset(held) for group_id, held in group_roles.items()},
         vocabulary=vocabulary,
         allow=allow,
-        deny=deny,
         warnings=tuple(warnings),
     )
 
@@ -306,11 +301,9 @@ class RbacPolicy:
             for node in snapshot.graph.subtree(group_id):
                 role_ids.update(snapshot.group_roles.get(node, ()))
         allow = 0
-        deny = 0
         for role_id in role_ids:
             allow |= snapshot.allow.get(role_id, 0)
-            deny |= snapshot.deny.get(role_id, 0)
-        names = frozenset(snapshot.vocabulary.names_of(snapshot.vocabulary.normalize(allow) & ~deny))
+        names = frozenset(snapshot.vocabulary.names_of(snapshot.vocabulary.normalize(allow)))
         with self._lock:
             self._users[key] = names
         return names
@@ -361,17 +354,15 @@ class MemoryRoleSource:
                 self._bump()
             return role_id
 
-    def set_role_skills(self, role_id: str, skills: Collection[str], *, deny: bool = False) -> None:
+    def set_role_skills(self, role_id: str, skills: Collection[str]) -> None:
         with self._lock:
             role = self._roles.get(role_id)
             if role is None:
                 raise KeyError(f"unknown role: {role_id!r}")
-            names = frozenset(str(skill) for skill in skills)
             self._roles[role_id] = Role(
                 id=role.id,
                 name=role.name,
-                allow=role.allow if deny else names,
-                deny=names if deny else role.deny,
+                allow=frozenset(str(skill) for skill in skills),
             )
             self._bump()
 

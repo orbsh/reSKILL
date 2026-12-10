@@ -63,10 +63,7 @@ def _roles_text() -> str:
     lines: list[str] = []
     for role in sorted(snapshot.roles.values(), key=lambda item: item.id):
         allow = ", ".join(sorted(role.allow)) or "—"
-        line = f"{role.id}：{allow}"
-        if role.deny:
-            line += "　拒绝：" + ", ".join(sorted(role.deny))
-        lines.append(line)
+        lines.append(f"{role.id}：{allow}")
     group_roles = ", ".join(sorted(snapshot.group_roles)) or "—"
     lines.append(f"组角色：{group_roles}")
     for warning in snapshot.warnings[:5]:
