@@ -17,7 +17,7 @@ The template `skill_filter` extension proved the seam: every provider surface pr
 
 - A principal (user id) holds roles directly and through groups.
 - A group is a node of a forest: `(id, parent_id, name)` with an adjacency list. The tree is not required to be single-rooted. A principal may belong to several groups; the effective role set is the union.
-- Inheritance runs upward: a group's effective permissions include every role held by its descendants. This is a policy choice: a department head sees what the department sees. A role grants; it never denies. Withholding is the absence of a grant, so the escape from an ancestor's aggregated scope is a role that does not take part in the aggregation (a per-grant scope), not a second table — two spellings of "not granted" drift apart.
+- Inheritance runs upward within one tree: a group's effective permissions include every role held by its descendants, and nothing crosses from one tree to another. This is a policy choice: a department head sees what the department sees. A role grants; it never denies. Withholding is the absence of a grant. The escape from an ancestor's aggregated scope is structural: a group with no parent is the root of its own tree, and nothing above it aggregates — no virtual root, no per-grant flag, and no second table.
 - `effective(user) = ⋃ allow over roles(user)`; roles(user) = direct roles ∪ roles of every group in the transitive closure of the user's groups' ancestors.
 - Anonymous (no `user_id`) gets the empty set. There is no anonymous bypass.
 - A skill with no grant is invisible. New skills are denied by default; a grant is an explicit act.

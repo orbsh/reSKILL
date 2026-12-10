@@ -79,6 +79,19 @@ class TestPolicy(unittest.TestCase):
         self.assertEqual(self.policy.permissions("carol"), frozenset({"leaf-only"}))
         self.assertEqual(self.policy.permissions("dave"), frozenset({"leaf-only", "head-only"}))
 
+    def test_aggregation_does_not_cross_trees(self) -> None:
+        # A forest: each root is its own tree, and roles never travel between trees.
+        self.source.add_group(Group(id="sales"))
+        self.source.add_group(Group(id="eng"))
+        self.source.add_group(Group(id="eng/core", parent="eng"))
+        self.source.create_role("core")
+        self.source.set_role_skills("core", {"core-only"})
+        self.source.assign_group_role("eng/core", "core")
+        self.source.add_member("sales", "sam")
+        self.source.add_member("eng", "erin")
+        self.assertEqual(self.policy.permissions("sam"), frozenset())
+        self.assertEqual(self.policy.permissions("erin"), frozenset({"core-only"}))
+
     def test_anonymous_is_empty(self) -> None:
         self.assertEqual(self.policy.permissions(None), frozenset())
         self.assertEqual(self.policy.permissions(""), frozenset())
