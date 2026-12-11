@@ -9,31 +9,10 @@
 
 没有记忆扩展时，`memory.open` 返回 ``None``：对话照常进行，只是没有上下文注入
 与落库。
-
-`MemorySessionEvent` / `BlockAppendEvent` 是会话切换与结构化块暂存的载荷；它们各自
-对应的点当前不在 `reskill.hooks` 里，故仍以对象（而非位置参数）传递。
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any, Protocol
-
-
-@dataclass(slots=True)
-class MemorySessionEvent:
-    context: Any | None
-    session_id: str | None = None
-    old_session_id: str | None = None
-    reason: str = ""
-
-
-@dataclass(slots=True)
-class BlockAppendEvent:
-    context: Any | None
-    user_id: str | None
-    session_id: str | None
-    turn_id: str | None
-    payload: Any
+from typing import Protocol
 
 
 class MemoryHandle(Protocol):

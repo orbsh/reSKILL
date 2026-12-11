@@ -9,7 +9,7 @@ arguments — no event dataclass sits between the two.
 from __future__ import annotations
 
 from .auth import AuthError, AuthRejected, AuthRequest, AuthResult
-from .memory import BlockAppendEvent, MemoryHandle, MemorySessionEvent
+from .memory import MemoryHandle
 from .skill import SkillNotFound, SkillSpec
 from .tools import ToolSpec
 
@@ -18,9 +18,7 @@ __all__ = [
     "AuthRejected",
     "AuthRequest",
     "AuthResult",
-    "BlockAppendEvent",
     "MemoryHandle",
-    "MemorySessionEvent",
     "SkillNotFound",
     "SkillSpec",
     "ToolSpec",
