@@ -76,7 +76,11 @@ def register(api) -> None:
     POLICY.configure(ttl=config.ttl)
     state_module.RETRY_SECONDS = config.source_retry
 
-    @api.hook("skill.filter")
+    # Without a source every skill is hidden from every user — a silent outage, so the dependency is
+    # declared and checked at startup rather than retried forever at request time.
+    api.require("rbac.source")
+
+    @api.hooks.skill.filter
     async def filter_skills(ev) -> set[str]:
         found = await source(api.app.hooks)
         if found is None:

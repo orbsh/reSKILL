@@ -17,13 +17,14 @@ from reflux.extensions import ExtensionManifest
 
 from reskill.core.config import settings as default_settings
 from reskill.ext.api import ReskillAPI
+from reskill.hooks import AppHook
 
 BUILTIN = Path(__file__).resolve().parents[1] / "src" / "reskill" / "extensions"
 
 
 def fresh_app() -> Any:
-    """An app with no extensions."""
-    return create_app()
+    """An app with no extensions, carrying reSKILL's point tree (as `build_app` does)."""
+    return create_app(hooks_cls=AppHook)
 
 
 def register(

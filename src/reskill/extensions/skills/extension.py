@@ -54,25 +54,25 @@ def register(api) -> None:
         except Exception as exc:  # noqa: BLE001 - a bad skill must not stop the host
             logger.exception("skills-build-failed", error=str(exc))
 
-    @api.hook("skill.catalog", exclusive=True)
+    @api.hooks.skill.catalog
     async def catalog(ev) -> list:
         specs = await asyncio.to_thread(provider.catalog)
         allowed = await visible_names(ev.context, specs, hooks=api.app.hooks)
         return [spec for spec in specs if spec.name in allowed]
 
-    @api.hook("skill.select", exclusive=True)
+    @api.hooks.skill.select
     async def select(ev) -> list:
         specs = await asyncio.to_thread(provider.catalog)
         allowed = await visible_names(ev.context, specs, hooks=api.app.hooks)
         return [spec for spec in specs if spec.name in allowed]
 
-    @api.hook("skill.load", exclusive=True)
+    @api.hooks.skill.load
     async def load(ev) -> str:
         specs = await asyncio.to_thread(provider.catalog)
         allowed = await visible_names(ev.context, specs, hooks=api.app.hooks)
         return await asyncio.to_thread(provider.load, ev.skill, ev.kind, ev.path, allowed)
 
-    @api.hook("skill.execute", exclusive=True)
+    @api.hooks.skill.execute
     async def execute(ev) -> dict[str, Any]:
         specs = await asyncio.to_thread(provider.catalog)
         allowed = await visible_names(ev.context, specs, hooks=api.app.hooks)
@@ -97,13 +97,13 @@ def register(api) -> None:
             allowed=allowed,
         )
 
-    @api.hook("llm.system_prompt")
+    @api.hooks.llm.system_prompt
     async def system_prompt(ev) -> str:
         specs = await asyncio.to_thread(provider.catalog)
         allowed = await visible_names(ev.context, specs, hooks=api.app.hooks)
         return provider.system_prompt_snippet([spec for spec in specs if spec.name in allowed])
 
-    @api.hook("llm.tools")
+    @api.hooks.llm.tools
     async def tools(ev) -> list:
         specs = await asyncio.to_thread(provider.catalog)
         allowed = await visible_names(ev.context, specs, hooks=api.app.hooks)

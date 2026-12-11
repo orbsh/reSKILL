@@ -14,6 +14,7 @@ import structlog
 from reflux.application import create_app
 
 from .ext.loader import load_extensions
+from .hooks import AppHook
 
 __all__ = ["build_app"]
 
@@ -26,7 +27,7 @@ def build_app(*, auth: bool = True, auth_flow: Any = None):
     `auth=False` is the test/anonymous switch: pages and uplinks lose their gate and no login seam is
     registered. A real deployment keeps it true.
     """
-    app = create_app()
+    app = create_app(hooks_cls=AppHook)
     # The app exists first, and the loader hands each extension that same app (ADR 0008 §2.4): what
     # an extension mounts is mounted on the thing that will serve it.
     infos = load_extensions(app, auth=auth, auth_flow=auth_flow)
@@ -35,4 +36,9 @@ def build_app(*, auth: bool = True, auth_flow: Any = None):
         loaded=[info.name for info in infos if info.status == "loaded"],
         failed=[info.name for info in infos if info.status == "failed"],
     )
+    # ADR 0008 §2.7: a dependency the loaded extensions declared must be satisfied now, not at the
+    # first request — "starts and does nothing" is the failure this gate exists for.
+    problems = app.hooks.check()
+    if problems:
+        raise RuntimeError("extension contract not met: " + "; ".join(problems))
     return app

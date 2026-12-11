@@ -48,6 +48,21 @@ class ReskillAPI(ExtensionAPI):
         # A deployment may replace the verifier (`auth_flow`); the seam then calls this instead.
         self.auth_flow = auth_flow
 
+    # --- the points, as attributes ----------------------------------------------------
+
+    @property
+    def hooks(self) -> Any:
+        """The app's point tree: `@api.hooks.skill.filter` registers, `await api.hooks.skill.filter(ev)` fires."""
+        return self.app.hooks
+
+    def require(self, name: str) -> None:
+        """Say this extension needs a point that another extension must provide by load time.
+
+        `skill_rbac` needs `rbac.source`; a deployment with neither is legal, so the requirement is
+        the extension's, not the point's. Checked once in `build_app`, not per request.
+        """
+        self.app.hooks.require(name, by=self.name)
+
     # --- the page surface, mounted where it is declared -------------------------------
 
     def page(

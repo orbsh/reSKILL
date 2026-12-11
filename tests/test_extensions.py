@@ -79,6 +79,29 @@ class Builtins(unittest.TestCase):
             load_extensions(app, settings=settings_with(enabled=["nope"], required=["nope"], paths=[]))
 
 
+class TheTree(unittest.TestCase):
+    def test_every_dispatch_goes_through_a_declared_point(self) -> None:
+        from reskill.app import build_app
+
+        app = build_app(auth=False)
+        self.assertEqual(app.hooks.audit(), [])
+
+    def test_a_loaded_extension_that_needs_a_source_without_one_is_a_problem(self) -> None:
+        app = fresh_app()
+        load_extensions(app, settings=settings_with(enabled=["skill_rbac"], paths=[]))
+
+        problems = app.hooks.check()
+        self.assertEqual(len(problems), 1)
+        self.assertIn("rbac.source", problems[0])
+        self.assertIn("skill_rbac", problems[0])
+
+    def test_with_a_source_the_same_deployment_is_whole(self) -> None:
+        app = fresh_app()
+        load_extensions(app, settings=settings_with(enabled=["skill_rbac", "rbac_sql"], paths=[]))
+
+        self.assertEqual(app.hooks.check(), [])
+
+
 class RootResolution(unittest.TestCase):
     def test_a_project_extension_beats_the_packaged_one(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

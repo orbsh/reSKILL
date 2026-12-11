@@ -28,7 +28,7 @@ def register(api) -> None:
     store = RbacSqliteStore(Path(config.path))
     store.ensure_schema()
 
-    @api.hook("rbac.source", exclusive=True)
+    @api.hooks.rbac.source
     async def source(ev):
         return store
 
