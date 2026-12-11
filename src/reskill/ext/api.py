@@ -109,7 +109,7 @@ class ReskillAPI(ExtensionAPI):
 
     def shell(self, fn: Callable[..., Any] | None = None) -> Any:
         """Claim reflux's shell seam; a second claim is a registration error (the point is exclusive)."""
-        return self.app.hooks.shell()(fn)
+        return self.app.hooks.reflux.shell(fn)
 
     def login(
         self,
@@ -127,13 +127,13 @@ class ReskillAPI(ExtensionAPI):
             async def seam(ctx: Any, credentials: dict[str, Any], mode: str) -> tuple:
                 return await chosen(ctx, credentials, mode)
 
-            self.app.hooks.login()(seam)
+            self.app.hooks.reflux.login(seam)
             if view is not None:
 
                 async def surface(ctx: Any, state: str) -> Any:
                     return await maybe(view, ctx, state)
 
-                self.app.hooks.login_request()(surface)
+                self.app.hooks.reflux.login_request(surface)
             return fn
 
         if verify is None:
