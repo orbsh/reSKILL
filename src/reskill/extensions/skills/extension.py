@@ -18,7 +18,6 @@ import structlog
 from pydantic import BaseModel, Field
 
 from reskill.core.ext.memory import TaskGateEvent
-from reskill.ext.dispatch import dispatch_first
 from reskill.skills import (
     ClassicSkillFormat,
     PythonSkillFormat,
@@ -58,27 +57,27 @@ def register(api) -> None:
     @api.hook("skill.catalog", exclusive=True)
     async def catalog(ev) -> list:
         specs = await asyncio.to_thread(provider.catalog)
-        allowed = await visible_names(ev.context, specs)
+        allowed = await visible_names(ev.context, specs, hooks=api.app.hooks)
         return [spec for spec in specs if spec.name in allowed]
 
     @api.hook("skill.select", exclusive=True)
     async def select(ev) -> list:
         specs = await asyncio.to_thread(provider.catalog)
-        allowed = await visible_names(ev.context, specs)
+        allowed = await visible_names(ev.context, specs, hooks=api.app.hooks)
         return [spec for spec in specs if spec.name in allowed]
 
     @api.hook("skill.load", exclusive=True)
     async def load(ev) -> str:
         specs = await asyncio.to_thread(provider.catalog)
-        allowed = await visible_names(ev.context, specs)
+        allowed = await visible_names(ev.context, specs, hooks=api.app.hooks)
         return await asyncio.to_thread(provider.load, ev.skill, ev.kind, ev.path, allowed)
 
     @api.hook("skill.execute", exclusive=True)
     async def execute(ev) -> dict[str, Any]:
         specs = await asyncio.to_thread(provider.catalog)
-        allowed = await visible_names(ev.context, specs)
+        allowed = await visible_names(ev.context, specs, hooks=api.app.hooks)
         if ev.agent is not None:
-            gate = await dispatch_first(
+            gate = await api.app.hooks.dispatch_first(
                 "memory.task.gate",
                 TaskGateEvent(context=ev.context, skill=ev.skill, task_id=ev.task_id),
             )
@@ -101,11 +100,11 @@ def register(api) -> None:
     @api.hook("llm.system_prompt")
     async def system_prompt(ev) -> str:
         specs = await asyncio.to_thread(provider.catalog)
-        allowed = await visible_names(ev.context, specs)
+        allowed = await visible_names(ev.context, specs, hooks=api.app.hooks)
         return provider.system_prompt_snippet([spec for spec in specs if spec.name in allowed])
 
     @api.hook("llm.tools")
     async def tools(ev) -> list:
         specs = await asyncio.to_thread(provider.catalog)
-        allowed = await visible_names(ev.context, specs)
+        allowed = await visible_names(ev.context, specs, hooks=api.app.hooks)
         return provider.tool_specs(ev.agent, allowed)

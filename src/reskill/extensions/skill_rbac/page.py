@@ -92,7 +92,7 @@ async def create_role(ctx: Context, frame: dict[str, Any]) -> None:
     if not name:
         _note(ctx, "请输入角色名")
         return
-    src = await source()
+    src = await source(ctx.app.hooks)
     if src is None:
         _note(ctx, "数据源未加载")
         return
@@ -122,7 +122,7 @@ async def _set_skill(ctx: Context, frame: dict[str, Any], *, grant: bool) -> Non
     if not role_id or not skill:
         _note(ctx, "需要角色名和技能名")
         return
-    src = await source()
+    src = await source(ctx.app.hooks)
     if src is None:
         _note(ctx, "数据源未加载")
         return
@@ -146,7 +146,7 @@ async def assign(ctx: Context, frame: dict[str, Any]) -> None:
     if not user_id or not role_id:
         _note(ctx, "需要用户名和角色名")
         return
-    src = await source()
+    src = await source(ctx.app.hooks)
     if src is None:
         _note(ctx, "数据源未加载")
         return
@@ -168,7 +168,7 @@ async def unassign(ctx: Context, frame: dict[str, Any]) -> None:
     if not user_id or not role_id:
         _note(ctx, "需要用户名和角色名")
         return
-    src = await source()
+    src = await source(ctx.app.hooks)
     if src is None:
         _note(ctx, "数据源未加载")
         return

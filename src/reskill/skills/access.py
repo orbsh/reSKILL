@@ -13,7 +13,6 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from reskill.core.ext.skill import SkillSpec
-from reskill.ext.dispatch import dispatch
 
 __all__ = [
     "SkillFilterEvent",
@@ -56,15 +55,26 @@ class SkillPermissionStore(Protocol):
         ...
 
 
-async def visible_names(context: Any | None, skills: list[SkillSpec]) -> set[str]:
-    """Dispatch the additive filter and intersect every opinion.
+async def visible_names(
+    context: Any | None,
+    skills: list[SkillSpec],
+    *,
+    hooks: Any = None,
+) -> set[str]:
+    """Dispatch the additive filter on `hooks` and intersect every opinion.
 
-    No handler means every skill is visible. An empty result means the filter hid everything.
-    ``propagate=(Exception,)`` is deliberate: a broken permission backend denies rather than
-    silently opening the catalog.
+    No handler — or no table at all — means every skill is visible. An empty result means the filter
+    hid everything. ``propagate=(Exception,)`` is deliberate: a broken permission backend denies
+    rather than silently opening the catalog.
+
+    The table is passed in (ADR 0008): the caller is an extension's handler, which holds the app it
+    registered into; nothing here reaches for a process-wide pointer.
     """
 
-    results = await dispatch(
+    names = {spec.name for spec in skills}
+    if hooks is None:
+        return names
+    results = await hooks.dispatch(
         "skill.filter",
         SkillFilterEvent(context=context, skills=list(skills)),
         propagate=(Exception,),

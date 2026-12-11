@@ -15,7 +15,6 @@ from typing import Any
 from reflux.application import create_app
 from reflux.extensions import ExtensionManifest
 
-from reskill import current
 from reskill.core.config import settings as default_settings
 from reskill.ext.api import ReskillAPI
 
@@ -23,10 +22,8 @@ BUILTIN = Path(__file__).resolve().parents[1] / "src" / "reskill" / "extensions"
 
 
 def fresh_app() -> Any:
-    """An app with no extensions, and this process pointing at it (`reskill.current`)."""
-    app = create_app()
-    current.set_app(app)
-    return app
+    """An app with no extensions."""
+    return create_app()
 
 
 def register(

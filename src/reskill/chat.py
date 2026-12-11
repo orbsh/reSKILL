@@ -61,7 +61,7 @@ def session_id_for(ctx: Context) -> str:
 
 def default_model(ctx: Context) -> ReskillModel:
     """The real model for this connection; tests replace `settings.model_factory`."""
-    return ReskillModel(user_id=ctx.user, session_id=session_id_for(ctx))
+    return ReskillModel(user_id=ctx.user, session_id=session_id_for(ctx), hooks=ctx.app.hooks)
 
 
 @dataclass

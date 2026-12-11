@@ -56,12 +56,16 @@ class ReskillModel:
         agent_config: AgentConfig | None = None,
         factory: Callable[..., Any] = create_agent,
         include_history: bool | None = None,
+        hooks: Any = None,
     ) -> None:
         self.user_id = user_id
         self.session_id = session_id
         self.llm = llm or core_settings.llm
         self.agent_config = agent_config or core_settings.agent
         self.factory = factory
+        # The app's hook table, handed to the engine at construction (ADR 0008): the agent's points
+        # are fired on it, not on a process-wide pointer.
+        self.hooks = hooks
         # The memory extension can read the session; without it the prompt carries the transcript.
         self.include_history = (
             not core_settings.memory.enabled if include_history is None else include_history
@@ -92,6 +96,7 @@ class ReskillModel:
                 session_id=self.session_id,
                 metadata=metadata,
             ),
+            hooks=self.hooks,
         )
         async for event in agent.arun(prompt, user_id=self.user_id, session_id=self.session_id):
             if isinstance(event, RunContentEvent) and event.content:

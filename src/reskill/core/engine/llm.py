@@ -26,7 +26,6 @@ from typing import Any
 import structlog
 from openai import OpenAI
 
-from ...ext.dispatch import dispatch, dispatch_blocking, dispatch_first
 from ...ext.events import ContextEvent, TurnEvent
 from ..config import AgentConfig as ConfigAgentConfig
 from ..config import LLMConfig
@@ -163,7 +162,11 @@ class LLMAgent:
         num_history_responses: int = 10,
         max_tool_steps: int = 20,
         callback_turn: bool = False,
+        hooks: Any = None,
     ):
+        # The app's hook table, bound by whoever built this agent (ADR 0008): the engine fires its
+        # points on it instead of reaching for a process-wide pointer.
+        self.hooks = hooks
         self._model = model
         self._api_key = api_key
         self._base_url = base_url
@@ -255,10 +258,29 @@ class LLMAgent:
             logger.warning("tool-exec-error", tool=name, error=str(e))
             return json.dumps({"error": str(e), "code": -1}), True
 
+    # ── the app's points, fired on the bound table ──
+    async def _dispatch(self, name: str, event: Any, *, propagate: tuple[type[BaseException], ...] = ()) -> list[Any]:
+        if self.hooks is None:
+            logger.warning("agent-no-hooks", point=name)
+            return []
+        return await self.hooks.dispatch(name, event, propagate=propagate)
+
+    async def _dispatch_first(self, name: str, event: Any) -> Any | None:
+        if self.hooks is None:
+            logger.warning("agent-no-hooks", point=name)
+            return None
+        return await self.hooks.dispatch_first(name, event)
+
+    def _dispatch_blocking(self, name: str, event: Any, timeout: float = 30.0) -> list[Any]:
+        if self.hooks is None:
+            logger.warning("agent-no-hooks", point=name)
+            return []
+        return self.hooks.dispatch_blocking(name, event, timeout=timeout)
+
     async def _prepare_tools(self, message: str) -> None:
         """向扩展征集本轮工具定义（核心没有内置工具）。"""
         specs: list[ToolSpec] = []
-        results = await dispatch(
+        results = await self._dispatch(
             "llm.tools",
             ToolsEvent(context=self.context, agent=self, message=message),
         )
@@ -295,7 +317,7 @@ class LLMAgent:
 
         # system prompt：核心只提供 agent instructions，其余片段由扩展注入
         system = self.instructions or "You are a helpful assistant."
-        fragments = await dispatch(
+        fragments = await self._dispatch(
             "llm.system_prompt",
             SystemPromptEvent(context=self.context, agent=self, message=user_message or ""),
         )
@@ -306,7 +328,7 @@ class LLMAgent:
 
         # 记忆句柄由 memory.open 扩展点给出；没有记忆扩展就是纯对话。
         if session_id:
-            self._memory = await dispatch_first(
+            self._memory = await self._dispatch_first(
                 "memory.open",
                 MemoryOpenEvent(
                     context=self.context,
@@ -359,7 +381,7 @@ class LLMAgent:
 
         # 扩展可在发请求前原地增删上下文；同时记录宿主 loop，供
         # engine 同步线程里的 dispatch_blocking 使用。
-        await dispatch(
+        await self._dispatch(
             "llm.context.build",
             ContextEvent(context=self.context, messages=messages),
         )
@@ -462,7 +484,7 @@ class LLMAgent:
                     except Exception as e:  # noqa: BLE001 - 落库失败不能阻止收尾
                         logger.warning("memory-write-error", user_id=user_id,
                                        session_id=session_id, error=str(e))
-                dispatch_blocking(
+                self._dispatch_blocking(
                     "llm.turn.complete",
                     TurnEvent(
                         context=self.context,
@@ -505,7 +527,7 @@ class LLMAgent:
                             session_id=session_id,
                             error=str(write_error),
                         )
-                dispatch_blocking(
+                self._dispatch_blocking(
                     "llm.turn.error",
                     TurnEvent(
                         context=self.context,
@@ -570,7 +592,7 @@ class LLMAgent:
                                        session_id=session_id, error=str(e))
 
                 # 回复已经落库（或写库失败但 turn 确定结束），通知扩展。
-                dispatch_blocking(
+                self._dispatch_blocking(
                     "llm.turn.complete",
                     TurnEvent(
                         context=self.context,
@@ -689,6 +711,7 @@ def create_agent(
     agent_visible_calls: list | None = None,
     engine_type: str | None = None,
     callback_turn: bool = False,
+    hooks: Any = None,
 ) -> LLMAgent:
     """创建自研引擎 Agent 实例（skill 与工具由扩展提供）。"""
     llm_config = llm or LLMConfig()
@@ -712,4 +735,5 @@ def create_agent(
         num_history_responses=num_history_responses,
         max_tool_steps=agent_cfg.max_tool_steps,
         callback_turn=callback_turn,
+        hooks=hooks,
     )

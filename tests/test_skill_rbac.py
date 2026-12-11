@@ -51,7 +51,7 @@ def _ctx(user: str | None = "alice") -> SimpleNamespace:
 
 class TestFilterWiring(unittest.TestCase):
     def setUp(self) -> None:
-        fresh_app()  # this process's table: empty, and the one `visible_names` dispatches on
+        self.app = fresh_app()  # the table the filters below are registered on
         rbac_state.reset_state()
 
     def tearDown(self) -> None:
@@ -59,7 +59,7 @@ class TestFilterWiring(unittest.TestCase):
 
     def test_no_filter_handler_shows_everything(self) -> None:
         specs = [SkillSpec(name="a"), SkillSpec(name="b")]
-        self.assertEqual(asyncio.run(visible_names(None, specs)), {"a", "b"})
+        self.assertEqual(asyncio.run(visible_names(None, specs, hooks=self.app.hooks)), {"a", "b"})
 
     def test_filters_intersect_and_none_abstains(self) -> None:
         async def only_a(ev):
@@ -68,16 +68,15 @@ class TestFilterWiring(unittest.TestCase):
         async def no_opinion(ev):
             return None
 
-        current_hooks = fresh_app().hooks
-        current_hooks.add("skill.filter", only_a, ext="one")
-        current_hooks.add("skill.filter", no_opinion, ext="two")
+        self.app.hooks.add("skill.filter", only_a, ext="one")
+        self.app.hooks.add("skill.filter", no_opinion, ext="two")
         specs = [SkillSpec(name="a"), SkillSpec(name="b")]
-        self.assertEqual(asyncio.run(visible_names(None, specs)), {"a"})
+        self.assertEqual(asyncio.run(visible_names(None, specs, hooks=self.app.hooks)), {"a"})
 
     def test_missing_source_denies_everything(self) -> None:
-        _register_extension()
+        app = _register_extension()
         specs = [SkillSpec(name="a"), SkillSpec(name="b")]
-        self.assertEqual(asyncio.run(visible_names(_ctx(), specs)), set())
+        self.assertEqual(asyncio.run(visible_names(_ctx(), specs, hooks=app.hooks)), set())
 
     def test_source_resolved_lazily_after_the_extension_loaded(self) -> None:
         app = _register_extension()
@@ -88,7 +87,7 @@ class TestFilterWiring(unittest.TestCase):
 
         app.hooks.add("rbac.source", provider, ext="test", exclusive=True)
         specs = [SkillSpec(name="a"), SkillSpec(name="b")]
-        self.assertEqual(asyncio.run(visible_names(_ctx(), specs)), {"a"})
+        self.assertEqual(asyncio.run(visible_names(_ctx(), specs, hooks=app.hooks)), {"a"})
 
     def test_anonymous_denies(self) -> None:
         app = _register_extension()
@@ -99,7 +98,7 @@ class TestFilterWiring(unittest.TestCase):
 
         app.hooks.add("rbac.source", provider, ext="test", exclusive=True)
         specs = [SkillSpec(name="a")]
-        self.assertEqual(asyncio.run(visible_names(_ctx(None), specs)), set())
+        self.assertEqual(asyncio.run(visible_names(_ctx(None), specs, hooks=app.hooks)), set())
 
     def test_group_role_reaches_the_filter(self) -> None:
         app = _register_extension()
@@ -116,7 +115,7 @@ class TestFilterWiring(unittest.TestCase):
 
         app.hooks.add("rbac.source", provider, ext="test", exclusive=True)
         specs = [SkillSpec(name="a"), SkillSpec(name="b")]
-        self.assertEqual(asyncio.run(visible_names(_ctx(), specs)), {"a"})
+        self.assertEqual(asyncio.run(visible_names(_ctx(), specs, hooks=app.hooks)), {"a"})
 
 
 class TestTreeProjection(unittest.TestCase):

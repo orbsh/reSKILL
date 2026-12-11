@@ -13,7 +13,6 @@ from typing import Any
 import structlog
 from reflux.application import create_app
 
-from . import current
 from .ext.loader import load_extensions
 
 __all__ = ["build_app"]
@@ -28,9 +27,8 @@ def build_app(*, auth: bool = True, auth_flow: Any = None):
     registered. A real deployment keeps it true.
     """
     app = create_app()
-    # Before the load: an extension's `register` may reach the table through `reskill.current` (the
-    # agent loop does), and the pointer has to be the app being filled.
-    current.set_app(app)
+    # The app exists first, and the loader hands each extension that same app (ADR 0008 §2.4): what
+    # an extension mounts is mounted on the thing that will serve it.
     infos = load_extensions(app, auth=auth, auth_flow=auth_flow)
     log.info(
         "reskill-extensions",

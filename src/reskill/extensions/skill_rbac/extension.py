@@ -78,7 +78,7 @@ def register(api) -> None:
 
     @api.hook("skill.filter")
     async def filter_skills(ev) -> set[str]:
-        found = await source()
+        found = await source(api.app.hooks)
         if found is None:
             return set()
         snapshot = await asyncio.to_thread(POLICY.refresh)
