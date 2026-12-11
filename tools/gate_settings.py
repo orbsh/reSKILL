@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Settings gate — reSKILL's `/settings` in a real browser.
+
+The unit tests own the server's half (unpacking the group, the whitelist, the ranges, the throttled
+write). What only a browser answers is the half the page itself owns: that all thirteen tokens get a
+row (the colour branch once called a builder reflux had dropped, and the page raised on draw), that a
+colour is a `picker` kind with a face and a three-number panel, and that a change crosses the channel
+and reaches the store.
+
+The whole run happens in a scratch directory: the settings extension points its store at
+`.reskill-settings.json` from its own config when it registers, so the working directory is the honest
+knob — and nothing this gate writes can land in the repository.
+
+    python3 tools/gate_settings.py
+
+Exit code 0 = gate passed.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "src"))
+sys.path.insert(0, str(REPO))
+
+from reflux.testing.cdp import console_errors, open_page, report  # noqa: E402
+
+from reskill.app import build_app  # noqa: E402
+from reskill.extensions.settings import page as settings_page  # noqa: E402
+
+PAGE = "/settings"
+LIGHT, CHROMA, HUE = 0.55, 0.2, 250.0
+TRIPLE = "0.55 0.2 250"
+STORE = Path(".reskill-settings.json")
+
+
+def wait_for(predicate, timeout: float = 6.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.03)
+    return predicate()
+
+
+def attr(cdp, name: str) -> str:
+    return cdp.eval(f"(document.getElementById('main').getAttribute('data-{name}') || '')") or ""
+
+
+def norm(triple: str) -> str:
+    """The triple the way the server writes it back (`:g` per term), so a comparison survives formatting."""
+    try:
+        return " ".join(f"{float(term):g}" for term in triple.split())
+    except ValueError:
+        return triple
+
+
+def custom(cdp, name: str) -> str:
+    return (cdp.eval(f"(getComputedStyle(document.getElementById('main')).getPropertyValue('--{name}') || '').trim()")) or ""
+
+
+def main() -> int:
+    checks: list[tuple[str, bool, str]] = []
+    home = os.getcwd()
+    with tempfile.TemporaryDirectory() as where:
+        os.chdir(where)
+        try:
+            app = build_app(auth=False)
+            with open_page(app=app, path=PAGE, settle=0.8) as (cdp, _base):
+                drawn = wait_for(lambda: "设置" in (cdp.eval("document.body.innerText") or ""))
+                text = cdp.eval("document.body.innerText") or ""
+                missing = [name for name in settings_page.TOKENS if name not in text]
+                checks.append(
+                    (
+                        "every one of the thirteen tokens has a row",
+                        bool(drawn and not missing),
+                        f"missing={missing}",
+                    )
+                )
+
+                colours = cdp.eval("document.querySelectorAll('#settings-page .color').length") or 0
+                pickers = cdp.eval("document.querySelectorAll('#settings-page .picker').length") or 0
+                checks.append(
+                    (
+                        "six colour fields, one folded picker",
+                        colours == 6 and pickers == 1,
+                        f"colour={colours} picker={pickers}",
+                    )
+                )
+
+                # A colour is a `picker` kind (ADR 0052): a face, and behind it three numbers. Clicking is
+                # how a person opens it; a real mouse event, not a synthetic `.click()` on the node.
+                cdp.click_js("document.querySelectorAll('#settings-page .color')[0]")
+                panel = wait_for(
+                    lambda: bool(cdp.eval("!!document.querySelector('#settings-page .color-panel')"))
+                )
+                boxes = cdp.eval("document.querySelectorAll('#settings-page .color-panel input[type=number]').length") or 0
+                checks.append(
+                    (
+                        "the colour field opens a panel with L, C and H",
+                        bool(panel) and boxes == 3,
+                        f"panel={panel} numbers={boxes}",
+                    )
+                )
+
+                typed = cdp.eval(
+                    "(() => {"
+                    " const panel = document.querySelector('#settings-page .color-panel');"
+                    " if (!panel) return null;"
+                    " const boxes = panel.querySelectorAll('input[type=number]');"
+                    f" const want = [{LIGHT}, {CHROMA}, {HUE}];"
+                    " for (let i = 0; i < 3 && i < boxes.length; i++) {"
+                    "   boxes[i].value = String(want[i]);"
+                    "   boxes[i].dispatchEvent(new Event('input', {bubbles: true}));"
+                    " }"
+                    " panel.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));"
+                    " return true;"
+                    "})()"
+                )
+                packed = wait_for(lambda: norm(attr(cdp, "accent")) == TRIPLE)
+                value = custom(cdp, "accent")
+                checks.append(
+                    (
+                        "the panel packs the triple and the region turns oklch",
+                        bool(typed and packed) and value.startswith("oklch("),
+                        f"data-accent={attr(cdp, 'accent')!r} --accent={value!r}",
+                    )
+                )
+
+                # The uplink: the extension's `on_config` merges it, and the store writes on its 0.35s
+                # throttle. The file, not the object, is the evidence — the extension owns the instance.
+                written = wait_for(lambda: STORE.exists(), timeout=6.0)
+                stored: dict = {}
+                if STORE.exists():
+                    try:
+                        stored = json.loads(STORE.read_text(encoding="utf-8"))
+                    except ValueError:
+                        stored = {}
+                checks.append(
+                    (
+                        "the uplink merged it and the store hit the disk",
+                        bool(written) and stored.get("accent") == TRIPLE,
+                        f"accent={stored.get('accent')!r} file={STORE.name}",
+                    )
+                )
+
+                # The renderer's check icon is an `<svg>` with an empty `viewBox`, and Chromium logs one
+                # error per render. That is fluxen's, not this page's; the filter names the exact message
+                # so any other error still fails.
+                noise = "<svg> attribute viewBox: Unexpected end of attribute"
+                errors = [e for e in console_errors(cdp) if noise not in e]
+                checks.append(("the page logged no console errors", not errors, f"errors={errors[:2]}"))
+        finally:
+            os.chdir(home)
+
+    return report(checks, gate="RESKILL SETTINGS GATE")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
