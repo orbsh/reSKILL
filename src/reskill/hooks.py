@@ -1,80 +1,139 @@
-"""reSKILL's points, as one tree (reflux ADR 0008 §4).
+"""reSKILL's points, as one tree (reflux ADR 0008 §2.8).
 
 Every name an extension registers is an attribute here: `api.hooks.skill.filter`, `api.hooks.llm.tools`,
-`api.hooks.rbac.source`. The constraints are the annotations — `Uniq` where a point replaces an
-implementation, `Required` where the app cannot run without one — so the surface is one file instead of
-string literals scattered across ten modules, and a misspelt point is an `AttributeError`.
+`api.hooks.rbac.source`. A point is a class: `uniq` says a second registration is a mistake, `mode` says
+how a round consumes its handlers (`all` by default, `first` for "who claims this", `read` for "call the
+one implementation"). The interface is the class — the parameters a caller passes are the parameters the
+handler receives.
 
-The split is deliberate: `reflux` declares its own points (`reflux.*`) in `reflux.hooks`, because a
-framework cannot import the application; this file declares the application's, and `build_app` hands
-the class to `create_app(hooks_cls=AppHook)`. An extension that brings points of its own adds a
-subtree at load time with `api.hooks.extend("pay", PayHook)`.
+The split is deliberate: `reflux` declares its own points in `reflux.hooks`, because a framework cannot
+import the application; this file declares the application's, and `build_app` hands the class to
+`create_app(hooks_cls=AppHook)`. An extension that brings points of its own adds a subtree at load time
+with `api.hooks.extend("pay", PayHook)`.
 
-Dispatch still goes through the table by name (`app.hooks.dispatch("skill.filter", event)`), because
-the agent engine is not a tree consumer — it fires points it does not own. `Hooks.audit()` is what
-keeps that honest: a name dispatched but never declared is reported, so a typo in an engine string
-fails CI instead of returning an empty list forever.
+Dispatch from the engine still goes through the table by name (`app.hooks.dispatch("skill.catalog", …)`),
+because the agent engine fires points it does not own. `Hooks.audit()` is what keeps that honest: a name
+dispatched but never declared is reported, so a typo in an engine string fails CI instead of returning
+an empty list forever.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Annotated, Any
-
 from reflux.application import Seams
-from reflux.points import Point, Uniq
+from reflux.points import Group, Point
 
 __all__ = ["AppHook"]
 
 
-class SkillHook(Point):
+class SkillCatalog(Point):
+    """`(ctx) -> list[SkillSpec]` — every skill this deployment can see."""
+
+    uniq = True
+
+
+class SkillSelect(Point):
+    """`(ctx, message) -> list[str]` — which skills the turn should load."""
+
+    uniq = True
+
+
+class SkillLoad(Point):
+    """`(ctx, name, kind, path) -> str` — the text of one skill document."""
+
+    uniq = True
+
+
+class SkillExecute(Point):
+    """`(ctx, name, agent, script, args, params, task_id) -> dict` — run one skill."""
+
+    uniq = True
+
+
+class SkillFilter(Point):
+    """`(ctx, user, names) -> set[str]` — narrowed by every opinion; a round, not a replacement."""
+
+
+class TurnComplete(Point):
+    """`(ctx, turn) -> None` — the end of one agent turn, observed."""
+
+
+class TurnError(Point):
+    """`(ctx, turn, error) -> None` — the same, when it failed."""
+
+
+class LLMTools(Point):
+    """`(ctx, agent, message) -> list[ToolSpec]` — tools this turn may call."""
+
+
+class LLMSystemPrompt(Point):
+    """`(ctx, agent, message) -> list[str]` — fragments the engine joins."""
+
+
+class TaskGate(Point):
+    """`(ctx, task) -> bool | None` — the first non-None answer decides."""
+
+    mode = "first"
+
+
+class MemoryOpen(Point):
+    """`(ctx, session) -> MemoryHandle | None` — one implementation, optional."""
+
+    mode = "first"
+
+
+class RbacSource(Point):
+    """`(ctx) -> source | None` — where `skill_rbac` reads roles from."""
+
+    uniq = True
+    mode = "read"
+
+
+class SkillHook(Group):
     """The skill store: one provider replaces another, so these are unique."""
 
-    catalog: Annotated[Callable[..., Any], Uniq]
-    select: Annotated[Callable[..., Any], Uniq]
-    load: Annotated[Callable[..., Any], Uniq]
-    execute: Annotated[Callable[..., Any], Uniq]
-    filter: Callable[..., Any]  # a round: every opinion narrows the visible set
+    catalog: SkillCatalog
+    select: SkillSelect
+    load: SkillLoad
+    execute: SkillExecute
+    filter: SkillFilter
 
 
-class TurnHook(Point):
+class TurnHook(Group):
     """The end of one agent turn — observed, not replaced."""
 
-    complete: Callable[..., Any]
-    error: Callable[..., Any]
+    complete: TurnComplete
+    error: TurnError
 
 
-class LLMHook(Point):
+class LLMHook(Group):
     """What the engine asks the extensions for, once per turn."""
 
-    tools: Callable[..., Any]
-    system_prompt: Callable[..., Any]
+    tools: LLMTools
+    system_prompt: LLMSystemPrompt
     turn: TurnHook
 
 
-class TaskHook(Point):
-    gate: Callable[..., Any]
+class TaskHook(Group):
+    """The task a turn is working on; the first non-None answer decides."""
+
+    gate: TaskGate
 
 
-class MemoryHook(Point):
+class MemoryHook(Group):
     """One memory implementation, optional: without it a conversation is plain history."""
 
-    open: Annotated[Callable[..., Any], Uniq]
+    open: MemoryOpen
     task: TaskHook
 
 
-class RbacHook(Point):
+class RbacHook(Group):
     """Where `skill_rbac` reads roles from. Required *by that extension*, not by the app."""
 
-    source: Annotated[Callable[..., Any], Uniq]
+    source: RbacSource
 
 
 class AppHook(Seams):
-    """The whole surface: reflux's own tree plus the four groups reSKILL declares.
-
-    `Seams` is reflux's `Hooks` with its own points spelled as factories (`@app.hooks.login()`);
-    inheriting it keeps those, and this class adds the application's namespaces beside them.
-    """
+    """The whole surface: reflux's own tree plus the groups reSKILL declares."""
 
     skill: SkillHook
     llm: LLMHook
