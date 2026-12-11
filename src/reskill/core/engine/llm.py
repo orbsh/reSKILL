@@ -22,7 +22,6 @@ import asyncio
 import json
 import os
 import uuid
-from concurrent.futures import TimeoutError as FutureTimeout
 from typing import Any
 
 import structlog
@@ -279,27 +278,14 @@ class LLMAgent:
     def _dispatch_blocking(self, name: str, *args: Any, timeout: float = 30.0) -> list[Any]:
         """Fire a point from the worker thread that drives the tool loop.
 
-        reflux's blocking bridge carries one event; these points take the turn's fields as positional
-        arguments, so the round is scheduled on the loop `arun` captured. Ordering, isolation and the
-        log record stay in `Hooks.dispatch` — only the hop differs — and a failing handler can no
-        more take the worker down than it can take the loop down.
+        The hop, the timeout, the ordering and the isolation are reflux's
+        (`Hooks.dispatch_blocking`); the agent only says that it is on a synchronous thread and which
+        point it needs. One bridge, so a call site never writes its own `run_coroutine_threadsafe`.
         """
         if self.hooks is None:
             logger.warning("agent-no-hooks", point=name)
             return []
-        loop = self._loop
-        if loop is None or loop.is_closed():
-            logger.warning("agent-no-loop", point=name)
-            return []
-        try:
-            future = asyncio.run_coroutine_threadsafe(self.hooks.dispatch(name, *args), loop)
-            return future.result(timeout)
-        except FutureTimeout:
-            logger.warning("agent-hook-timeout", point=name, timeout=timeout)
-            return []
-        except Exception as error:  # noqa: BLE001 - a hook cannot take the calling thread down
-            logger.warning("agent-hook-error", point=name, error=str(error))
-            return []
+        return self.hooks.dispatch_blocking(name, *args, timeout=timeout)
 
     async def _prepare_tools(self, message: str) -> None:
         """向扩展征集本轮工具定义（核心没有内置工具）。"""
