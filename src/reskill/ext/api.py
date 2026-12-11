@@ -1,45 +1,54 @@
-"""The API an extension receives from the reSKILL host.
+"""What reSKILL hands an extension: reflux's `ExtensionAPI` plus this application's surface.
 
-It is the local `ExtensionAPI` plus the host contributions: pages, islands, uplinks, the shell
-frame, and the login seam. No app exists while extensions load, so these calls only record what the
-extension wants; `Contributions.apply` mounts them once `build_app` has created the reflux app.
+The mechanism — config merge, hook table, dispatch, the app — is reflux's (ADR 0008). What stays here
+is what is this product's: the settings object, the region a component claims in the layout, the
+`auth=False` test switch, the login seam with its surface, and the skill-format registry.
+
+The app exists before extensions load, so a page, an island and an uplink are registered on the live
+app. There is no `Contributions` object and no `apply` step: what an extension declares is mounted
+while it declares it, which is also why a failed extension's pages are visible instead of hidden (see
+the rollback boundary in ADR 0008 §2.7).
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from pathlib import Path
+from collections.abc import Awaitable, Callable
 from typing import Any
 
-from reskill.core.ext.api import ExtensionAPI
+from reflux.extensions import ExtensionAPI
+from reflux.settle import maybe
+
 from reskill.skills.registry import register_skill_format
 
-from .contributions import AuthGate, Contributions, Island, Page, Region, Shell, Uplink
+from . import regions
 
 __all__ = ["ReskillAPI"]
 
+Verify = Callable[..., Awaitable[tuple]]
+View = Callable[..., Any]
+
 
 class ReskillAPI(ExtensionAPI):
-    """Extension hooks/events/config plus reSKILL's declarative host surface."""
+    """Extension hooks/events/config plus reSKILL's page surface, on the live app."""
 
     def __init__(
         self,
         *,
-        name: str,
-        namespace: str,
-        directory: Path,
         settings: Any,
-        raw_config: dict[str, Any],
-        contributions: Contributions,
+        auth: bool = True,
+        auth_flow: Any = None,
+        **kwargs: Any,
     ) -> None:
-        super().__init__(
-            name=name,
-            namespace=namespace,
-            directory=directory,
-            settings=settings,
-            raw_config=raw_config,
-        )
-        self.contributions = contributions
+        super().__init__(**kwargs)
+        # The deployment's settings, for what is reSKILL's rather than an extension's: skill roots,
+        # which extensions are enabled, the database the channel reaches.
+        self.settings = settings
+        # `auth=False` is the test/anonymous switch: no gate on pages or uplinks, and no login seam.
+        self.auth = auth
+        # A deployment may replace the verifier (`auth_flow`); the seam then calls this instead.
+        self.auth_flow = auth_flow
+
+    # --- the page surface, mounted where it is declared -------------------------------
 
     def page(
         self,
@@ -48,29 +57,12 @@ class ReskillAPI(ExtensionAPI):
         title: str | None = None,
         auth: bool = False,
     ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-        """Declare a page; mounted with `app.page(...)` after the app exists."""
+        """Declare a page at `path`; `auth` gates it when this app has authentication on."""
+        return self.app.page(path, title=title, auth=self.auth and auth)
 
-        def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
-            self.contributions.pages.append(Page(path=path, fn=fn, title=title, auth=auth))
-            return fn
-
-        return decorator
-
-    def island(
-        self,
-        name: str | None = None,
-    ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-        """Declare an island; the function still gets `@app.island` at mount time."""
-        if callable(name):  # bare `@api.island`
-            fn = name
-            self.contributions.islands.append(Island(name=None, fn=fn))
-            return fn
-
-        def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
-            self.contributions.islands.append(Island(name=name, fn=fn))
-            return fn
-
-        return decorator
+    def island(self, name: Any = None) -> Any:
+        """Declare an island — `@api.island`, `@api.island()` or `@api.island("name")`."""
+        return self.app.island(name)
 
     def uplink(
         self,
@@ -79,66 +71,62 @@ class ReskillAPI(ExtensionAPI):
         auth: bool = False,
         slot: bool = True,
     ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-        """Declare an uplink or a lifecycle handler (`slot=False` for `disconnect`)."""
+        """Answer an uplink on this connection: a slot name, or a host event (`slot=False`)."""
+        target = self.app.slot / name if slot else name
+        return self.app.on(target, auth=self.auth and auth)
 
-        def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
-            self.contributions.uplinks.append(Uplink(name=name, fn=fn, auth=auth, slot=slot))
-            return fn
+    def region(self, area: str, *, key: str | None = None) -> Callable[[Callable], Callable]:
+        """Place an island in one of the layout's areas (the layout owns the frame).
 
-        return decorator
-
-    def region(
-        self,
-        area: str,
-        *,
-        key: str | None = None,
-    ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-        """Place an island in a layout region.
-
-        The header has `nav` (left), `status` (center), `profile` (right), and `notification`
-        (the configured notification layer). The body has `left`, `center`, and `right`.
-        The layout extension owns the shell; a region contribution is only the island. Regions are
-        appended by the layout, never written into another extension's slot with `set`.
+        Declaring it as an island is part of the claim: `ctx.island` only places a component the app
+        knows about, so the two registrations belong together — which is what the old `apply` did for
+        every region after the fact.
         """
-        if area not in {"nav", "status", "profile", "notification", "left", "center", "right"}:
-            raise ValueError(f"unknown layout region: {area!r}")
 
         def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
-            self.contributions.regions.append(Region(area=area, key=key, fn=fn))
+            self.app.island()(fn)
+            regions.claim(self.app, area=area, key=key)(fn)
             return fn
 
         return decorator
 
-    def skill_format(self, fmt: Any) -> None:
-        """Register a skill format plugin (`detect` + `load`) for the shared provider."""
-        register_skill_format(fmt)
+    # --- the two seams reflux leaves to the application -------------------------------
 
-    def shell(
-        self,
-        fn: Callable[..., Any] | None = None,
-    ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-        """Claim reflux's shell seam; only one extension may provide the frame around pages."""
-
-        def add(func: Callable[..., Any]) -> Callable[..., Any]:
-            self.contributions.shells.append(Shell(fn=func))
-            return func
-
-        if fn is None:
-            return add
-        return add(fn)
+    def shell(self, fn: Callable[..., Any] | None = None) -> Any:
+        """Claim reflux's shell seam; a second claim is a registration error (the point is exclusive)."""
+        return self.app.hooks.shell()(fn)
 
     def login(
         self,
-        verify: Callable[..., Any] | None = None,
+        verify: Verify | None = None,
         *,
-        view: Callable[..., Any] | None = None,
-    ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-        """Claim the reflux login seam; `view` supplies the login surface."""
+        view: View | None = None,
+    ) -> Any:
+        """Claim reflux's login seam; `view` supplies the surface it is drawn in."""
 
-        def add(fn: Callable[..., Any]) -> Callable[..., Any]:
-            self.contributions.auth.append(AuthGate(verify=fn, view=view))
+        def add(fn: Verify) -> Verify:
+            if not self.auth:
+                return fn
+            chosen: Any = getattr(self.auth_flow, "verify", None) or fn
+
+            async def seam(ctx: Any, credentials: dict[str, Any], mode: str) -> tuple:
+                return await chosen(ctx, credentials, mode)
+
+            self.app.hooks.login()(seam)
+            if view is not None:
+
+                async def surface(ctx: Any, state: str) -> Any:
+                    return await maybe(view, ctx, state)
+
+                self.app.hooks.login_request()(surface)
             return fn
 
         if verify is None:
             return add
         return add(verify)
+
+    # --- this application's registries ------------------------------------------------
+
+    def skill_format(self, fmt: Any) -> None:
+        """Register a skill format plugin (`detect` + `load`) for the shared provider."""
+        register_skill_format(fmt)

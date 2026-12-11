@@ -4,6 +4,8 @@
 
 Status: **Accepted**（2026-12-08），**已落地**：`src/reskill/ext/`、包内 `reskill/extensions/auth/`、`chat/`、`skills/`、`config.toml`、`tests/test_extensions.py`、`examples/demo/`。
 
+2026-12-11 订正（reflux ADR 0008）：机制下沉到 reflux，扩展的 `register(api)` 现在把页面、island、uplink 与 login 接缝直接挂在**活的 app** 上——`Contributions` 列表与它的 `apply` 一步（连同"多于一个 shell / login"的检查，现在是排他点上的注册错误）都删了。本 ADR 的裁决不变：功能归扩展，核心只负责装配。
+
 ## 1. 背景
 
 reSKILL 一开始把聊天页和认证直接写在 `build_app()` 里：

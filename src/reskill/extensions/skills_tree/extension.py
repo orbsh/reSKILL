@@ -16,8 +16,8 @@ from typing import Any
 import structlog
 from pydantic import BaseModel, Field
 
-from reskill.core.ext.hooks import dispatch_first
 from reskill.core.ext.memory import TaskGateEvent
+from reskill.ext.dispatch import dispatch_first
 from reskill.extensions.skills_tree.provider import DEFAULT_PRUNE, SkillsTreeProvider
 from reskill.skills import (
     ClassicSkillFormat,

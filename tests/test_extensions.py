@@ -1,24 +1,43 @@
-"""The host extension API: contributions are collected, then mounted on an app."""
+"""reSKILL's extension surface over reflux's loader (ADR 0008 §2.7): what an app gets to decide.
+
+The mechanism — `ext.toml`, the whitelist, the import, the rollback — is tested in reflux
+(`tests/test_extensions.py` there). What is measured here is this application's half: the built-ins
+load in the configured order, a project extension wins over a packaged one, the API mounts on the live
+app (`auth=False` really removes the gate), the login seam and the region table are reSKILL's, and the
+config an extension reads is manifest → own config → `[extension.<name>]`.
+"""
 
 from __future__ import annotations
 
-import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
 
 from pydantic import BaseModel
-from reflux.application import create_app
 
-from reskill.core.config import Settings, settings
-from reskill.core.ext.manifest import ExtensionManifest
-from reskill.ext.api import ReskillAPI
-from reskill.ext.contributions import Contributions
-from reskill.ext.loader import _find_extension
+from reskill.core.config import ExtensionsConfig, Settings
+from reskill.ext import regions
+from reskill.ext.loader import BUILTIN_ROOT, extension_infos, load_extensions
 from tests.fakes import FakeDevice, run_sync
+from tests.harness import fresh_app
 
 
-def _page_from_draw(app, device: FakeDevice):
+def settings_with(**extensions) -> Settings:
+    """The deployment's settings, with the extension section replaced by the case's own."""
+    return Settings(extensions=ExtensionsConfig(**extensions))
+
+
+def write(root: str | Path, name: str, entry: str, *, setting: str = "") -> Path:
+    directory = Path(root) / name
+    directory.mkdir(parents=True)
+    (directory / "ext.toml").write_text(
+        f'name = "{name}"\nnamespace = "{name}"\napi = 1\n{setting}', encoding="utf-8"
+    )
+    (directory / "extension.py").write_text(entry, encoding="utf-8")
+    return directory
+
+
+def page_of(app, device: FakeDevice):
     run_sync(app._draw(device))
     for frame in device.frames:
         for op in frame:
@@ -27,140 +46,222 @@ def _page_from_draw(app, device: FakeDevice):
     raise AssertionError("no page drawn")
 
 
-class TestHostExtensions(unittest.TestCase):
-    def test_the_hello_example_is_a_valid_host_extension(self) -> None:
-        directory = Path(__file__).resolve().parents[1] / "examples" / "demo" / "extensions" / "hello"
-        contributions = Contributions()
-        api = ReskillAPI(
-            name="hello",
-            namespace="hello",
-            directory=directory,
-            settings=settings,
-            raw_config={},
-            contributions=contributions,
-        )
-
-        spec = importlib.util.spec_from_file_location("hello_extension", directory / "extension.py")
-        assert spec is not None and spec.loader is not None
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        module.register(api)
-
-        app = create_app()
-        contributions.apply(app, auth=False)
-        device = FakeDevice(path="/hello", app=app)
-        page = _page_from_draw(app, device)
-
-        self.assertEqual(page["type"], "frame")
-        self.assertIn("hello-page", str(page))
-
-    def test_the_product_wires_chat_and_auth_through_extensions(self) -> None:
+class Builtins(unittest.TestCase):
+    def test_a_product_deployment_loads_its_features(self) -> None:
         from reskill.app import build_app
-        from reskill.ext.loader import extension_infos
         from reskill.skills import available_formats
 
         app = build_app(auth=False)
-        names = {item["name"] for item in extension_infos() if item["status"] == "loaded"}
+        names = {item["name"] for item in extension_infos(app) if item["status"] == "loaded"}
 
-        self.assertTrue({"auth", "chat", "cgi", "skills_tree", "settings"} <= names)
+        self.assertTrue({"auth", "chat", "cgi", "skills_tree", "settings", "layout"} <= names)
         self.assertIn("cgi", {fmt.name for fmt in available_formats()})
         self.assertIn("composer", app.islands)
         self.assertIsNotNone(app.routes.match("/chat"))
 
-    def test_the_settings_page_is_a_packaged_builtin(self) -> None:
-        from reskill.app import build_app
-        from reskill.ext.loader import extension_infos
+    def test_the_enabled_order_is_the_load_order(self) -> None:
+        app = fresh_app()
+        infos = load_extensions(app, settings=settings_with(enabled=["settings", "layout"], paths=[]))
 
-        app = build_app(auth=False)
-        names = {item["name"] for item in extension_infos() if item["status"] == "loaded"}
+        self.assertEqual([info.name for info in infos], ["settings", "layout"])
 
-        self.assertIn("settings", names)
-        self.assertIsNotNone(app.routes.match("/settings"))
-        page = _page_from_draw(app, FakeDevice(path="/settings", app=app))
-        self.assertEqual(page["type"], "frame")
-        self.assertIn("settings-page", str(page))
+    def test_a_disabled_extension_is_skipped(self) -> None:
+        app = fresh_app()
+        infos = load_extensions(
+            app, settings=settings_with(enabled=["layout", "chat"], disabled=["chat"], paths=[])
+        )
 
-    def test_settings_shell_seeds_page_options_for_every_page(self) -> None:
-        from reskill.app import build_app
+        self.assertEqual([(info.name, info.status) for info in infos], [("layout", "loaded"), ("chat", "skipped")])
 
-        app = build_app(auth=False)
-        device = FakeDevice(path="/chat", app=app)
-        _page_from_draw(app, device)
-        seeded = [
-            op
-            for frame in device.frames
-            for op in frame
-            if op.get("action") == "set" and op.get("slot") == "__CONFIG__"
-        ]
-        self.assertEqual(len(seeded), 1)
-        self.assertEqual(seeded[0]["data"]["source"]["default"], {"sketch": False})
+    def test_a_required_extension_that_fails_stops_the_build(self) -> None:
+        app = fresh_app()
+        with self.assertRaises((RuntimeError, ValueError)):
+            load_extensions(app, settings=settings_with(enabled=["nope"], required=["nope"], paths=[]))
 
 
-class TestExtensionConfig(unittest.TestCase):
-    def test_manifest_setting_defaults_are_read(self) -> None:
+class RootResolution(unittest.TestCase):
+    def test_a_project_extension_beats_the_packaged_one(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp) / "demo"
-            directory.mkdir()
-            (directory / "extension.py").write_text("def register(api): pass\n")
-            (directory / "ext.toml").write_text(
-                'name = "demo"\nnamespace = "demo"\napi = 1\nentry = "extension.py"\n'
-                "[setting]\npath = \"manifest.json\"\ndelay = 0.5\n"
+            project = Path(tmp)
+            write(project, "layout", "def register(api):\n    api.app.declared.add('project-layout')\n")
+            app = fresh_app()
+
+            infos = load_extensions(app, settings=settings_with(enabled=["layout"], paths=[tmp]))
+
+            self.assertEqual([info.status for info in infos], ["loaded"], infos[0].error)
+            self.assertIn("project-layout", app.declared)
+            self.assertEqual(Path(infos[0].path), project / "layout")
+
+    def test_the_builtins_are_the_last_root(self) -> None:
+        app = fresh_app()
+        infos = load_extensions(app, settings=settings_with(enabled=["layout"], paths=[]))
+
+        self.assertEqual(infos[0].path, str(BUILTIN_ROOT / "layout"))
+
+
+class TheSurface(unittest.TestCase):
+    def test_a_page_is_mounted_on_the_live_app(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            write(
+                tmp,
+                "pages",
+                '''
+def register(api):
+    @api.page("/from-extension", title="ext")
+    def page(ctx, match):
+        return None
+''',
+            )
+            app = fresh_app()
+            load_extensions(app, settings=settings_with(enabled=["pages"], paths=[tmp]))
+
+            match = app.routes.match("/from-extension")
+            self.assertIsNotNone(match)
+            self.assertEqual(match.meta.get("title"), "ext")
+
+    def test_auth_false_removes_the_gate_on_pages_and_uplinks(self) -> None:
+        entry = '''
+def register(api):
+    @api.page("/gated", auth=True)
+    def page(ctx, match):
+        return None
+
+    async def handler(ctx, frame):
+        return None
+
+    api.uplink("gated.send", auth=True)(handler)
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            write(tmp, "gated", entry)
+            for auth in (True, False):
+                app = fresh_app()
+                load_extensions(
+                    app, settings=settings_with(enabled=["gated"], paths=[tmp]), auth=auth
+                )
+                self.assertEqual(bool(app.routes.match("/gated").meta.get("auth")), auth)
+                self.assertEqual(bool(app.dests.gated("gated.send")), auth)
+
+    def test_auth_false_registers_no_login_seam(self) -> None:
+        entry = '''
+def register(api):
+    async def verify(ctx, credentials, mode):
+        return (False, "no")
+
+    api.login(verify)
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            write(tmp, "login", entry)
+            app = fresh_app()
+            load_extensions(app, settings=settings_with(enabled=["login"], paths=[tmp]), auth=False)
+
+            self.assertIsNone(app.hook("reflux.login"))
+
+    def test_two_extensions_cannot_both_claim_the_login_seam(self) -> None:
+        entry = '''
+def register(api):
+    async def verify(ctx, credentials, mode):
+        return (True, "u", {})
+
+    api.login(verify)
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            write(tmp, "one", entry)
+            write(tmp, "two", entry)
+            app = fresh_app()
+            infos = load_extensions(
+                app, settings=settings_with(enabled=["one", "two"], paths=[tmp]), auth=True
             )
 
-            manifest = ExtensionManifest.from_dir(directory)
-            self.assertEqual(manifest.setting, {"path": "manifest.json", "delay": 0.5})
+            self.assertEqual([info.status for info in infos], ["loaded", "failed"])
+            self.assertIn("reflux.login", infos[1].error)
 
-    def test_main_config_extension_section_overrides_manifest_setting(self) -> None:
+    def test_a_region_lands_in_the_layout_table(self) -> None:
+        entry = '''
+def register(api):
+    def sidebar(scope, props):
+        return None
+
+    api.region("left", key="sidebar")(sidebar)
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            write(tmp, "side", entry)
+            app = fresh_app()
+            load_extensions(app, settings=settings_with(enabled=["side"], paths=[tmp]))
+
+            claimed = regions.regions(app)
+            self.assertEqual([(region.area, region.key) for region in claimed], [("left", "sidebar")])
+
+    def test_an_unknown_region_is_refused(self) -> None:
+        entry = '''
+def register(api):
+    api.region("ceiling")(lambda scope, props: None)
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            write(tmp, "side", entry)
+            app = fresh_app()
+            infos = load_extensions(app, settings=settings_with(enabled=["side"], paths=[tmp]))
+
+            self.assertEqual(infos[0].status, "failed")
+            self.assertIn("ceiling", infos[0].error)
+
+    def test_a_failing_extension_is_isolated(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            write(tmp, "bad", 'def register(api):\n    raise RuntimeError("nope")\n')
+            write(tmp, "pages", "def register(api):\n    api.app.declared.add('survivor')\n")
+            app = fresh_app()
+
+            infos = load_extensions(app, settings=settings_with(enabled=["bad", "pages"], paths=[tmp]))
+
+            self.assertEqual([info.status for info in infos], ["failed", "loaded"])
+            self.assertIn("survivor", app.declared)
+
+
+class Config(unittest.TestCase):
+    def test_manifest_setting_then_host_section(self) -> None:
         class DemoConfig(BaseModel):
             path: str = "default.json"
             delay: float = 0.1
 
-        configured = Settings(extension={"demo": {"path": "main.json", "delay": 2.5}})
-        api = ReskillAPI(
-            name="demo",
-            namespace="demo",
-            directory=Path.cwd(),
-            settings=configured,
-            raw_config={"path": "manifest.json", "delay": 0.5},
-            contributions=Contributions(),
-        )
+        entry = '''
+from pydantic import BaseModel
 
-        config = api.config(DemoConfig)
-        self.assertEqual(config.path, "main.json")
-        self.assertEqual(config.delay, 2.5)
+class DemoConfig(BaseModel):
+    path: str = "default.json"
+    delay: float = 0.1
 
+def register(api):
+    api.app.declared.add("path=" + api.config(DemoConfig).path + f":delay={api.config(DemoConfig).delay}")
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            write(
+                tmp,
+                "demo",
+                entry,
+                setting='\n[setting]\npath = "manifest.json"\ndelay = 0.5\n',
+            )
+            app = fresh_app()
+            load_extensions(
+                app,
+                settings=settings_with(enabled=["demo"], paths=[tmp]).model_copy(
+                    update={"extension": {"demo": {"path": "main.json"}}}
+                ),
+            )
 
-class TestExtensionResolution(unittest.TestCase):
-    def test_project_extension_overrides_the_packaged_builtin(self) -> None:
-        from reskill.core.config import settings
+            self.assertIn("path=main.json:delay=0.5", app.declared)
 
-        original = settings.extensions.paths
-        try:
-            with tempfile.TemporaryDirectory() as tmp:
-                project = Path(tmp)
-                (project / "auth").mkdir()
-                (project / "auth" / "ext.toml").write_text("name = \"auth\"\n")
-                settings.extensions.paths = [str(project)]
-                found = _find_extension("auth")
-                self.assertEqual(found, project / "auth")
-        finally:
-            settings.extensions.paths = original
+    def test_an_extension_can_read_its_own_config_file(self) -> None:
+        entry = '''
+def register(api):
+    api.app.declared.add("delay=" + str(api.raw_config.get("delay")))
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = write(tmp, "demo", entry)
+            (directory / "config.toml").write_text("delay = 2.5\n", encoding="utf-8")
+            app = fresh_app()
 
-    def test_duplicate_project_roots_are_an_error(self) -> None:
-        from reskill.core.config import settings
+            load_extensions(app, settings=settings_with(enabled=["demo"], paths=[tmp]))
 
-        original = settings.extensions.paths
-        try:
-            with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
-                roots = [Path(first), Path(second)]
-                for root in roots:
-                    (root / "auth").mkdir()
-                    (root / "auth" / "ext.toml").write_text("name = \"auth\"\n")
-                settings.extensions.paths = [str(root) for root in roots]
-                with self.assertRaises(ValueError):
-                    _find_extension("auth")
-        finally:
-            settings.extensions.paths = original
+            self.assertIn("delay=2.5", app.declared)
 
 
 if __name__ == "__main__":

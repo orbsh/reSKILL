@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from .hooks import HookRejected
+from reflux.hooks import HookRejected
 
 
 @dataclass(slots=True)

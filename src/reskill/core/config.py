@@ -181,6 +181,8 @@ class ExtensionsConfig(BaseModel):
     """Legacy single root; use `paths` instead."""
     enabled: list[str] = Field(default_factory=list)
     disabled: list[str] = Field(default_factory=list)
+    # Extensions that must load: a failure here stops startup even when `strict` is off (ADR 0008).
+    required: list[str] = Field(default_factory=list)
     event_timeout: float = 30.0
     strict: bool = False
     # 主配置覆盖扩展自身配置：[extensions.config.<ext_name>] key = value

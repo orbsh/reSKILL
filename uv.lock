@@ -1681,6 +1681,7 @@ source = { editable = "../reflux" }
 dependencies = [
     { name = "aiohttp" },
     { name = "pydantic" },
+    { name = "structlog" },
 ]
 
 [package.metadata]
@@ -1689,6 +1690,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2" },
     { name = "pyfjall", marker = "extra == 'fjall'", specifier = ">=0.1" },
     { name = "redis", marker = "extra == 'redis'", specifier = ">=5" },
+    { name = "structlog", specifier = ">=24" },
 ]
 provides-extras = ["redis", "fjall"]
 

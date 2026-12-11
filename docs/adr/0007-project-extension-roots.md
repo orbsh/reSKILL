@@ -2,7 +2,7 @@
 
 English | [简体中文](0007-project-extension-roots.zh-CN.md)
 
-- Status: Accepted (2026-12-08)
+- Status: Accepted (2026-12-08); implementation moved to reflux's loader on 2026-12-11 (ADR 0008 there) — the rules below are unchanged
 - Scope: `src/reskill/ext/loader.py`, `src/reskill/extensions/`, project configuration
 
 ## Context

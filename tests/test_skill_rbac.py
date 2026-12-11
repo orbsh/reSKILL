@@ -1,4 +1,8 @@
-"""The RBAC extension end to end: hook wiring, fail-closed behaviour, admin page, projection."""
+"""The RBAC extension end to end: hook wiring, fail-closed behaviour, admin page, projection.
+
+Everything registers on a live app (`tests/harness.py`), the way `build_app` does it, so these cases
+measure what the extension's own `register(api)` produces — no contribution list in between.
+"""
 
 from __future__ import annotations
 
@@ -9,20 +13,14 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from reflux.application import create_app
-
-from reskill.core.config import settings
-from reskill.core.ext.hooks import register_hook, reset_hooks
 from reskill.core.ext.skill import SkillNotFound, SkillSpec
-from reskill.ext.api import ReskillAPI
-from reskill.ext.contributions import Contributions
-from reskill.extensions.skill_rbac import extension as rbac_extension
 from reskill.extensions.skill_rbac import state as rbac_state
 from reskill.extensions.skill_rbac.page import NOTE_SLOT, PAGE, create_role
 from reskill.extensions.skills_tree.provider import SkillsTreeProvider
 from reskill.skills.access import visible_names
 from reskill.skills.rbac import Group, MemoryRoleSource
 from tests.fakes import FakeDevice, all_texts, run_sync
+from tests.harness import fresh_app, register
 
 
 def _write_skill(path: Path, description: str) -> None:
@@ -33,18 +31,10 @@ def _write_skill(path: Path, description: str) -> None:
     )
 
 
-def _register_extension(*, admin_users: list[str] | None = None) -> Contributions:
-    contributions = Contributions()
-    api = ReskillAPI(
-        name="skill_rbac",
-        namespace="skill_rbac",
-        directory=Path(rbac_extension.__file__).parent,
-        settings=settings,
-        raw_config={"admin_users": admin_users or []},
-        contributions=contributions,
-    )
-    rbac_extension.register(api)
-    return contributions
+def _register_extension(*, admin_users: list[str] | None = None):
+    app = fresh_app()
+    register(app, "skill_rbac", config={"admin_users": admin_users or []})
+    return app
 
 
 def _source(skills: set[str], user: str = "alice", role: str = "member") -> MemoryRoleSource:
@@ -61,11 +51,10 @@ def _ctx(user: str | None = "alice") -> SimpleNamespace:
 
 class TestFilterWiring(unittest.TestCase):
     def setUp(self) -> None:
-        reset_hooks()
+        fresh_app()  # this process's table: empty, and the one `visible_names` dispatches on
         rbac_state.reset_state()
 
     def tearDown(self) -> None:
-        reset_hooks()
         rbac_state.reset_state()
 
     def test_no_filter_handler_shows_everything(self) -> None:
@@ -79,8 +68,9 @@ class TestFilterWiring(unittest.TestCase):
         async def no_opinion(ev):
             return None
 
-        register_hook("skill.filter", only_a, ext="one")
-        register_hook("skill.filter", no_opinion, ext="two")
+        current_hooks = fresh_app().hooks
+        current_hooks.add("skill.filter", only_a, ext="one")
+        current_hooks.add("skill.filter", no_opinion, ext="two")
         specs = [SkillSpec(name="a"), SkillSpec(name="b")]
         self.assertEqual(asyncio.run(visible_names(None, specs)), {"a"})
 
@@ -90,29 +80,29 @@ class TestFilterWiring(unittest.TestCase):
         self.assertEqual(asyncio.run(visible_names(_ctx(), specs)), set())
 
     def test_source_resolved_lazily_after_the_extension_loaded(self) -> None:
-        _register_extension()
+        app = _register_extension()
         source = _source({"a"})
 
         async def provider(ev):
             return source
 
-        register_hook("rbac.source", provider, ext="test", exclusive=True)
+        app.hooks.add("rbac.source", provider, ext="test", exclusive=True)
         specs = [SkillSpec(name="a"), SkillSpec(name="b")]
         self.assertEqual(asyncio.run(visible_names(_ctx(), specs)), {"a"})
 
     def test_anonymous_denies(self) -> None:
-        _register_extension()
+        app = _register_extension()
         source = _source({"a"})
 
         async def provider(ev):
             return source
 
-        register_hook("rbac.source", provider, ext="test", exclusive=True)
+        app.hooks.add("rbac.source", provider, ext="test", exclusive=True)
         specs = [SkillSpec(name="a")]
         self.assertEqual(asyncio.run(visible_names(_ctx(None), specs)), set())
 
     def test_group_role_reaches_the_filter(self) -> None:
-        _register_extension()
+        app = _register_extension()
         source = MemoryRoleSource()
         source.create_role("dept")
         source.set_role_skills("dept", {"a"})
@@ -124,7 +114,7 @@ class TestFilterWiring(unittest.TestCase):
         async def provider(ev):
             return source
 
-        register_hook("rbac.source", provider, ext="test", exclusive=True)
+        app.hooks.add("rbac.source", provider, ext="test", exclusive=True)
         specs = [SkillSpec(name="a"), SkillSpec(name="b")]
         self.assertEqual(asyncio.run(visible_names(_ctx(), specs)), {"a"})
 
@@ -166,17 +156,13 @@ class TestTreeProjection(unittest.TestCase):
 
 class TestAdminPage(unittest.TestCase):
     def setUp(self) -> None:
-        reset_hooks()
         rbac_state.reset_state()
 
     def tearDown(self) -> None:
-        reset_hooks()
         rbac_state.reset_state()
 
     def _draw(self, user: str, *, admin: bool = True):
-        contributions = _register_extension(admin_users=["alice"] if admin else [])
-        app = create_app()
-        contributions.apply(app, auth=False)
+        app = _register_extension(admin_users=["alice"] if admin else [])
         device = FakeDevice(path=PAGE, app=app)
         device.data["user"] = user
         run_sync(app._draw(device))
@@ -209,7 +195,7 @@ class TestAdminPage(unittest.TestCase):
         async def provider(ev):
             return source
 
-        register_hook("rbac.source", provider, ext="test", exclusive=True)
+        app.hooks.add("rbac.source", provider, ext="test", exclusive=True)
         before = source.version()
         ctx = app.context(device)
         run_sync(create_role(ctx, {"data": {"role": "admin2"}}))

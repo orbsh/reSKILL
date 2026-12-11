@@ -1,49 +1,47 @@
-"""扩展机制（本地核心）。"""
-from .api import ExtensionAPI
-from .bus import (
-    EventContext,
-    EventResult,
-    ExtError,
-    RequestInfo,
-    ResponseState,
-    dispatch_event,
-    registered_events,
-    response_event_name,
+"""reSKILL's domain contracts — what a skill, a tool, a memory and an auth check are.
+
+The mechanism these used to share (registry, dispatch, manifest, loader, event bus) is reflux's now
+(ADR 0008); what is left here is the application's own vocabulary, which no framework should own.
+The points themselves and their events live in `reskill.ext`.
+"""
+
+from __future__ import annotations
+
+from .auth import AuthError, AuthRejected, AuthRequest, AuthResult
+from .memory import (
+    BlockAppendEvent,
+    MemoryHandle,
+    MemoryOpenEvent,
+    MemorySessionEvent,
+    TaskGateEvent,
 )
-from .hooks import (
-    ContextEvent,
-    HookRejected,
-    SessionEvent,
-    TurnEvent,
-    dispatch,
-    dispatch_blocking,
-    dispatch_first,
-    hooks,
-    registered_hooks,
+from .skill import (
+    SkillCatalogEvent,
+    SkillExecuteEvent,
+    SkillLoadEvent,
+    SkillNotFound,
+    SkillSelectEvent,
+    SkillSpec,
 )
-from .loader import extension_infos, load_extensions
-from .manifest import ExtensionManifest
+from .tools import SystemPromptEvent, ToolsEvent, ToolSpec
 
 __all__ = [
-    "ContextEvent",
-    "EventContext",
-    "EventResult",
-    "ExtError",
-    "ExtensionAPI",
-    "ExtensionManifest",
-    "HookRejected",
-    "RequestInfo",
-    "ResponseState",
-    "SessionEvent",
-    "TurnEvent",
-    "dispatch",
-    "dispatch_blocking",
-    "dispatch_event",
-    "dispatch_first",
-    "extension_infos",
-    "hooks",
-    "load_extensions",
-    "registered_events",
-    "registered_hooks",
-    "response_event_name",
+    "AuthError",
+    "AuthRejected",
+    "AuthRequest",
+    "AuthResult",
+    "BlockAppendEvent",
+    "MemoryHandle",
+    "MemoryOpenEvent",
+    "MemorySessionEvent",
+    "SkillCatalogEvent",
+    "SkillExecuteEvent",
+    "SkillLoadEvent",
+    "SkillNotFound",
+    "SkillSelectEvent",
+    "SkillSpec",
+    "SystemPromptEvent",
+    "TaskGateEvent",
+    "ToolSpec",
+    "ToolsEvent",
 ]

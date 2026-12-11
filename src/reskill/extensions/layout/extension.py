@@ -27,7 +27,7 @@ from reflux import ROUTES_SLOT, Context
 from reflux.sdk import h
 from reflux.sdk.types import Accrete
 
-from reskill.ext.contributions import HOST
+from reskill.ext.regions import regions as claimed
 
 __all__ = ["LayoutConfig", "shell"]
 
@@ -44,23 +44,28 @@ class LayoutConfig(BaseModel):
 CONFIG = LayoutConfig()
 
 
+def _claimed(ctx: Context) -> tuple[Any, ...]:
+    """The regions this app's extensions claimed, in claim order (the table is per app)."""
+    return claimed(ctx.app)
+
+
 def _component(ctx: Context, region: Any) -> Accrete:
     key = region.key or f"region-{getattr(region.fn, '__name__', 'island')}"
     return ctx.island(region.fn, key=key, path="layout")
 
 
 def _zone(ctx: Context, area: str, extra: tuple[Accrete, ...] = ()) -> Accrete:
-    nodes = [_component(ctx, region) for region in HOST.regions if region.area == area]
+    nodes = [_component(ctx, region) for region in _claimed(ctx) if region.area == area]
     nodes.extend(extra)
     return h.frame(*nodes, id=f"layout-{area}", horizontal=True, grid={"gap": "8px"})
 
 
 def _notification_nodes(ctx: Context) -> list[Accrete]:
-    return [_component(ctx, region) for region in HOST.regions if region.area == "notification"]
+    return [_component(ctx, region) for region in _claimed(ctx) if region.area == "notification"]
 
 
 def _region(ctx: Context, area: str) -> Accrete:
-    nodes = [_component(ctx, region) for region in HOST.regions if region.area == area]
+    nodes = [_component(ctx, region) for region in _claimed(ctx) if region.area == area]
     return h.tiles(
         *nodes,
         source=ctx.slot(f"layout.{area}"),
@@ -118,7 +123,7 @@ def _header(ctx: Context) -> tuple[Accrete, Accrete | None]:
     return header, overlay
 
 
-def shell(ctx: Context) -> Accrete:
+async def shell(ctx: Context) -> Accrete:
     """The frame around every page: a three-zone header, three body columns, empty regions collapsed."""
     # Settings owns the page-options slot, not the shell. Seed it before the shell frame is built so
     # its members reach the client before the tree that reads them.
@@ -130,7 +135,7 @@ def shell(ctx: Context) -> Accrete:
         pass
 
     center = h.frame(
-        *[_component(ctx, region) for region in HOST.regions if region.area == "center"],
+        *[_component(ctx, region) for region in _claimed(ctx) if region.area == "center"],
         h.frame(source=ctx.slot(ROUTES_SLOT), id=ROUTES_SLOT),
         id="layout-center",
         grid={"grid-template-rows": "auto 1fr", "gap": "8px", "height": "100%"},

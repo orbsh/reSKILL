@@ -4,6 +4,8 @@ English | [简体中文](0005-extensions-own-the-host.zh-CN.md)
 
 Status: **Accepted** (2026-12-08), **landed**: `src/reskill/ext/`, the packaged `reskill/extensions/auth/`, `chat/`, `skills/`, `config.toml`, `tests/test_extensions.py`, and `examples/demo/`.
 
+Updated 2026-12-11 (reflux ADR 0008): the mechanism moved down to reflux, so an extension's `register(api)` now mounts its pages, islands, uplinks and login seam on the **live app** — the `Contributions` list and its `apply` step (and with them the "more than one shell / login" checks, which are now registration errors on an exclusive point) are gone. The ruling of this ADR is unchanged: features are extensions, the host only builds.
+
 ## 1. Context
 
 reSKILL initially put the chat page and authentication directly in `build_app()`:

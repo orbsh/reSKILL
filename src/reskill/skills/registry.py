@@ -14,9 +14,16 @@ _formats: list[SkillFormat] = []
 
 
 def register_skill_format(fmt: SkillFormat) -> None:
-    """Register a format once; later formats are checked after earlier ones."""
-    if any(existing.name == fmt.name for existing in _formats):
-        raise ValueError(f"skill format already registered: {fmt.name}")
+    """Register a format; a format of the same name is replaced in place.
+
+    The table is per process, not per app: rebuilding the app, or a project format that overrides a
+    built-in of the same name, registers again — and the last one wins. Order is kept, because
+    detection asks formats in registration order.
+    """
+    for index, existing in enumerate(_formats):
+        if existing.name == fmt.name:
+            _formats[index] = fmt
+            return
     _formats.append(fmt)
 
 

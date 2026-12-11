@@ -7,7 +7,7 @@ from typing import Any
 
 import structlog
 
-from reskill.core.ext.hooks import dispatch_first
+from reskill.ext.dispatch import dispatch_first
 from reskill.skills.rbac import RbacPolicy, RbacSourceEvent
 
 log = structlog.get_logger(__name__)

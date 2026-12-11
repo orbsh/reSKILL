@@ -43,8 +43,8 @@ reflux 只接管第 2、3 件中的页面与连接部分。第 1 件的 API 面�
 
 | 层 | 位置 | 职责 |
 |---|---|---|
-| Host | `reskill/app.py` | reflux App 创建与贡献应用；不认识具体页面或认证 |
-| Ext API | `reskill/ext/` | `api.page` / `api.island` / `api.uplink` / `api.shell` / `api.login`，加载与贡献应用 |
+| Host | `reskill/app.py` | 创建 reflux App 并把扩展加载进它；不认识具体页面或认证 |
+| Ext API | `reskill/ext/` | `api.page` / `api.island` / `api.uplink` / `api.region` / `api.login`，直接挂在活的 app 上；装载策略、事件族、dispatch |
 | Auth | `reskill/extensions/auth/`（内置） | reflux login seam、凭据校验、用户信息 |
 | 设置 | `reskill/extensions/settings/`（内置） | core.css 令牌的页面选项编辑器；节流持久化 |
 | Chat | `reskill/extensions/chat/`（内置） | 会话页面、island、agent 事件到槽的适配 |
@@ -54,7 +54,7 @@ reflux 只接管第 2、3 件中的页面与连接部分。第 1 件的 API 面�
 | 技能权限 | `reskill/extensions/skill_rbac/`、`reskill/extensions/rbac_sql/`、`reskill/skills/access.py`、`reskill/skills/rbac.py` | 角色与组之上的 RBAC 策略，挂在 `skill.filter` hook 后；`rbac.source` 排他 hook + SQLite 源；`/skill-rbac` 管理页；所有 provider 入口经过同一份可见集 |
 | Views | `reskill/views/` | 原生节点构造：消息、表单、表格、图表、工具状态 |
 | Store | `reskill/store.py` | 会话、消息、原生视图节点、历史读取 |
-| Extensions | `reskill/ext` + `reskill/core/ext` + `extensions/` | 页面、island、uplink、认证与 hooks |
+| Extensions | `reskill/ext` + `reskill/extensions/` | 页面、island、uplink、region、认证与 hooks；机制本身是 reflux 的（那边的 ADR 0008） |
 | Agent | `reskill/core` | LLM 工具循环与事件流 |
 
 页面不持有领域对象，只持有节点与槽。island 持有自己的视图模型作用域；领域状态在应用自己的会话与扩展里。

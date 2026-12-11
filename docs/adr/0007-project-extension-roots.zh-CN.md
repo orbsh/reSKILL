@@ -2,7 +2,7 @@
 
 [English](0007-project-extension-roots.md) | 简体中文
 
-- 状态：Accepted（2026-12-08）
+- 状态：Accepted（2026-12-08）；2026-12-11 实现搬到 reflux 的 loader（那边的 ADR 0008），下面的规则不变
 - 范围：`src/reskill/ext/loader.py`、`src/reskill/extensions/`、项目配置
 
 ## 背景

@@ -12,8 +12,8 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from reskill.core.ext.hooks import dispatch
 from reskill.core.ext.skill import SkillSpec
+from reskill.ext.dispatch import dispatch
 
 __all__ = [
     "SkillFilterEvent",

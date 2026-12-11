@@ -26,6 +26,8 @@ from typing import Any
 import structlog
 from openai import OpenAI
 
+from ...ext.dispatch import dispatch, dispatch_blocking, dispatch_first
+from ...ext.events import ContextEvent, TurnEvent
 from ..config import AgentConfig as ConfigAgentConfig
 from ..config import LLMConfig
 from ..context import AgentContext
@@ -35,13 +37,6 @@ from ..events import (
     RunContentEvent,
     ToolCallCompletedEvent,
     ToolCallStartedEvent,
-)
-from ..ext.hooks import (
-    ContextEvent,
-    TurnEvent,
-    dispatch,
-    dispatch_blocking,
-    dispatch_first,
 )
 from ..ext.memory import MemoryOpenEvent
 from ..ext.tools import SystemPromptEvent, ToolsEvent, ToolSpec
