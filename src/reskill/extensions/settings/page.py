@@ -387,8 +387,12 @@ def field(name: str, kind: str, value: Any) -> Accrete:
     `change` (dragging merges within the field's own window).
     """
     if kind == "color":
-        control: Accrete = h.color(
+        # A colour is a `picker` kind, not a node type of its own (fluxen ADR 0052): the field picks three
+        # numbers (L, C, H), which is the same shape as every other stated picker. The token's value is one
+        # string, which is what the field packs and what the validator reads.
+        control: Accrete = h.picker(
             tag=name,
+            kind={"type": "color"},
             source=Source(default=value),
             id=f"cfg-{name}",
         )
