@@ -29,7 +29,7 @@ def register(api) -> None:
     store.ensure_schema()
 
     @api.hooks.rbac.source
-    async def source(ev):
+    async def source():
         return store
 
     log.info("rbac-sql-ready", path=str(store.path))

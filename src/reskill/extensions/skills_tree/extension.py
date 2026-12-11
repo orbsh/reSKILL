@@ -16,7 +16,6 @@ from typing import Any
 import structlog
 from pydantic import BaseModel, Field
 
-from reskill.core.ext.memory import TaskGateEvent
 from reskill.extensions.skills_tree.provider import DEFAULT_PRUNE, SkillsTreeProvider
 from reskill.skills import (
     ClassicSkillFormat,
@@ -70,31 +69,33 @@ def register(api) -> None:
             logger.exception("skills-tree-build-failed", error=str(exc))
 
     @api.hooks.skill.catalog
-    async def catalog(ev) -> list:
+    async def catalog(ctx) -> list:
         specs = await asyncio.to_thread(provider.catalog)
-        allowed = await visible_names(ev.context, specs, hooks=api.app.hooks)
+        allowed = await visible_names(ctx, specs, hooks=api.app.hooks)
         return [spec for spec in specs if spec.name in allowed]
 
     @api.hooks.skill.select
-    async def select(ev) -> list:
+    async def select(ctx, message) -> list:
         specs = await asyncio.to_thread(provider.catalog)
-        allowed = await visible_names(ev.context, specs, hooks=api.app.hooks)
+        allowed = await visible_names(ctx, specs, hooks=api.app.hooks)
         return [spec for spec in specs if spec.name in allowed]
 
     @api.hooks.skill.load
-    async def load(ev) -> str:
+    async def load(ctx, skill, kind, path) -> str:
         specs = await asyncio.to_thread(provider.catalog)
-        allowed = await visible_names(ev.context, specs, hooks=api.app.hooks)
-        return await asyncio.to_thread(provider.load, ev.skill, ev.kind, ev.path, allowed)
+        allowed = await visible_names(ctx, specs, hooks=api.app.hooks)
+        return await asyncio.to_thread(provider.load, skill, kind, path, allowed)
 
     @api.hooks.skill.execute
-    async def execute(ev) -> dict[str, Any]:
+    async def execute(ctx, skill, agent, script, args, params, task_id) -> dict[str, Any]:
         specs = await asyncio.to_thread(provider.catalog)
-        allowed = await visible_names(ev.context, specs, hooks=api.app.hooks)
-        if ev.agent is not None:
+        allowed = await visible_names(ctx, specs, hooks=api.app.hooks)
+        if agent is not None:
             gate = await api.app.hooks.dispatch_first(
                 "memory.task.gate",
-                TaskGateEvent(context=ev.context, skill=ev.skill, task_id=ev.task_id),
+                ctx,
+                skill,
+                task_id,
             )
             if gate and gate.get("blocked"):
                 return {
@@ -104,22 +105,22 @@ def register(api) -> None:
                     "tasks": gate.get("tasks", []),
                 }
         return await provider.execute(
-            skill=ev.skill,
-            script=ev.script,
-            args=ev.args,
-            params=ev.params,
-            context=ev.context,
+            skill=skill,
+            script=script,
+            args=args,
+            params=params,
+            context=ctx,
             allowed=allowed,
         )
 
     @api.hooks.llm.system_prompt
-    async def system_prompt(ev) -> str:
+    async def system_prompt(ctx, agent, message) -> str:
         specs = await asyncio.to_thread(provider.catalog)
-        allowed = await visible_names(ev.context, specs, hooks=api.app.hooks)
+        allowed = await visible_names(ctx, specs, hooks=api.app.hooks)
         return provider.system_prompt_snippet(allowed)
 
     @api.hooks.llm.tools
-    async def tools(ev) -> list:
+    async def tools(ctx, agent, message) -> list:
         specs = await asyncio.to_thread(provider.catalog)
-        allowed = await visible_names(ev.context, specs, hooks=api.app.hooks)
-        return provider.tool_specs(ev.agent, allowed)
+        allowed = await visible_names(ctx, specs, hooks=api.app.hooks)
+        return provider.tool_specs(agent, allowed)

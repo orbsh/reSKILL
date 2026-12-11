@@ -29,7 +29,6 @@ __all__ = [
     "Group",
     "MemoryRoleSource",
     "RbacPolicy",
-    "RbacSourceEvent",
     "Role",
     "RoleGraph",
     "RoleSnapshot",
@@ -197,13 +196,6 @@ def build_snapshot(
         allow=allow,
         warnings=tuple(warnings),
     )
-
-
-@dataclass(slots=True)
-class RbacSourceEvent:
-    """The event for the `rbac.source` hook; the answer is a `RoleSource`."""
-
-    context: Any | None = None
 
 
 class RbacPolicy:

@@ -9,33 +9,14 @@ again, and no catalog should be mutated per user.
 from __future__ import annotations
 
 from collections.abc import Collection
-from dataclasses import dataclass
 from typing import Any, Protocol
 
 from reskill.core.ext.skill import SkillSpec
 
 __all__ = [
-    "SkillFilterEvent",
     "SkillPermissionStore",
     "visible_names",
 ]
-
-
-@dataclass(slots=True)
-class SkillFilterEvent:
-    """The cached skill metadata a filter may narrow for one request.
-
-    A handler returns the names it considers visible, or ``None`` for "no opinion". The provider
-    starts with every name and intersects the non-``None`` answers. The context carries the
-    authenticated user; no user id is ever an input of a skill tool.
-    """
-
-    context: Any | None
-    skills: list[SkillSpec]
-
-    @property
-    def user_id(self) -> str | None:
-        return getattr(self.context, "user_id", None) if self.context else None
 
 
 class SkillPermissionStore(Protocol):
@@ -61,11 +42,13 @@ async def visible_names(
     *,
     hooks: Any = None,
 ) -> set[str]:
-    """Dispatch the additive filter on `hooks` and intersect every opinion.
+    """Dispatch the additive filter on `hooks` with `(ctx, skills)` and intersect every opinion.
 
     No handler — or no table at all — means every skill is visible. An empty result means the filter
-    hid everything. ``propagate=(Exception,)`` is deliberate: a broken permission backend denies
-    rather than silently opening the catalog.
+    hid everything. A handler returns the names it considers visible, or ``None`` for "no opinion".
+    ``propagate=(Exception,)`` is deliberate: a broken permission backend denies rather than silently
+    opening the catalog. The context carries the authenticated user; no user id is ever an input of a
+    skill tool.
 
     The table is passed in (ADR 0008): the caller is an extension's handler, which holds the app it
     registered into; nothing here reaches for a process-wide pointer.
@@ -76,7 +59,8 @@ async def visible_names(
         return names
     results = await hooks.dispatch(
         "skill.filter",
-        SkillFilterEvent(context=context, skills=list(skills)),
+        context,
+        list(skills),
         propagate=(Exception,),
     )
     names = {spec.name for spec in skills}

@@ -8,7 +8,7 @@ from typing import Any
 
 import structlog
 
-from reskill.skills.rbac import RbacPolicy, RbacSourceEvent
+from reskill.skills.rbac import RbacPolicy
 
 log = structlog.get_logger(__name__)
 
@@ -42,7 +42,7 @@ async def source(hooks: Any) -> Any | None:
         return state["source"]
     if time.monotonic() < state["next_try"]:
         return None
-    found = await hooks.dispatch_first("rbac.source", RbacSourceEvent())
+    found = await hooks.dispatch_first("rbac.source")
     if found is None:
         state["next_try"] = time.monotonic() + RETRY_SECONDS
         log.warning("skill-rbac-source-missing", retry_in=RETRY_SECONDS)

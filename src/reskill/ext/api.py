@@ -52,7 +52,7 @@ class ReskillAPI(ExtensionAPI):
 
     @property
     def hooks(self) -> Any:
-        """The app's point tree: `@api.hooks.skill.filter` registers, `await api.hooks.skill.filter(ev)` fires."""
+        """The app's point tree: `@api.hooks.skill.filter` registers, `[...]` fires it."""
         return self.app.hooks
 
     def require(self, name: str) -> None:

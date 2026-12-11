@@ -81,14 +81,14 @@ def register(api) -> None:
     api.require("rbac.source")
 
     @api.hooks.skill.filter
-    async def filter_skills(ev) -> set[str]:
+    async def filter_skills(ctx, skills) -> set[str]:
         found = await source(api.app.hooks)
         if found is None:
             return set()
         snapshot = await asyncio.to_thread(POLICY.refresh)
-        names = await asyncio.to_thread(POLICY.permissions, ev.user_id)
+        names = await asyncio.to_thread(POLICY.permissions, getattr(ctx, "user_id", None))
         if snapshot is not None:
-            _warn_unknown(snapshot, {spec.name for spec in ev.skills})
+            _warn_unknown(snapshot, {spec.name for spec in skills})
         return set(names)
 
     api.page(PAGE, title="技能权限", auth=True)(page)

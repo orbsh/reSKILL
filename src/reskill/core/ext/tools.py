@@ -1,8 +1,8 @@
 """LLM 工具与 system prompt 扩展面。
 
 核心不再内置任何工具 schema，也不拼装 skill 提示词：两者都由扩展注册：
-- ``llm.tools``：返回 ``list[ToolSpec]``，核心合并成 openai tools；
-- ``llm.system_prompt``：返回提示词片段，核心按顺序拼接。
+- ``llm.tools``：handler 收 ``(ctx, agent, message)``，返回 ``list[ToolSpec]``，核心合并成 openai tools；
+- ``llm.system_prompt``：handler 收 ``(ctx, agent, message)``，返回提示词片段，核心按顺序拼接。
 
 handler 统一收一个参数 dict，返回 str 或 (str, is_error)；核心不解释参数含义。
 """
@@ -36,24 +36,6 @@ class ToolSpec:
                 or {"type": "object", "properties": {}, "required": []},
             },
         }
-
-
-@dataclass(slots=True)
-class ToolsEvent:
-    """核心向扩展征集本轮工具定义。"""
-
-    context: Any | None
-    agent: Any | None = None
-    message: str = ""
-
-
-@dataclass(slots=True)
-class SystemPromptEvent:
-    """核心向扩展征集 system prompt 片段（按注册顺序拼接）。"""
-
-    context: Any | None
-    agent: Any | None = None
-    message: str = ""
 
 
 def function_schema(fn: Callable[..., Any]) -> dict[str, Any]:

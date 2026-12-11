@@ -61,6 +61,16 @@ class TurnError(Point):
     """`(ctx, turn, error) -> None` — the same, when it failed."""
 
 
+class ContextBuild(Point):
+    """`(ctx, messages) -> None` — mutate the message list before the request goes out."""
+
+
+class LLMContext(Group):
+    """The last look at the turn before the model sees it."""
+
+    build: ContextBuild
+
+
 class LLMTools(Point):
     """`(ctx, agent, message) -> list[ToolSpec]` — tools this turn may call."""
 
@@ -110,6 +120,7 @@ class LLMHook(Group):
 
     tools: LLMTools
     system_prompt: LLMSystemPrompt
+    context: LLMContext
     turn: TurnHook
 
 

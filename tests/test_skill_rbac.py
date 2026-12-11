@@ -62,10 +62,10 @@ class TestFilterWiring(unittest.TestCase):
         self.assertEqual(asyncio.run(visible_names(None, specs, hooks=self.app.hooks)), {"a", "b"})
 
     def test_filters_intersect_and_none_abstains(self) -> None:
-        async def only_a(ev):
+        async def only_a(ctx, skills):
             return {"a"}
 
-        async def no_opinion(ev):
+        async def no_opinion(ctx, skills):
             return None
 
         self.app.hooks.add("skill.filter", only_a, ext="one")
@@ -82,7 +82,7 @@ class TestFilterWiring(unittest.TestCase):
         app = _register_extension()
         source = _source({"a"})
 
-        async def provider(ev):
+        async def provider():
             return source
 
         app.hooks.add("rbac.source", provider, ext="test", exclusive=True)
@@ -93,7 +93,7 @@ class TestFilterWiring(unittest.TestCase):
         app = _register_extension()
         source = _source({"a"})
 
-        async def provider(ev):
+        async def provider():
             return source
 
         app.hooks.add("rbac.source", provider, ext="test", exclusive=True)
@@ -110,7 +110,7 @@ class TestFilterWiring(unittest.TestCase):
         source.assign_group_role("leaf", "dept")
         source.add_member("root", "alice")
 
-        async def provider(ev):
+        async def provider():
             return source
 
         app.hooks.add("rbac.source", provider, ext="test", exclusive=True)
@@ -191,7 +191,7 @@ class TestAdminPage(unittest.TestCase):
         app, device, _ = self._draw("bob", admin=True)
         source = _source({"a"})
 
-        async def provider(ev):
+        async def provider():
             return source
 
         app.hooks.add("rbac.source", provider, ext="test", exclusive=True)

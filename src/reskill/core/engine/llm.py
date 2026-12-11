@@ -18,15 +18,16 @@
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import uuid
+from concurrent.futures import TimeoutError as FutureTimeout
 from typing import Any
 
 import structlog
 from openai import OpenAI
 
-from ...ext.events import ContextEvent, TurnEvent
 from ..config import AgentConfig as ConfigAgentConfig
 from ..config import LLMConfig
 from ..context import AgentContext
@@ -37,8 +38,7 @@ from ..events import (
     ToolCallCompletedEvent,
     ToolCallStartedEvent,
 )
-from ..ext.memory import MemoryOpenEvent
-from ..ext.tools import SystemPromptEvent, ToolsEvent, ToolSpec
+from ..ext.tools import ToolSpec
 
 logger = structlog.get_logger(__name__)
 
@@ -167,6 +167,9 @@ class LLMAgent:
         # The app's hook table, bound by whoever built this agent (ADR 0008): the engine fires its
         # points on it instead of reaching for a process-wide pointer.
         self.hooks = hooks
+        # The loop `arun` runs on. The tool loop itself runs on a worker thread, so the turn's
+        # observers are the one thing it has to hand back (`_dispatch_blocking`).
+        self._loop: asyncio.AbstractEventLoop | None = None
         self._model = model
         self._api_key = api_key
         self._base_url = base_url
@@ -259,31 +262,49 @@ class LLMAgent:
             return json.dumps({"error": str(e), "code": -1}), True
 
     # ── the app's points, fired on the bound table ──
-    async def _dispatch(self, name: str, event: Any, *, propagate: tuple[type[BaseException], ...] = ()) -> list[Any]:
+    async def _dispatch(
+        self, name: str, *args: Any, propagate: tuple[type[BaseException], ...] = ()
+    ) -> list[Any]:
         if self.hooks is None:
             logger.warning("agent-no-hooks", point=name)
             return []
-        return await self.hooks.dispatch(name, event, propagate=propagate)
+        return await self.hooks.dispatch(name, *args, propagate=propagate)
 
-    async def _dispatch_first(self, name: str, event: Any) -> Any | None:
+    async def _dispatch_first(self, name: str, *args: Any) -> Any | None:
         if self.hooks is None:
             logger.warning("agent-no-hooks", point=name)
             return None
-        return await self.hooks.dispatch_first(name, event)
+        return await self.hooks.dispatch_first(name, *args)
 
-    def _dispatch_blocking(self, name: str, event: Any, timeout: float = 30.0) -> list[Any]:
+    def _dispatch_blocking(self, name: str, *args: Any, timeout: float = 30.0) -> list[Any]:
+        """Fire a point from the worker thread that drives the tool loop.
+
+        reflux's blocking bridge carries one event; these points take the turn's fields as positional
+        arguments, so the round is scheduled on the loop `arun` captured. Ordering, isolation and the
+        log record stay in `Hooks.dispatch` — only the hop differs — and a failing handler can no
+        more take the worker down than it can take the loop down.
+        """
         if self.hooks is None:
             logger.warning("agent-no-hooks", point=name)
             return []
-        return self.hooks.dispatch_blocking(name, event, timeout=timeout)
+        loop = self._loop
+        if loop is None or loop.is_closed():
+            logger.warning("agent-no-loop", point=name)
+            return []
+        try:
+            future = asyncio.run_coroutine_threadsafe(self.hooks.dispatch(name, *args), loop)
+            return future.result(timeout)
+        except FutureTimeout:
+            logger.warning("agent-hook-timeout", point=name, timeout=timeout)
+            return []
+        except Exception as error:  # noqa: BLE001 - a hook cannot take the calling thread down
+            logger.warning("agent-hook-error", point=name, error=str(error))
+            return []
 
     async def _prepare_tools(self, message: str) -> None:
         """向扩展征集本轮工具定义（核心没有内置工具）。"""
         specs: list[ToolSpec] = []
-        results = await self._dispatch(
-            "llm.tools",
-            ToolsEvent(context=self.context, agent=self, message=message),
-        )
+        results = await self._dispatch("llm.tools", self.context, self, message)
         for result in results:
             for spec in result or []:
                 if isinstance(spec, ToolSpec):
@@ -298,6 +319,7 @@ class LLMAgent:
         streaming.py 用 `async for chunk in response` 消费。
         """
         user_message = args[0] if args else ""
+        self._loop = asyncio.get_running_loop()
         # 卡片回调轮：没有真实用户消息，但必须给模型一条「本轮在干什么」的输入，
         # 否则它会拿历史里上一条用户消息当新需求（曾导致回调轮重新 start、
         # 多推一张第 1 步选款卡）。这段只进本次请求，不落库、不触发 turn 钩子。
@@ -319,7 +341,9 @@ class LLMAgent:
         system = self.instructions or "You are a helpful assistant."
         fragments = await self._dispatch(
             "llm.system_prompt",
-            SystemPromptEvent(context=self.context, agent=self, message=user_message or ""),
+            self.context,
+            self,
+            user_message or "",
         )
         for fragment in fragments:
             if fragment:
@@ -330,11 +354,9 @@ class LLMAgent:
         if session_id:
             self._memory = await self._dispatch_first(
                 "memory.open",
-                MemoryOpenEvent(
-                    context=self.context,
-                    session_id=session_id,
-                    user_message=user_message or "",
-                ),
+                self.context,
+                session_id,
+                user_message or "",
             )
 
         # 会话记忆注入位：get_context 返回的列表
@@ -379,11 +401,11 @@ class LLMAgent:
         if input_hint:
             messages.append({"role": "user", "content": input_hint})
 
-        # 扩展可在发请求前原地增删上下文；同时记录宿主 loop，供
-        # engine 同步线程里的 dispatch_blocking 使用。
+        # 扩展可在发请求前原地增删上下文（handler 收 (ctx, messages)）。
         await self._dispatch(
             "llm.context.build",
-            ContextEvent(context=self.context, messages=messages),
+            self.context,
+            messages,
         )
 
         # 工具定义同样来自扩展；没有扩展就没有工具。
@@ -423,7 +445,6 @@ class LLMAgent:
 
     # 异步包装：把同步循环塞进 executor，事件经队列转 async generator
     async def _drive_async(self, emit_fn, session_id, user_id) -> Any:
-        import asyncio
         import queue
         import threading
 
@@ -486,11 +507,9 @@ class LLMAgent:
                                        session_id=session_id, error=str(e))
                 self._dispatch_blocking(
                     "llm.turn.complete",
-                    TurnEvent(
-                        context=self.context,
-                        user_message=user_message,
-                        content=content,
-                    ),
+                    self.context,
+                    user_message,
+                    content,
                 )
                 yield RunContentEvent(content=content, reasoning_content="")
                 yield RunCompletedEvent(content=content)
@@ -529,12 +548,10 @@ class LLMAgent:
                         )
                 self._dispatch_blocking(
                     "llm.turn.error",
-                    TurnEvent(
-                        context=self.context,
-                        user_message=user_message,
-                        error=str(e),
-                        stage="request",
-                    ),
+                    self.context,
+                    user_message,
+                    str(e),
+                    "request",
                 )
                 yield RunContentEvent(content=error_content, reasoning_content="")
                 yield RunCompletedEvent(content=error_content)
@@ -594,11 +611,9 @@ class LLMAgent:
                 # 回复已经落库（或写库失败但 turn 确定结束），通知扩展。
                 self._dispatch_blocking(
                     "llm.turn.complete",
-                    TurnEvent(
-                        context=self.context,
-                        user_message=user_message,
-                        content=content,
-                    ),
+                    self.context,
+                    user_message,
+                    content,
                 )
                 yield RunCompletedEvent(content=content)
                 return

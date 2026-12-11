@@ -6,7 +6,7 @@ provider and formats so a CLI or a test can load skills without starting reflux.
 
 from __future__ import annotations
 
-from .access import SkillFilterEvent, SkillPermissionStore, visible_names
+from .access import SkillPermissionStore, visible_names
 from .base import LoadedSkill, SkillFormat, SkillFormatConflictError, SkillFormatError
 from .classic import ClassicSkill, ClassicSkillFormat
 from .context import SkillCtx
@@ -30,7 +30,6 @@ __all__ = [
     "PythonSkill",
     "PythonSkillFormat",
     "SkillCtx",
-    "SkillFilterEvent",
     "SkillFormat",
     "SkillFormatConflictError",
     "SkillFormatError",
