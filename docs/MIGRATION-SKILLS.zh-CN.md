@@ -400,22 +400,22 @@ reSKILL 没有等价的公开 HTTP 端点。确定性操作有两种合法落点
 1. **agent 工具**：用户/agent 通过 `LLMAgent` 调 skill，结果回到当前 turn；
 2. **页面 uplink**：页面按钮或表单发出 slot 事件，handler 内调用 skill provider，结果直接写回当前 island 的槽。
 
-这里不要把“MVVM 绑定”理解成 `sink=` 直接指向 skill。`sink=` 绑定的是页面 handler；handler 再通过 `dispatch("skill.execute", SkillExecuteEvent(...))` 调 provider。skill 仍然是扩展提供的子进程调用，不是 reflux 的函数节点，也不进入前端。
+这里不要把“MVVM 绑定”理解成 `sink=` 直接指向 skill。`sink=` 绑定的是页面 handler；handler 再通过应用的扩展点调 provider：`app.hooks.skill.execute[ctx, ...]`（不持有树的代码用 `hooks.dispatch("skill.execute", ...)`）。skill 仍然是扩展提供的子进程调用，不是 reflux 的函数节点，也不进入前端。
 
 示意：
 
 ```python
 @app.on(app.slot / "order" / "quote")
 async def quote(ctx, frame):
-    results = await dispatch(
-        "skill.execute",
-        SkillExecuteEvent(
-            context=ctx,              # ctx.user / session 从 reflux 来
-            skill="order_service",
-            params={"argv": ["quote"], "item_id": frame["item_id"]},
-            agent=None,               # 页面直调；agent 路径才走 task gate
-        ),
-    )
+    results = await app.hooks.skill.execute[
+        ctx,                      # ctx.user / session 从 reflux 来
+        "order_service",
+        None,                     # agent：页面直调；agent 路径才走 task gate
+        None,                     # script
+        [],                       # args
+        {"argv": ["quote"], "item_id": frame["item_id"]},   # params
+        None,                     # task_id
+    ]
     result = next((item for item in results if isinstance(item, dict)), None)
     (ctx.slot / "order" / "quote-result").set(result)
 ```

@@ -41,35 +41,23 @@ FTS 索引保持全局，只构建一次。用户过滤作用在查询结果上�
 skill.filter        # 普通 hook；可以有任意多个 handler
 ```
 
-contract 属于技能库，不属于 core。例如 `reskill/skills/filtering.py` 可以定义：
+contract 属于技能库，不属于 core：filter handler 接收 context 与 skills。
 
 ```python
-@dataclass(slots=True)
-class SkillFilterEvent:
-    context: AgentContext | None
-    skills: list[SkillSpec]
-
-    @property
-    def user_id(self) -> str | None:
-        return getattr(self.context, "user_id", None) if self.context else None
+@api.hooks.skill.filter        # 一轮：每个意见都在收窄集合
+async def visible(ctx, skills):
+    allowed = permissions.for_user(getattr(ctx, "user_id", None))
+    return {skill.name for skill in skills if skill.name in allowed}
 ```
 
-handler 返回它认为可见的名字集合，或返回 `None` 表示“不表态”：
-
-```python
-@api.hook("skill.filter", priority=50)
-async def visible(ev):
-    allowed = permissions.for_user(ev.user_id)
-    return {skill.name for skill in ev.skills if skill.name in allowed}
-```
-
-provider 用一个小的 helper 组合结果：
+handler 返回它认为可见的名字集合，或返回 `None` 表示“不表态”。provider 用一个小的 helper 组合结果：
 
 ```python
 async def visible_names(context, specs):
-    results = await dispatch(
+    results = await hooks.dispatch(
         "skill.filter",
-        SkillFilterEvent(context=context, skills=specs),
+        context,
+        specs,
         propagate=(Exception,),
     )
     names = {spec.name for spec in specs}
@@ -84,15 +72,15 @@ async def visible_names(context, specs):
 - 空集合：全部隐藏；
 - 异常是失败，不是继续放行：filter 的 dispatch 使用 `propagate=(Exception,)`，provider 默认拒绝（fail closed）。
 
-注册发生在扩展的 `register(api)` 阶段。不要在请求 handler 里调用 `api.hook(...)`：hook 表没有 unregister，重复注册会累积 handler。
+注册发生在扩展的 `register(api)` 阶段。不要在请求 handler 里注册点（`@api.hooks.…`）：hook 表没有 unregister，重复注册会累积 handler。
 
-`skill.filter` 故意不在 core 的 hook 名单里，也不是排他 hook。注册时不要求 dispatcher 已存在；如果没有技能 provider，handler 不执行。
+`skill.filter` 故意不在 core 的点清单里，也不是排他钩子。注册时不要求 dispatcher 已存在；如果没有技能 provider，handler 不执行。
 
 ### 3.1 `user_id` 从哪里来
 
 扩展按自己参与的请求面取身份，共三种：
 
-- **Agent hooks**（`llm.system_prompt`、`llm.tools` 和 filter event）：`ev.context` 是 `AgentContext`，读 `ev.context.user_id`（或事件自己的 `user_id` property）；
+- **Agent 点**（`llm.system_prompt`、`llm.tools`、`skill.filter`）：第一个参数是 `AgentContext`，读 `ctx.user_id`；
 - **页面、uplink、island**：handler 收到 reflux 的 `Context`，读 `ctx.user`；region/island 组件读 `scope.ctx.user`；
 - **启动期**：`register(api)` 没有请求，也没有用户。权限判断不能在这里做；这里只属于 catalog 扫描。
 
@@ -102,13 +90,13 @@ reflux 从 login seam 设置 `ctx.user`。auth 扩展的 `AuthFlow.verify` 返�
 
 ### 4.1 System prompt
 
-`llm.system_prompt` 是当前有效的请求 hook，事件已经带 `context` 和 `agent`：
+`llm.system_prompt` 是当前有效的请求点，接收 context、agent 与 message：
 
 ```python
-@api.hook("llm.system_prompt")
-async def system_prompt(ev):
+@api.hooks.llm.system_prompt
+async def system_prompt(ctx, agent, message):
     specs = provider.catalog()                    # 缓存，不遍历文件系统
-    visible = await visible_names(ev.context, specs)
+    visible = await visible_names(ctx, specs)
     return provider.system_prompt_snippet(visible)
 ```
 

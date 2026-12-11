@@ -41,35 +41,23 @@ The filter is an additive hook, not a provider hook:
 skill.filter        # normal hook; any number of handlers
 ```
 
-The contract belongs to the skill library, not core. For example, `reskill/skills/filtering.py` can contain:
+The contract belongs to the skill library, not core: a filter handler receives the context and the skills.
 
 ```python
-@dataclass(slots=True)
-class SkillFilterEvent:
-    context: AgentContext | None
-    skills: list[SkillSpec]
-
-    @property
-    def user_id(self) -> str | None:
-        return getattr(self.context, "user_id", None) if self.context else None
+@api.hooks.skill.filter        # a round: every opinion narrows the set
+async def visible(ctx, skills):
+    allowed = permissions.for_user(getattr(ctx, "user_id", None))
+    return {skill.name for skill in skills if skill.name in allowed}
 ```
 
-A handler returns the set of names it considers visible, or `None` for "no opinion":
-
-```python
-@api.hook("skill.filter", priority=50)
-async def visible(ev):
-    allowed = permissions.for_user(ev.user_id)
-    return {skill.name for skill in ev.skills if skill.name in allowed}
-```
-
-The provider composes the results with a small helper:
+A handler returns the set of names it considers visible, or `None` for "no opinion". The provider composes the results with a small helper:
 
 ```python
 async def visible_names(context, specs):
-    results = await dispatch(
+    results = await hooks.dispatch(
         "skill.filter",
-        SkillFilterEvent(context=context, skills=specs),
+        context,
+        specs,
         propagate=(Exception,),
     )
     names = {spec.name for spec in specs}
@@ -92,7 +80,7 @@ Registration happens in the extension's `register(api)` phase. Do not call `api.
 
 There are three request surfaces, and an extension uses the one it participates in:
 
-- **Agent hooks** (`llm.system_prompt`, `llm.tools`, and the filter event): `ev.context` is an `AgentContext`; read `ev.context.user_id` (or the event's `user_id` property).
+- **Agent points** (`llm.system_prompt`, `llm.tools`, `skill.filter`): the first argument is an `AgentContext`; read `ctx.user_id`.
 - **Pages, uplinks, and islands**: the handler receives reflux's `Context`; read `ctx.user`. A region or island component reads `scope.ctx.user`.
 - **Startup**: `register(api)` has no request and no user. A permission decision cannot be made there; only the catalog scan belongs there.
 
@@ -102,13 +90,13 @@ reflux sets `ctx.user` from the login seam. The auth extension's `AuthFlow.verif
 
 ### 4.1 System prompt
 
-`llm.system_prompt` is one of the active request hooks and already carries `context` and `agent`:
+`llm.system_prompt` is one of the active request points and receives the context, the agent and the message:
 
 ```python
-@api.hook("llm.system_prompt")
-async def system_prompt(ev):
+@api.hooks.llm.system_prompt
+async def system_prompt(ctx, agent, message):
     specs = provider.catalog()                    # cached, no filesystem walk
-    visible = await visible_names(ev.context, specs)
+    visible = await visible_names(ctx, specs)
     return provider.system_prompt_snippet(visible)
 ```
 

@@ -400,22 +400,22 @@ reSKILL has no equivalent public HTTP endpoint. There are two valid places for d
 1. **Agent tool**: the user/agent calls the skill through `LLMAgent`, and the result returns to the current turn.
 2. **Page uplink**: a page button or form emits a slot event; the handler calls the skill provider and writes the result directly into the current island's slot.
 
-Do not read "MVVM binding" as `sink=` pointing directly at a skill. `sink=` binds a page handler, and the handler calls the provider through `dispatch("skill.execute", SkillExecuteEvent(...))`. The skill remains a subprocess call provided by the extension, not a reflux function node, and it does not enter the frontend.
+Do not read "MVVM binding" as `sink=` pointing directly at a skill. `sink=` binds a page handler, and the handler calls the provider through the app's point: `app.hooks.skill.execute[ctx, ...]` (or `hooks.dispatch("skill.execute", ...)` from code that owns no tree). The skill remains a subprocess call provided by the extension, not a reflux function node, and it does not enter the frontend.
 
 Sketch:
 
 ```python
 @app.on(app.slot / "order" / "quote")
 async def quote(ctx, frame):
-    results = await dispatch(
-        "skill.execute",
-        SkillExecuteEvent(
-            context=ctx,              # ctx.user / session come from reflux
-            skill="order_service",
-            params={"argv": ["quote"], "item_id": frame["item_id"]},
-            agent=None,               # page direct call; only the agent path uses the task gate
-        ),
-    )
+    results = await app.hooks.skill.execute[
+        ctx,                      # ctx.user / session come from reflux
+        "order_service",
+        None,                     # agent: page direct call; only the agent path uses the task gate
+        None,                     # script
+        [],                       # args
+        {"argv": ["quote"], "item_id": frame["item_id"]},   # params
+        None,                     # task_id
+    ]
     result = next((item for item in results if isinstance(item, dict)), None)
     (ctx.slot / "order" / "quote-result").set(result)
 ```
