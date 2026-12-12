@@ -208,14 +208,14 @@ Skill output also becomes nodes. A Python skill uses `self.ctx.send_ui(...)` for
 
 ## 8. Skill subprocesses and pushes
 
-Skill scripts are subprocesses and cannot call reflux's Python objects directly. There are two valid paths:
+Skill scripts are subprocesses and cannot call reflux's Python objects directly. Two paths:
 
-- **Synchronous**: a Python skill sends UI with `self.ctx.send_ui`/`self.ctx.wait_ui`; the return value is data for the LLM. A subprocess skill returns only data; its declarative form adapter is not landed.
-- **Asynchronous**: reSKILL exposes an internal HTTP ingress (reflux `app.mount`); the skill subprocess POSTs the target user/session and nodes; reSKILL locates the device and island key and writes the corresponding slots.
+- **In process (Python skill)**: `self.ctx.send_ui(...)` adds view nodes to the assistant row, and `self.ctx.wait_ui(...)` emits a form and parks until it is submitted. Both are plain synchronous calls, which is the point: a skill body reads top to bottom. The tool runs on a worker thread (`asyncio.to_thread`), `wait_ui` parks that thread on `Future.result(timeout)`, and slot writes go through the device's bounded outbound queue and its writer thread — so the event loop keeps serving every other request while a skill waits on a person.
+- **Subprocess (classic/script skill)**: it returns data only. A subprocess that must put nodes on a page while its tool call is still open POSTs them to an internal ingress (reflux `app.mount`), naming user/session (and a turn or island key) — a synchronous request whose reply is the outcome of the write; the skill side stays synchronous there too.
 
-A skill cannot call `h.island` directly from a tool method: there is no page draw or delivery there. A Python skill uses `self.ctx.send_ui(...)` for incremental views and `self.ctx.wait_ui(...)` to block the tool call on a form and resume with the submitted values; a subprocess skill has no such runtime and returns only data.
+A skill cannot call `h.island` directly from a tool method: there is no page draw and no delivery there. `send_ui`/`wait_ui` are the in-process equivalent.
 
-The internal ingress is not a compatibility API and does not promise a stable shape; it exists only to cross the process boundary. Prefer synchronous output whenever possible.
+The internal ingress is not a compatibility API and does not promise a stable shape; it exists to cross the process boundary, and it is added only when a subprocess skill genuinely needs it. Nothing in the design asks a skill to be asynchronous: a skill blocked on a person, on its own work, or on a subprocess blocks one worker thread, not the server.
 
 ## 9. Data
 

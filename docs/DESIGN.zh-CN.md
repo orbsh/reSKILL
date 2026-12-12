@@ -208,14 +208,14 @@ async def login(ctx, credentials, mode):
 
 ## 8. 技能子进程与推送
 
-技能脚本是子进程，不能直接调用 reflux 的 Python 对象。两种合法路径：
+技能脚本是子进程，不能直接调用 reflux 的 Python 对象。两条路径：
 
-- **同步**：Python 技能用 `self.ctx.send_ui`/`self.ctx.wait_ui` 发送 UI；返回值是给 LLM 的数据。子进程技能只返回数据；它的声明式表单适配未接通。
-- **异步**：reSKILL 挂一个内部 HTTP ingress（reflux `app.mount`），技能子进程 POST 目标 user/session 与节点；reSKILL 找到 device 和 island key，写入对应槽。
+- **进程内（Python 技能）**：`self.ctx.send_ui(...)` 把视图节点加进 assistant 行，`self.ctx.wait_ui(...)` 发一个表单并停住，直到提交。两者都是普通同步调用，这正是要点：技能函数体从上往下读。tool 跑在 worker 线程（`asyncio.to_thread`），`wait_ui` 用 `Future.result(timeout)` 停住的是那个线程，槽写入走 device 的有界出站队列与它的 writer 线程——技能在等人时，event loop 照常服务其它请求。
+- **子进程（classic/脚本技能）**：只返回数据。如果它必须在 tool call 还开着时往页面上写节点，就 POST 到内部 ingress（reflux `app.mount`），写明 user/session（以及 turn 或 island key）——这是一次同步请求，回复就是写入结果；技能侧同样同步。
 
-技能不能在 tool 方法里直接调用 `h.island`：那里没有页面绘制，也没有 delivery。Python 技能用 `self.ctx.send_ui(...)` 增量发送视图，用 `self.ctx.wait_ui(...)` 让 tool call 停在表单上，提交后带 values 继续；子进程技能没有这个 runtime，只返回数据。
+技能不能在 tool 方法里直接调用 `h.island`：那里没有页面绘制，也没有 delivery。`send_ui`/`wait_ui` 是它在进程内的对应物。
 
-内部 ingress 不是兼容 API，不承诺形状稳定；它只解决进程边界。能同步就不要异步。
+内部 ingress 不是兼容 API，不承诺形状稳定；它只用来跨进程边界，而且只在子进程技能确实需要时才加。设计里没有任何一处要求技能是异步的：一个技能被用户、被自己的任务、或被一个子进程挡住，挡住的是一个 worker 线程，不是服务器。
 
 ## 9. 数据
 

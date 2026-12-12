@@ -80,7 +80,7 @@
 
 - [ ] 会话列表、重命名、删除（直接调用 history 扩展）
 - [ ] 技能树/技能详情页面（只读优先）
-- [ ] 内部 ingress：技能子进程异步更新聊天 island（按需）
+- [ ] 内部 ingress：子进程技能在 tool call 还开着时按 user/session 写节点（按需；技能侧仍同步——进程内技能已有 `send_ui`/`wait_ui`，只停住自己的 worker 线程）
 - [ ] 错误日志与 turn 关联
 - [ ] 删除 FastAPI `server/`、SSE/WS formatter、旧 push manager
 - [ ] 更新 SkillForge 文档中指向旧服务面的内容
@@ -104,7 +104,7 @@
 - reflux island 生命周期若不能可靠释放，聊天长会话会累积 cells/views；P0 必须先证明释放。
 - `@app.page` 保留但只做路由，是否再拆出显式 `Route` 对象，等 island 落地后再判断。
 - 认证凭据入口：如果必须从 header 读取而不是登录表单/query，需要在 reflux 增加受控的 request context；否则不做。
-- 技能异步推送是否保留：先同步返回；只有确实需要进度/长任务时再做 ingress。
+- 子进程技能是否真的需要写页面：进程内技能的 `send_ui`/`wait_ui` 是同步的，只停住自己的 worker 线程——未决的不是技能该不该同步（它们本来就是），而是对脚本来说返回数据是否够用。
 - markdown 内的代码高亮、表格嵌套等能力受 fluxen 渲染器限制；遇到缺口记到 reflux/fluxen，不在 reSKILL 造第二套渲染。
 
 ## 提交纪律
