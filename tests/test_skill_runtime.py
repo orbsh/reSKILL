@@ -11,7 +11,12 @@ from typing import Any
 from reflux.sdk import h
 
 from reskill.app import build_app
-from reskill.skill_runtime import ChatSkillRuntime, UISubmitTimeoutError
+from reskill.skill_runtime import (
+    ChatSkillRuntime,
+    UISubmitTimeoutError,
+    _field_node,
+    _normalise_fields,
+)
 from tests.fakes import FakeDevice
 
 
@@ -121,6 +126,73 @@ class TestChatSkillRuntime(unittest.TestCase):
             runtime.wait_ui(fields=["receiver"], title="收件人", timeout=0.01)
         self.assertIn("用户没有操作", str(caught.exception))
         self.assertIn("收件人", str(caught.exception))
+
+
+class TestFormFields(unittest.TestCase):
+    """A field names the control it wants: the form draws that one, or refuses to draw."""
+
+    def test_a_plain_name_is_a_text_input(self) -> None:
+        node = _field_node(_normalise_fields(["receiver"])[0], "c1")
+        self.assertEqual(node.type, "input")
+        self.assertEqual(node.tag, "receiver")
+        self.assertEqual(node.kind.value, "text")  # no kind means the browser's own text box
+
+    def test_a_picker_draws_a_picker_with_its_candidates(self) -> None:
+        field = _normalise_fields(
+            [{"name": "palette", "label": "配色", "kind": "picker", "options": ["暖", "冷"]}]
+        )[0]
+        node = _field_node(field, "c1")
+        self.assertEqual(node.type, "picker")
+        self.assertEqual(node.kind.root.root.type, "text")
+        self.assertEqual(node.kind.root.root.candidates, ["暖", "冷"])
+
+    def test_a_bool_and_a_colour_are_pickers_too(self) -> None:
+        bool_node = _field_node(_normalise_fields([{"name": "on", "kind": "bool"}])[0], "c1")
+        self.assertEqual(bool_node.kind.root.root.type, "bool")
+        self.assertEqual(bool_node.kind.root.root.labels, ["关闭", "开启"])
+        colour_node = _field_node(_normalise_fields([{"name": "ink", "kind": "color"}])[0], "c1")
+        self.assertEqual(colour_node.kind.root.root.type, "color")
+
+    def test_a_number_and_a_password_stay_inputs(self) -> None:
+        for kind in ("number", "password"):
+            node = _field_node(_normalise_fields([{"name": "f", "kind": kind}])[0], "c1")
+            self.assertEqual(node.type, "input")
+            self.assertEqual(node.kind.value, kind)
+
+    def test_an_unknown_kind_is_refused_by_name(self) -> None:
+        with self.assertRaises(ValueError) as caught:
+            _normalise_fields([{"name": "f", "kind": "slider"}])
+        self.assertIn("slider", str(caught.exception))
+        self.assertIn("picker", str(caught.exception))
+
+    def test_a_picker_without_options_is_refused(self) -> None:
+        with self.assertRaises(ValueError) as caught:
+            _normalise_fields([{"name": "p", "kind": "picker"}])
+        self.assertIn("options", str(caught.exception))
+
+    def test_the_form_draws_the_control_the_field_asked_for(self) -> None:
+        app = build_app(auth=False)
+        device = FakeDevice(path="/chat", app=app)
+        ctx = app.context(device)
+        runtime = ChatSkillRuntime(ctx, ctx.slot("reply.test.views"))
+        fields = [
+            {"name": "who", "label": "称呼"},
+            {"name": "palette", "kind": "picker", "options": ["暖", "冷"]},
+        ]
+        answer: list[dict[str, Any]] = []
+
+        worker = threading.Thread(
+            target=lambda: answer.append(runtime.ask(fields, title="问卷", timeout=2))
+        )
+        worker.start()
+        deadline = time.monotonic() + 2
+        while not device.landings and time.monotonic() < deadline:
+            time.sleep(0.01)
+        sink = next((fn for fn, _ in device.landings.values()), None)
+        self.assertIsNotNone(sink)
+        sink({"who": "Alice", "palette": "暖"})
+        worker.join(timeout=2)
+        self.assertEqual(answer, [{"who": "Alice", "palette": "暖"}])
 
 
 if __name__ == "__main__":

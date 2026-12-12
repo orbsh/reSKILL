@@ -27,23 +27,66 @@ class UISubmitTimeoutError(TimeoutError):
     """No user submission arrived before the wait deadline."""
 
 
-def _normalise_fields(fields: Any) -> list[dict[str, str]]:
-    """Accept the small shape a skill author writes, not a second schema language."""
-    out: list[dict[str, str]] = []
+FIELD_KINDS = ("text", "password", "number", "bool", "color", "picker")
+
+
+def _normalise_fields(fields: Any) -> list[dict[str, Any]]:
+    """Accept the small shape a skill author writes, not a second schema language.
+
+    A field is a name (`"receiver"`) or a dict with `name`, an optional `label`, and the control it
+    wants: `kind` is one of `FIELD_KINDS` (default `text`), `options` names a `picker`'s candidates,
+    `labels` names a `bool` picker's two words. An unknown kind raises here rather than drawing a
+    text box in its place — a form that quietly asks the wrong question is worse than one that says
+    what it does not understand.
+    """
+    out: list[dict[str, Any]] = []
     for index, field in enumerate(fields or []):
         if isinstance(field, str):
             name = field.strip()
             label = field
+            spec: dict[str, Any] = {}
         elif isinstance(field, dict):
             name = str(field.get("name") or "").strip()
             label = str(field.get("label") or name)
+            spec = field
         else:
             name = ""
             label = ""
+            spec = {}
         if not name:
             raise ValueError(f"field {index} needs a non-empty name")
-        out.append({"name": name, "label": label})
+        kind = str(spec.get("kind") or "text").strip().lower()
+        if kind not in FIELD_KINDS:
+            raise ValueError(
+                f"field {name!r} asks for kind {kind!r}; the form knows {', '.join(FIELD_KINDS)}"
+            )
+        entry: dict[str, Any] = {"name": name, "label": label, "kind": kind}
+        if kind == "picker":
+            options = spec.get("options") or []
+            if not isinstance(options, (list, tuple)) or not options:
+                raise ValueError(f"field {name!r} is a picker, so it needs a non-empty `options`")
+            entry["options"] = [str(option) for option in options]
+        if kind == "bool":
+            labels = spec.get("labels") or ["关闭", "开启"]
+            if not isinstance(labels, (list, tuple)) or len(labels) != 2:
+                raise ValueError(f"field {name!r} is a bool, so `labels` is two words")
+            entry["labels"] = [str(word) for word in labels]
+        out.append(entry)
     return out
+
+
+def _field_node(field: dict[str, Any], call_id: str) -> Any:
+    """The control a normalised field asks for. One control per field, all of them loom fields."""
+    name = field["name"]
+    node_id = f"ask-{call_id}-{name}"
+    kind = field["kind"]
+    if kind == "picker":
+        return h.picker(tag=name, kind={"type": "text", "candidates": field["options"]}, id=node_id)
+    if kind == "color":
+        return h.picker(tag=name, kind={"type": "color"}, id=node_id)
+    if kind == "bool":
+        return h.picker(tag=name, kind={"type": "bool", "labels": field["labels"]}, id=node_id)
+    return h.input(tag=name, kind=kind, id=node_id)
 
 
 def _submitted(value: Any) -> dict[str, Any]:
@@ -287,7 +330,7 @@ class ChatSkillRuntime:
             inputs: list[Any] = []
             for field in normalized:
                 children.append(h.text(field["label"], variant="muted"))
-                inputs.append(h.input(tag=field["name"], id=f"ask-{call_id}-{field['name']}"))
+                inputs.append(_field_node(field, call_id))
             children.append(
                 h.loom(
                     *inputs,
