@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from reflux import Context, VirtualSignal
+from reflux.logs import event as log_event
 from reflux.sdk import h
 from reflux.sdk.types import Accrete
 from reflux.slots import Slot
@@ -162,9 +163,32 @@ def _message_rows(ctx: Context, chat: Chat) -> list[tuple[str, Any]]:
 def _message_node(item: Any, row_id: str) -> Accrete:
     if isinstance(item, Live):
         return row(h.text(source=item.reply), h.tiles(source=item.views), id=row_id)
-    if isinstance(item, ChannelMessage):
-        return row(h.text(item.content), id=row_id)
-    return row(h.text(item.text), id=row_id)
+    text = item.content if isinstance(item, ChannelMessage) else item.text
+    tail = _error_tail(text)
+    if tail is not None:
+        return _error_row(text[: len(text) - len(tail)], tail, row_id)
+    return row(h.text(text), id=row_id)
+
+
+ERROR_HEAD = "⚠️ 模型出错"
+
+
+def _error_tail(text: str) -> str | None:
+    """The card a failed turn ends with. A reply that merely mentions the marker mid-sentence — an
+    answer *about* the error text — keeps its plain row."""
+    tail = text.rsplit("\n\n", 1)[-1].strip()
+    return tail if tail.startswith(ERROR_HEAD) else None
+
+
+def _error_row(body: str, tail: str, row_id: str) -> Accrete:
+    head, _, rest = tail.partition("：")
+    children: list[Accrete] = [h.text(head, variant="danger")]
+    if rest.strip():
+        children.append(h.text(rest.strip()))
+    if body.strip():
+        children.append(h.text(body.strip()))
+    children.append(h.text("这一轮的日志已记录（chat.turn.failed）", variant="muted"))
+    return h.frame(*children, id=row_id, grid={"gap": "2px"})
 
 
 def _bind_messages(ctx: Context, chat: Chat) -> Any:
@@ -289,7 +313,41 @@ async def send(ctx: Context, chat: Chat, text: str) -> None:
         reply.set(h.text(""))
         _refresh_messages(ctx, chat)
         (slots / "status").set(h.text(f"正在回答…（{chat.model.name}）"))
-    chat.task = launch(stream(ctx, chat, reply, context))
+    chat.task = launch(stream(ctx, chat, reply, context, seq))
+
+
+def _fail(
+    ctx: Context,
+    chat: Chat,
+    reply: Slot,
+    failure: Exception,
+    pieces: list[str],
+    seq: int,
+) -> None:
+    """A failed turn: the page gets a card, the server log gets the same turn number, so a row and
+    its log line match without guessing."""
+    detail = f"{ERROR_HEAD}（第 {seq} 轮）：{type(failure).__name__} · {failure}"
+    log_event(
+        "chat.turn.failed",
+        level="error",
+        session=session_id_for(ctx),
+        user=ctx.user,
+        turn=seq,
+        kind=type(failure).__name__,
+        error=str(failure),
+        chars=len("".join(pieces)),
+    )
+    with ctx.turn():
+        reply.patch(TEXT_VALUE, f"\n\n{detail}", op="append")
+        (ctx.slot / "status").set(h.text(f"出错：{type(failure).__name__} · 第 {seq} 轮 · 可以再发一条"))
+    partial = "".join(pieces)
+    text = f"{partial}\n\n{detail}" if partial else detail
+    _save(ctx, chat, "assistant", text)
+    # The failed turn joins the window too: the next turn's context says the model broke, and a page
+    # without a store still renders the row from `chat.turns`.
+    chat.record("assistant", text)
+    chat.live = None
+    _refresh_messages(ctx, chat)
 
 
 async def stream(
@@ -297,6 +355,7 @@ async def stream(
     chat: Chat,
     reply: Slot,
     context: list[Turn],
+    seq: int,
 ) -> None:
     pieces: list[str] = []
     failure: Exception | None = None
@@ -319,14 +378,16 @@ async def stream(
 
     slots = ctx.slot
     if failure is not None:
-        with ctx.turn():
-            reply.patch(TEXT_VALUE, f"\n\n⚠️ 模型出错：{failure}", op="append")
-            (slots / "status").set(h.text(f"出错：{type(failure).__name__} · 可以再发一条"))
-        _save(ctx, chat, "assistant", f"\n\n⚠️ 模型出错：{failure}")
-        chat.live = None
-        _refresh_messages(ctx, chat)
+        _fail(ctx, chat, reply, failure, pieces, seq)
         return
     if chat.stop.is_set():
+        log_event(
+            "chat.turn.stopped",
+            session=session_id_for(ctx),
+            user=ctx.user,
+            turn=seq,
+            chars=len("".join(pieces)),
+        )
         with ctx.turn():
             reply.patch(TEXT_VALUE, " ⏹", op="append")
             (slots / "status").set(h.text(f"已停止 · {chat.total} 轮"))

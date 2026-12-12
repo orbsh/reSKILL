@@ -151,6 +151,48 @@ class TestChannelPage(unittest.TestCase):
         run_sync(self.app._draw(device))
         self.assertEqual(switched.messages.shown, ())
 
+    def test_a_failed_turn_logs_the_turn_and_renders_a_card(self) -> None:
+        class Boom:
+            name = "boom"
+
+            async def reply(self, context):
+                yield "半句"
+                raise RuntimeError("后端拒绝")
+
+        chat.settings.model_factory = lambda ctx: Boom()
+        device = self._draw()
+        ctx = self.app.context(device)
+        state = chat.state(ctx)
+        seq = state.seq + 1
+
+        async def scenario() -> None:
+            await chat.send(ctx, state, "hi")
+            await state.task
+
+        with self.assertLogs("reflux", level="ERROR") as captured:
+            run_sync(scenario())
+
+        failed = [record for record in captured.records if record.getMessage() == "chat.turn.failed"]
+        self.assertEqual(len(failed), 1)
+        fields = getattr(failed[0], "data", {})
+        self.assertEqual(fields["turn"], seq)
+        self.assertEqual(fields["kind"], "RuntimeError")
+        self.assertEqual(fields["user"], "u1")
+        self.assertTrue(fields["session"])
+        self.assertEqual(fields["chars"], len("半句"))
+
+        # The stored message keeps the half answer and ends with the card, so history agrees with
+        # the live row.
+        stored = self.store.messages(state.session_id, "u1", 10)
+        self.assertEqual(stored[-1].role, "assistant")
+        self.assertIn("半句", stored[-1].content)
+        self.assertIn(chat.ERROR_HEAD, stored[-1].content)
+        self.assertIn(f"第 {seq} 轮", stored[-1].content)
+        # The window keeps the failed turn too, which is what a page without a store renders from.
+        self.assertEqual(state.turns[-1].role, "assistant")
+        self.assertIn(chat.ERROR_HEAD, state.turns[-1].text)
+        self.assertIn("这一轮的日志已记录", repr(device.frames))
+
     def test_a_sink_runs_its_action_then_refreshes_the_list(self) -> None:
         seen: list[str] = []
 
