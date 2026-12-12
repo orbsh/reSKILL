@@ -21,6 +21,7 @@ from reflux.slots import Slot
 
 from .channel import ChannelMessage, ChannelStore
 from .core.events import ToolCallCompletedEvent, ToolCallStartedEvent
+from .ingress import ingress
 from .model import ReskillModel, Turn
 from .skill_runtime import ChatSkillRuntime
 
@@ -390,6 +391,9 @@ async def send(ctx: Context, chat: Chat, text: str) -> None:
     reply = ctx.slot(f"reply.{seq}")
     views = ctx.slot(f"reply.{seq}.views")
     chat.live = Live(reply, views)
+    # A subprocess skill writes into this turn by POSTing to the installed route (DESIGN §8); the
+    # binding lives exactly as long as the turn does.
+    ingress.bind(ctx.user or "", session_id_for(ctx), seq, views)
     if hasattr(chat.model, "bind_runtime"):
         chat.model.bind_runtime(ChatSkillRuntime(ctx, views))
     with ctx.turn():
@@ -475,6 +479,7 @@ async def stream(
         failure = exc
     finally:
         chat.busy = False
+        ingress.unbind(ctx.user or "", session_id_for(ctx), seq)
 
     slots = ctx.slot
     if failure is not None:

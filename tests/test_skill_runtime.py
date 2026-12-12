@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import threading
 import time
 import unittest
@@ -38,6 +39,41 @@ class TestChatSkillRuntime(unittest.TestCase):
         worker.join(timeout=2)
         self.assertFalse(worker.is_alive())
         self.assertEqual(answer, [{"receiver": "Alice"}])
+
+    def test_wait_ui_async_waits_without_parking_the_loop(self) -> None:
+        app = build_app(auth=False)
+        device = FakeDevice(path="/chat", app=app)
+        ctx = app.context(device)
+        runtime = ChatSkillRuntime(ctx, ctx.slot("reply.test.views"))
+        answer: list[dict[str, Any]] = []
+
+        async def asker() -> None:
+            answer.append(await runtime.wait_ui_async(fields=["receiver"], title="收件人"))
+
+        async def scenario() -> None:
+            task = asyncio.ensure_future(asker())
+            deadline = time.monotonic() + 2
+            while not device.landings and time.monotonic() < deadline:
+                await asyncio.sleep(0.01)
+            self.assertTrue(device.landings, "the form was not emitted before the wait")
+            sink = next((fn for fn, _ in device.landings.values()), None)
+            assert sink is not None
+            sink({"receiver": "Alice"})
+            await task
+
+        asyncio.run(scenario())
+        self.assertEqual(answer, [{"receiver": "Alice"}])
+
+    def test_wait_ui_refuses_to_park_the_loop(self) -> None:
+        app = build_app(auth=False)
+        ctx = app.context(FakeDevice(path="/chat", app=app))
+        runtime = ChatSkillRuntime(ctx, ctx.slot("reply.test.views"))
+
+        async def scenario() -> None:
+            with self.assertRaises(RuntimeError):
+                runtime.wait_ui(fields=["receiver"], timeout=0.1)
+
+        asyncio.run(scenario())
 
     def test_wait_ui_can_bind_a_skill_owned_form_node(self) -> None:
         app = build_app(auth=False)

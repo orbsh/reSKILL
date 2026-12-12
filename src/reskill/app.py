@@ -15,6 +15,7 @@ from reflux.application import create_app
 
 from .ext.loader import load_extensions
 from .hooks import AppHook
+from .ingress import ingress
 
 __all__ = ["build_app"]
 
@@ -28,6 +29,9 @@ def build_app(*, auth: bool = True, auth_flow: Any = None):
     registered. A real deployment keeps it true.
     """
     app = create_app(hooks_cls=AppHook)
+    # The one route reSKILL owns itself: a subprocess skill's node writes (DESIGN §8). It is not a
+    # public surface — the token is generated per app, and only a runner that was handed it can write.
+    app.mount("/internal/views", ingress.route)
     # The app exists first, and the loader hands each extension that same app (ADR 0008 §2.4): what
     # an extension mounts is mounted on the thing that will serve it.
     infos = load_extensions(app, auth=auth, auth_flow=auth_flow)

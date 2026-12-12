@@ -11,6 +11,7 @@ context variable set around a Python skill method.
 
 from __future__ import annotations
 
+import asyncio
 from concurrent.futures import Future
 from typing import Any
 from uuid import uuid4
@@ -48,6 +49,12 @@ def _submitted(value: Any) -> dict[str, Any]:
         nested = value.get("values")
         return nested if isinstance(nested, dict) else value
     return {}
+
+
+def _settle(future: asyncio.Future[dict[str, Any]], value: dict[str, Any]) -> None:
+    """Complete an async wait from whichever thread the submit arrived on."""
+    if not future.done():
+        future.set_result(value)
 
 
 def _wire(value: Any) -> Any:
@@ -107,6 +114,14 @@ class ChatSkillRuntime:
         ``fields`` builds the standard form. ``view`` is for a skill-owned form node; the runtime
         replaces its sink with the waiter, so the node's submit goes straight to this future.
         """
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            pass
+        else:
+            raise RuntimeError(
+                "wait_ui parks the calling thread; in an async skill use `await ctx.wait_ui_async(...)`"
+            )
         future: Future[dict[str, Any]] = Future()
 
         def submitted(value: Any) -> None:
@@ -124,6 +139,45 @@ class ChatSkillRuntime:
         limit = self.timeout if timeout is None else timeout
         try:
             return future.result(timeout=limit)
+        except TimeoutError as exc:
+            label = title or "表单"
+            raise UISubmitTimeoutError(
+                f"用户没有操作，{label}超时（{limit:g} 秒），本次技能执行已中断"
+            ) from exc
+
+    async def wait_ui_async(
+        self,
+        view: Any = None,
+        *,
+        fields: Any = None,
+        title: str = "",
+        submit: str = "提交",
+        timeout: float | None = None,
+        key: str | None = None,
+        props: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """The `await` twin of `wait_ui`: an async skill waits without parking a thread.
+
+        Same nodes, same submit path — only the wait differs, because an async skill runs on the
+        event loop and `Future.result()` there would stop every other request.
+        """
+        loop = asyncio.get_running_loop()
+        future: asyncio.Future[dict[str, Any]] = loop.create_future()
+
+        def submitted(value: Any) -> None:
+            loop.call_soon_threadsafe(_settle, future, _submitted(value))
+
+        if fields is not None:
+            node = self._form(fields, title=title, submit=submit, future=submitted)
+        elif view is not None:
+            node = self._waiting_view(view, submitted, key=key, props=props)
+        else:
+            raise ValueError("wait_ui_async needs fields= or view=")
+        self.views.append(node)
+
+        limit = self.timeout if timeout is None else timeout
+        try:
+            return await asyncio.wait_for(future, timeout=limit)
         except TimeoutError as exc:
             label = title or "表单"
             raise UISubmitTimeoutError(

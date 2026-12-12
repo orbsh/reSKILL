@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -139,6 +140,39 @@ class OrderSkill(Skill):
                 )
             )
             self.assertEqual(result, {"data": {"item_id": "42"}, "error": "", "code": 0})
+
+    def test_an_async_method_runs_on_the_loop_that_awaits_it(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "asynctest"
+            root.mkdir()
+            (root / "skill.py").write_text(
+                '"""Async operations."""\n\n'
+                "import asyncio\n"
+                "import threading\n\n"
+                "from reskill.skills import Skill, entry\n\n\n"
+                "class AsyncSkill(Skill):\n"
+                '    """Async operations."""\n\n'
+                "    @entry\n"
+                "    async def run(self) -> dict:\n"
+                '        """Answer."""\n'
+                "        return {\n"
+                '            "thread": threading.get_ident(),\n'
+                '            "loop": id(asyncio.get_running_loop()),\n'
+                "        }\n"
+            )
+            provider = SkillsProvider([str(Path(tmp))])
+
+            async def scenario() -> tuple[dict, dict]:
+                here = {"thread": threading.get_ident(), "loop": id(asyncio.get_running_loop())}
+                result = await provider.execute(
+                    skill="asynctest", script="run", args=[], params={}, context=None
+                )
+                return here, result
+
+            here, result = asyncio.run(scenario())
+            self.assertEqual(result["code"], 0)
+            # Same thread, same loop: the coroutine was awaited by its caller, not by a worker.
+            self.assertEqual(result["data"], here)
 
     def test_skill_island_sets_the_reflux_marker_too(self) -> None:
         from reskill.skills import island

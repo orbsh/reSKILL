@@ -278,6 +278,13 @@ def _instructions(name: str, cls: type, interface: dict[str, Any]) -> str:
     return "\n".join(lines).strip()
 
 
+def _envelope(result: Any) -> dict[str, Any]:
+    """A skill method's return in the tool envelope: a dict already shaped like one passes through."""
+    if isinstance(result, dict) and {"data", "error", "code"} & set(result):
+        return result
+    return {"data": result, "error": "", "code": 0}
+
+
 def _run_coroutine_sync(coro):
     """Run an async skill method from sync code (tool handlers run in the event loop)."""
     try:
@@ -401,13 +408,33 @@ class PythonSkill:
         params: dict[str, Any],
         context: Any,
     ) -> dict[str, Any]:
-        return await asyncio.to_thread(
-            self.execute_sync,
-            script=script,
-            args=args,
-            params=params,
-            context=context,
-        )
+        """A coroutine method runs on this loop; a plain one goes to a worker thread.
+
+        Async is the efficient form for a skill that waits (`await ctx.wait_ui_async(...)`, I/O): it
+        holds no thread while it waits. Sync methods stay supported — that is the common case and the
+        one every existing skill uses.
+        """
+        resolved = self._resolve(script, args, params, context)
+        if isinstance(resolved, dict):
+            return resolved
+        method, call_args, call_params, runtime = resolved
+        if not inspect.iscoroutinefunction(method):
+            return await asyncio.to_thread(
+                self.execute_sync,
+                script=script,
+                args=args,
+                params=params,
+                context=context,
+            )
+        try:
+            token = CURRENT_RUNTIME.set(runtime)
+            try:
+                result = await method(*call_args, **call_params)
+            finally:
+                CURRENT_RUNTIME.reset(token)
+        except Exception as exc:  # noqa: BLE001 - method errors are part of the result
+            return {"data": None, "error": str(exc), "code": -1}
+        return _envelope(result)
 
     def execute_sync(
         self,
@@ -417,6 +444,32 @@ class PythonSkill:
         params: dict[str, Any],
         context: Any,
     ) -> dict[str, Any]:
+        resolved = self._resolve(script, args, params, context)
+        if isinstance(resolved, dict):
+            return resolved
+        method, call_args, call_params, runtime = resolved
+        try:
+            token = CURRENT_RUNTIME.set(runtime)
+            try:
+                if inspect.iscoroutinefunction(method):
+                    result = _run_coroutine_sync(method(*call_args, **call_params))
+                else:
+                    result = method(*call_args, **call_params)
+            finally:
+                CURRENT_RUNTIME.reset(token)
+        except Exception as exc:  # noqa: BLE001 - method errors are part of the result
+            return {"data": None, "error": str(exc), "code": -1}
+        return _envelope(result)
+
+    def _resolve(
+        self,
+        script: str | None,
+        args: list[str],
+        params: dict[str, Any],
+        context: Any,
+    ) -> tuple[Any, list[Any], dict[str, Any], Any] | dict[str, Any]:
+        """The method with prepared arguments, or the error envelope — shared by both call paths, so
+        an async method and a sync one see the same coercion."""
         methods = self.interface.get("methods", {})
         method_name = script
         if not method_name:
@@ -446,25 +499,11 @@ class PythonSkill:
             if key in signature.parameters:
                 call_params[key] = _coerce(value, hints.get(key, signature.parameters[key].annotation))
 
-        try:
-            runtime = None
-            getter = getattr(context, "get_metadata", None)
-            if callable(getter):
-                runtime = getter("skill_runtime")
-            token = CURRENT_RUNTIME.set(runtime)
-            try:
-                if inspect.iscoroutinefunction(method):
-                    result = _run_coroutine_sync(method(*call_args, **call_params))
-                else:
-                    result = method(*call_args, **call_params)
-            finally:
-                CURRENT_RUNTIME.reset(token)
-        except Exception as exc:  # noqa: BLE001 - method errors are part of the result
-            return {"data": None, "error": str(exc), "code": -1}
-
-        if isinstance(result, dict) and {"data", "error", "code"} & set(result):
-            return result
-        return {"data": result, "error": "", "code": 0}
+        runtime = None
+        getter = getattr(context, "get_metadata", None)
+        if callable(getter):
+            runtime = getter("skill_runtime")
+        return method, call_args, call_params, runtime
 
 
 class PythonSkillFormat:
