@@ -20,7 +20,7 @@ from .registry import (
     register_skill_format,
     reset_skill_formats,
 )
-from .runtime import ask, show_chart, show_table
+from .runtime import ask, show_chart, show_image, show_table
 
 __all__ = [
     "CGI_MARKERS",
@@ -45,6 +45,7 @@ __all__ = [
     "register_skill_format",
     "reset_skill_formats",
     "show_chart",
+    "show_image",
     "show_table",
     "visible_names",
 ]

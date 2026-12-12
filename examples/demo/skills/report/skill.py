@@ -7,7 +7,7 @@ the fields; the chart module adds the axes and the legend.
 
 from __future__ import annotations
 
-from reskill.skills import Skill, entry, show_chart, show_table
+from reskill.skills import Skill, entry, show_chart, show_image, show_table
 
 
 class ReportSkill(Skill):
@@ -34,3 +34,13 @@ class ReportSkill(Skill):
             title="销量对比",
         )
         return {"region": region, "total": sum(value for _, value in rows)}
+
+    @entry
+    def banner(self) -> dict:
+        """Draw the deployment's logo as an image card.
+
+        Returns:
+            The image's address.
+        """
+        show_image("/static/logo.svg", alt="reflux", title="标志", height="48px")
+        return {"src": "/static/logo.svg"}

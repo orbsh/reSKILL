@@ -118,6 +118,18 @@ class ChatSkillRuntime:
             {"kind": "chart", "title": str(title or ""), "spec": dict(spec or {}), "height": str(height)}
         )
 
+    def show_image(self, src: str, *, alt: str = "", title: str = "", height: str = "") -> Any:
+        """Draw one image (URL or data URI) and keep it: `src` is the data, `alt` what it means."""
+        return self.show_card(
+            {
+                "kind": "image",
+                "title": str(title or ""),
+                "src": str(src),
+                "alt": str(alt),
+                "height": str(height),
+            }
+        )
+
     def show_card(self, card: dict[str, Any]) -> Any:
         """Record the card, then draw it — this turn and history go through the same builder."""
         self.record(card)

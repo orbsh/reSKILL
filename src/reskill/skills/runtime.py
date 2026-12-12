@@ -10,7 +10,7 @@ from __future__ import annotations
 from contextvars import ContextVar
 from typing import Any
 
-__all__ = ["CURRENT_RUNTIME", "ask", "show_chart", "show_table"]
+__all__ = ["CURRENT_RUNTIME", "ask", "show_chart", "show_image", "show_table"]
 
 CURRENT_RUNTIME: ContextVar[Any] = ContextVar("reskill_skill_runtime", default=None)
 
@@ -32,6 +32,11 @@ def show_table(fields: Any, rows: Any, *, title: str = "") -> Any:
 def show_chart(spec: dict[str, Any], *, title: str = "", height: str = "260px") -> Any:
     """Draw a g2chart into the current turn and keep it: `spec` is the chart's data."""
     return _runtime("show_chart").show_chart(spec, title=title, height=height)
+
+
+def show_image(src: str, *, alt: str = "", title: str = "", height: str = "") -> Any:
+    """Draw one image into the current turn and keep it: `src` is the data."""
+    return _runtime("show_image").show_image(src, alt=alt, title=title, height=height)
 
 
 def ask(

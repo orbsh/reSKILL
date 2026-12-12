@@ -52,6 +52,21 @@ class TestCards(unittest.TestCase):
         self.assertEqual([row.get("label") for row in rows], ["search", None])
         self.assertEqual(rows[-1]["kind"], "table")
 
+    def test_show_image_keeps_the_src(self) -> None:
+        node = self.runtime.show_image("/static/logo.svg", alt="reflux", height="48px")
+        self.assertEqual(self.cards[0]["kind"], "image")
+        self.assertEqual(self.cards[0]["src"], "/static/logo.svg")
+        self.assertIn("/static/logo.svg", json.dumps(dump(node), ensure_ascii=False))
+
+    def test_history_redraws_an_image_card(self) -> None:
+        chat = Chat(model=None)
+        chat.cards = [
+            {"kind": "image", "title": "", "src": "/static/logo.svg", "alt": "reflux", "height": "48px"}
+        ]
+        node = _history_views(Turn("assistant", "x", _views_json(chat, [])), "m2")
+        assert node is not None
+        self.assertIn('"type":"image"', json.dumps(dump(node), ensure_ascii=False).replace(" ", ""))
+
     def test_history_redraws_cards_and_skips_unknown_kinds(self) -> None:
         chat = Chat(model=None)
         chat.cards = [

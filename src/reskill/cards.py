@@ -14,7 +14,7 @@ from typing import Any
 
 from reflux.sdk import h
 
-__all__ = ["CHART_URL", "card_node", "chart_node", "table_node"]
+__all__ = ["CHART_URL", "card_node", "chart_node", "image_node", "table_node"]
 
 CHART_URL = "/static/vendor/g2chart/index.js"
 
@@ -42,6 +42,17 @@ def chart_node(card: dict[str, Any], *, id: str | None = None) -> Any:
     )
 
 
+def image_node(card: dict[str, Any], *, id: str | None = None) -> Any:
+    """One image, by URL or data URI; `desc` is the alt text the renderer draws when it cannot."""
+    height = str(card.get("height") or "") or None
+    return h.image(
+        card.get("src") or "",
+        desc=str(card.get("alt") or "") or None,
+        height=height,
+        id=id,
+    )
+
+
 def card_node(card: dict[str, Any], *, id: str | None = None) -> Any | None:
     """The node a card means, or `None` for a kind this build does not know."""
     kind = card.get("kind")
@@ -49,4 +60,6 @@ def card_node(card: dict[str, Any], *, id: str | None = None) -> Any | None:
         return table_node(card, id=id)
     if kind == "chart":
         return chart_node(card, id=id)
+    if kind == "image":
+        return image_node(card, id=id)
     return None

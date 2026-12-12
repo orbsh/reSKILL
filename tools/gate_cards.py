@@ -59,6 +59,13 @@ class SkillModel:
             params={},
             context=AgentContext(metadata={"skill_runtime": self.runtime}),
         )
+        await PROVIDER.execute(
+            skill="report",
+            script="banner",
+            args=[],
+            params={},
+            context=AgentContext(metadata={"skill_runtime": self.runtime}),
+        )
         yield f"共 {result['data']['total']} 件"
 
 
@@ -103,6 +110,8 @@ def main() -> int:
                 checks.append(("the table draws its rows", "华东" in body and "120" in body, ""))
                 painted = wait_for(lambda: bool(cdp.eval("document.querySelectorAll('canvas').length")))
                 checks.append(("the chart paints a canvas", bool(painted), ""))
+                image = wait_for(lambda: bool(cdp.eval("document.querySelectorAll('img').length")))
+                checks.append(("the image card draws an img", bool(image), ""))
 
                 noise = "<svg> attribute viewBox: Unexpected end of attribute"
                 errors = [error for error in console_errors(cdp) if noise not in error]
