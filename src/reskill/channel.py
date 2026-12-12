@@ -25,11 +25,17 @@ class Channel:
 
 @dataclass(frozen=True, slots=True)
 class ChannelMessage:
-    """One persisted chat message."""
+    """One persisted chat message.
+
+    `views` is the message's data envelope — a JSON list of small dicts the page renders as rows
+    (today: one per tool call, `{label, ok, brief}`). It is data, not nodes: the page rebuilds the
+    node shape, so a UI change never needs a data migration.
+    """
 
     role: str
     content: str
     id: str = ""
+    views: str = ""
 
 
 class ChannelStore(Protocol):
@@ -53,8 +59,14 @@ class ChannelStore(Protocol):
         """The last `limit` messages in a channel, oldest first."""
         ...
 
-    def append(self, channel_id: str, user_id: str, role: str, content: str) -> None:
-        """Append one message and update the channel's activity time/title."""
+    def append(
+        self, channel_id: str, user_id: str, role: str, content: str, views: str = ""
+    ) -> None:
+        """Append one message and update the channel's activity time/title.
+
+        `views` is the JSON envelope described on `ChannelMessage`; an empty string means the
+        message had no rows of its own.
+        """
         ...
 
     def rename(self, channel_id: str, user_id: str, title: str) -> None:

@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import sqlite3
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 from reskill import chat
 from reskill.app import build_app
+from reskill.core.events import ToolCallCompletedEvent, ToolCallStartedEvent
 from reskill.extensions.channel import extension as channel
 from reskill.extensions.channel.store import SQLiteChannelStore
 from tests.fakes import FakeDevice, all_ids, run_sync
@@ -51,6 +54,36 @@ class TestChannelStore(unittest.TestCase):
             self.assertEqual(store.list("u1")[0].title, "新对话")
             with self.assertRaises(ValueError):
                 store.rename(first.id, "u2", "someone else's")
+
+    def test_a_message_carries_its_tool_rows(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            store = SQLiteChannelStore(Path(tmp) / "channels.sqlite3")
+            first = store.ensure("u1")
+            rows = '[{"label": "search · rust", "state": "ok", "brief": "三条结果"}]'
+            store.append(first.id, "u1", "assistant", "答", rows)
+            self.assertEqual(store.messages(first.id, "u1", 10)[0].views, rows)
+
+    def test_an_old_database_gains_the_views_column(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "old.sqlite3"
+            conn = sqlite3.connect(path)
+            conn.executescript(
+                "CREATE TABLE channels (id text PRIMARY KEY, user_id text NOT NULL, "
+                "title text NOT NULL DEFAULT '', created_at text NOT NULL, last_message_at text);"
+                "CREATE TABLE channel_messages (id integer PRIMARY KEY AUTOINCREMENT, "
+                "channel_id text NOT NULL, user_id text NOT NULL, role text NOT NULL, "
+                "content text NOT NULL, created_at text NOT NULL);"
+                "INSERT INTO channels VALUES ('c1', 'u1', '', 'now', NULL);"
+                "INSERT INTO channel_messages (channel_id, user_id, role, content, created_at) "
+                "VALUES ('c1', 'u1', 'assistant', 'old', 'now');"
+            )
+            conn.commit()
+            conn.close()
+
+            store = SQLiteChannelStore(path)
+            messages = store.messages("c1", "u1", 10)
+            self.assertEqual([message.content for message in messages], ["old"])
+            self.assertEqual(messages[0].views, "")
 
     def test_delete_removes_the_channel_and_its_messages(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -207,6 +240,49 @@ class TestChannelPage(unittest.TestCase):
         self.store.append(state.session_id, "u1", "user", "**原样**")
         chat._refresh_messages(ctx, state)
         self.assertIn("原样", repr(device.frames))
+
+    def test_history_keeps_tool_rows(self) -> None:
+        device = self._draw()
+        ctx = self.app.context(device)
+        state = chat.state(ctx)
+        rows = '[{"label": "search · rust", "state": "ok", "brief": "三条结果"}]'
+        self.store.append(state.session_id, "u1", "assistant", "答完了", rows)
+        chat._refresh_messages(ctx, state)
+
+        frames = repr(device.frames)
+        # The row is rebuilt from the stored data, not from a persisted node.
+        self.assertIn("✓ search · rust", frames)
+        self.assertIn("三条结果", frames)
+
+    def test_tool_calls_become_live_status_rows(self) -> None:
+        class Tools:
+            name = "tools"
+
+            async def reply(self, context):
+                yield "查一下"
+                tool = SimpleNamespace(tool_name="search", tool_args={"q": "rust"})
+                yield ToolCallStartedEvent(tool=tool)
+                yield ToolCallCompletedEvent(
+                    tool=SimpleNamespace(
+                        tool_name="search", tool_args={"q": "rust"}, result="三条结果", is_error=False
+                    )
+                )
+                yield "完了"
+
+        chat.settings.model_factory = lambda ctx: Tools()
+        device = self._draw()
+        ctx = self.app.context(device)
+        state = chat.state(ctx)
+
+        async def scenario() -> None:
+            await chat.send(ctx, state, "hi")
+            await state.task
+
+        run_sync(scenario())
+        frames = repr(device.frames)
+        self.assertIn("调用中…", frames)
+        self.assertIn("✓ search · rust", frames)
+        self.assertIn("三条结果", frames)
 
     def test_a_sink_runs_its_action_then_refreshes_the_list(self) -> None:
         seen: list[str] = []

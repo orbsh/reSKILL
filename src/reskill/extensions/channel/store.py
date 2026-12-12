@@ -84,12 +84,20 @@ class SQLiteChannelStore:
                     user_id     text NOT NULL,
                     role        text NOT NULL,
                     content     text NOT NULL,
+                    views       text NOT NULL DEFAULT '',
                     created_at  text NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS idx_channel_messages_channel
                     ON channel_messages (channel_id, id);
                 """
             )
+            # A database created before `views` existed gets the column here; SQLite has no
+            # `ADD COLUMN IF NOT EXISTS`, so the check is the migration.
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(channel_messages)")}
+            if "views" not in columns:
+                conn.execute(
+                    "ALTER TABLE channel_messages ADD COLUMN views text NOT NULL DEFAULT ''"
+                )
 
     def _row(self, row: sqlite3.Row) -> Channel:
         return Channel(id=row["id"], title=row["title"] or "新对话")
@@ -126,16 +134,23 @@ class SQLiteChannelStore:
     ) -> list[ChannelMessage]:
         with self._connection() as conn:
             rows = conn.execute(
-                "SELECT id, role, content FROM channel_messages "
+                "SELECT id, role, content, views FROM channel_messages "
                 "WHERE channel_id = ? AND user_id = ? ORDER BY id DESC LIMIT ?",
                 (channel_id, user_id, max(1, int(limit))),
             ).fetchall()
         return [
-            ChannelMessage(role=row["role"], content=row["content"], id=str(row["id"]))
+            ChannelMessage(
+                role=row["role"],
+                content=row["content"],
+                id=str(row["id"]),
+                views=row["views"] or "",
+            )
             for row in reversed(rows)
         ]
 
-    def append(self, channel_id: str, user_id: str, role: str, content: str) -> None:
+    def append(
+        self, channel_id: str, user_id: str, role: str, content: str, views: str = ""
+    ) -> None:
         now = _now()
         with self._lock, self._connection() as conn:
             owned = conn.execute(
@@ -145,9 +160,9 @@ class SQLiteChannelStore:
             if owned is None:
                 raise ValueError("channel does not belong to this user")
             conn.execute(
-                "INSERT INTO channel_messages (channel_id, user_id, role, content, created_at) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (channel_id, user_id, role, content, now),
+                "INSERT INTO channel_messages (channel_id, user_id, role, content, views, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (channel_id, user_id, role, content, views or "", now),
             )
             title = owned["title"] or (_title(content, self.title_max_chars) if role == "user" else "")
             conn.execute(
@@ -225,10 +240,13 @@ class PostgresChannelStore:
                 user_id     text NOT NULL,
                 role        text NOT NULL,
                 content     text NOT NULL,
+                views       text NOT NULL DEFAULT '',
                 created_at  timestamptz NOT NULL DEFAULT now()
             );
             CREATE INDEX IF NOT EXISTS idx_channel_messages_channel
                 ON channel_messages (channel_id, id);
+            ALTER TABLE channel_messages
+                ADD COLUMN IF NOT EXISTS views text NOT NULL DEFAULT '';
             """
         )
 
@@ -265,17 +283,24 @@ class PostgresChannelStore:
         self, channel_id: str, user_id: str, limit: int
     ) -> list[ChannelMessage]:
         rows = self._execute(
-            "SELECT id, role, content FROM channel_messages "
+            "SELECT id, role, content, views FROM channel_messages "
             "WHERE channel_id = %s AND user_id = %s ORDER BY id DESC LIMIT %s",
             (channel_id, user_id, max(1, int(limit))),
             fetch=True,
         )
         return [
-            ChannelMessage(role=row["role"], content=row["content"], id=str(row["id"]))
+            ChannelMessage(
+                role=row["role"],
+                content=row["content"],
+                id=str(row["id"]),
+                views=row.get("views") or "",
+            )
             for row in reversed(rows)
         ]
 
-    def append(self, channel_id: str, user_id: str, role: str, content: str) -> None:
+    def append(
+        self, channel_id: str, user_id: str, role: str, content: str, views: str = ""
+    ) -> None:
         rows = self._execute(
             "SELECT title FROM channels WHERE id = %s AND user_id = %s",
             (channel_id, user_id),
@@ -285,9 +310,9 @@ class PostgresChannelStore:
             raise ValueError("channel does not belong to this user")
         title = rows[0]["title"] or (_title(content, self.title_max_chars) if role == "user" else "")
         self._execute(
-            "INSERT INTO channel_messages (channel_id, user_id, role, content) "
-            "VALUES (%s, %s, %s, %s)",
-            (channel_id, user_id, role, content),
+            "INSERT INTO channel_messages (channel_id, user_id, role, content, views) "
+            "VALUES (%s, %s, %s, %s, %s)",
+            (channel_id, user_id, role, content, views or ""),
         )
         self._execute(
             "UPDATE channels SET title = %s, last_message_at = now() WHERE id = %s",

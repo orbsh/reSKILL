@@ -8,6 +8,7 @@ as the agent streams — the same shape reflux's reference chat uses.
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -19,6 +20,7 @@ from reflux.sdk.types import Accrete
 from reflux.slots import Slot
 
 from .channel import ChannelMessage, ChannelStore
+from .core.events import ToolCallCompletedEvent, ToolCallStartedEvent
 from .model import ReskillModel, Turn
 from .skill_runtime import ChatSkillRuntime
 
@@ -82,8 +84,8 @@ class Chat:
     messages: Any = None
     live: Live | None = None
 
-    def record(self, role: str, text: str) -> Turn:
-        turn = Turn(role, text)
+    def record(self, role: str, text: str, views: str = "") -> Turn:
+        turn = Turn(role, text, views)
         self.turns.append(turn)
         self.total += 1
         while len(self.turns) > self.window:
@@ -125,7 +127,7 @@ def state(ctx: Context) -> Chat:
         if settings.channel_store is not None and ctx.user:
             try:
                 for message in settings.channel_store.messages(session_id, ctx.user, settings.window):
-                    chat.record(message.role, message.content)
+                    chat.record(message.role, message.content, message.views)
             except Exception:
                 chat.turns.clear()
                 chat.total = 0
@@ -170,7 +172,11 @@ def _message_node(item: Any, row_id: str) -> Accrete:
         return _error_row(text[: len(text) - len(tail)], tail, row_id)
     # Answers are markdown (fluxen renders `format="md"` through GFM); what the user typed stays
     # literal, so a pasted snippet is not restyled on the way back.
-    return row(h.text(text, format="md" if role == "assistant" else None), id=row_id)
+    children: list[Accrete] = [h.text(text, format="md" if role == "assistant" else None)]
+    extra = _history_views(item, row_id)
+    if extra is not None:
+        children.append(extra)
+    return row(*children, id=row_id)
 
 
 ERROR_HEAD = "⚠️ 模型出错"
@@ -192,6 +198,80 @@ def _error_row(body: str, tail: str, row_id: str) -> Accrete:
         children.append(h.text(body.strip()))
     children.append(h.text("这一轮的日志已记录（chat.turn.failed）", variant="muted"))
     return h.frame(*children, id=row_id, grid={"gap": "2px"})
+
+
+def _brief(value: Any, limit: int = 80) -> str:
+    text = " ".join(("" if value is None else str(value)).split())
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def _tool_label(tool: Any) -> str:
+    """`name · subject` — the argument a person recognises the call by, when there is one."""
+    name = getattr(tool, "tool_name", "") or "tool"
+    args = getattr(tool, "tool_args", None)
+    if isinstance(args, dict):
+        for key in ("skill", "name", "path", "query", "q"):
+            value = args.get(key)
+            if isinstance(value, str) and value.strip():
+                return f"{name} · {value.strip()}"
+    return name
+
+
+def _tool_row(seq: int, index: int) -> str:
+    return f"tool-{seq}-{index}"
+
+
+def _tool_node(data: dict[str, Any], row_id: str) -> Accrete:
+    """One status row from the stored shape: `running`, `ok`, or `error`."""
+    state = str(data.get("state") or "running")
+    label = str(data.get("label") or "tool")
+    if state == "running":
+        return h.frame(
+            h.text(f"🔧 {label}", variant="muted"),
+            h.text("调用中…", variant="muted"),
+            id=row_id,
+            grid={"gap": "2px"},
+        )
+    failed = state == "error"
+    return h.frame(
+        h.text(f"{'✕' if failed else '✓'} {label}", variant="danger" if failed else None),
+        h.text(str(data.get("brief") or ""), variant="muted"),
+        id=row_id,
+        grid={"gap": "2px"},
+    )
+
+
+def _tool_data(tool: Any, state: str) -> dict[str, Any]:
+    return {
+        "label": _tool_label(tool),
+        "state": state,
+        "brief": _brief(getattr(tool, "result", "")),
+    }
+
+
+def _views_json(calls: list[dict[str, Any]]) -> str:
+    """The rows worth keeping: a call that never finished has no result to show."""
+    finished = [call for call in calls if call.get("state") != "running"]
+    return json.dumps(finished, ensure_ascii=False) if finished else ""
+
+
+def _history_views(item: Any, row_id: str) -> Accrete | None:
+    raw = getattr(item, "views", "")
+    if not raw:
+        return None
+    try:
+        rows = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(rows, list):
+        return None
+    nodes = [
+        _tool_node(dict(row), f"{row_id}-tool-{index}")
+        for index, row in enumerate(rows)
+        if isinstance(row, dict)
+    ]
+    # A `tiles` node draws a *slot*; these rows are static, so they sit in a plain frame.
+    return h.frame(*nodes, id=f"{row_id}-views", grid={"gap": "2px"}) if nodes else None
 
 
 def _bind_messages(ctx: Context, chat: Chat) -> Any:
@@ -273,12 +353,12 @@ def launch(coro: Any) -> Any:
     return asyncio.ensure_future(coro)
 
 
-def _save(ctx: Context, chat: Chat, role: str, text: str) -> None:
+def _save(ctx: Context, chat: Chat, role: str, text: str, *, views: str = "") -> None:
     """Persist one message; a storage failure stays a chat failure, not a lost turn."""
     if not text or settings.channel_store is None or not ctx.user or not chat.session_id:
         return
     try:
-        settings.channel_store.append(chat.session_id, ctx.user, role, text)
+        settings.channel_store.append(chat.session_id, ctx.user, role, text, views)
     except Exception:
         return
     if settings.channel_refresh is not None:
@@ -326,6 +406,7 @@ def _fail(
     failure: Exception,
     pieces: list[str],
     seq: int,
+    calls: list[dict[str, Any]],
 ) -> None:
     """A failed turn: the page gets a card, the server log gets the same turn number, so a row and
     its log line match without guessing."""
@@ -345,10 +426,10 @@ def _fail(
         (ctx.slot / "status").set(h.text(f"出错：{type(failure).__name__} · 第 {seq} 轮 · 可以再发一条"))
     partial = "".join(pieces)
     text = f"{partial}\n\n{detail}" if partial else detail
-    _save(ctx, chat, "assistant", text)
+    _save(ctx, chat, "assistant", text, views=_views_json(calls))
     # The failed turn joins the window too: the next turn's context says the model broke, and a page
     # without a store still renders the row from `chat.turns`.
-    chat.record("assistant", text)
+    chat.record("assistant", text, _views_json(calls))
     chat.live = None
     _refresh_messages(ctx, chat)
 
@@ -362,10 +443,26 @@ async def stream(
 ) -> None:
     pieces: list[str] = []
     failure: Exception | None = None
+    views = ctx.slot(f"reply.{seq}.views")
+    calls: list[dict[str, Any]] = []
     try:
         async for item in chat.model.reply(context):
             if chat.stop.is_set():
                 break
+            if isinstance(item, ToolCallStartedEvent):
+                calls.append(_tool_data(item.tool, "running"))
+                views.append(_tool_node(calls[-1], _tool_row(seq, len(calls) - 1)))
+                continue
+            if isinstance(item, ToolCallCompletedEvent):
+                if not calls:
+                    calls.append(_tool_data(item.tool, "running"))
+                index = len(calls) - 1
+                state = "error" if getattr(item, "is_error", False) else "ok"
+                calls[index] = _tool_data(item.tool, state)
+                # The finished call replaces its started row at the same id: one row per call.
+                views.remove(_tool_row(seq, index))
+                views.append(_tool_node(calls[index], _tool_row(seq, index)))
+                continue
             if not isinstance(item, str):
                 continue
             pieces.append(item)
@@ -381,7 +478,7 @@ async def stream(
 
     slots = ctx.slot
     if failure is not None:
-        _fail(ctx, chat, reply, failure, pieces, seq)
+        _fail(ctx, chat, reply, failure, pieces, seq, calls)
         return
     if chat.stop.is_set():
         log_event(
@@ -394,12 +491,13 @@ async def stream(
         with ctx.turn():
             reply.patch(TEXT_VALUE, " ⏹", op="append")
             (slots / "status").set(h.text(f"已停止 · {chat.total} 轮"))
-        _save(ctx, chat, "assistant", "".join(pieces) + " ⏹")
+        _save(ctx, chat, "assistant", "".join(pieces) + " ⏹", views=_views_json(calls))
+        chat.record("assistant", "".join(pieces) + " ⏹", _views_json(calls))
         chat.live = None
         _refresh_messages(ctx, chat)
         return
-    chat.record("assistant", "".join(pieces))
-    _save(ctx, chat, "assistant", "".join(pieces))
+    chat.record("assistant", "".join(pieces), _views_json(calls))
+    _save(ctx, chat, "assistant", "".join(pieces), views=_views_json(calls))
     chat.live = None
     _refresh_messages(ctx, chat)
     (slots / "status").set(h.text(chat.status()))

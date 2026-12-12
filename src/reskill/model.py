@@ -15,17 +15,22 @@ from .core.config import AgentConfig, LLMConfig
 from .core.config import settings as core_settings
 from .core.context import AgentContext
 from .core.engine import create_agent
-from .core.events import RunContentEvent
+from .core.events import RunContentEvent, ToolCallCompletedEvent, ToolCallStartedEvent
 
 __all__ = ["ReskillModel", "Turn"]
 
 
 @dataclass(frozen=True)
 class Turn:
-    """One message the page shows and the model may need to see again."""
+    """One message the page shows and the model may need to see again.
+
+    `views` is the same data envelope `ChannelMessage` carries (tool rows, JSON); the model never
+    reads it — it exists so a page without a store still draws the rows it streamed.
+    """
 
     role: str
     text: str
+    views: str = ""
 
 
 def _transcript(turns: list[Turn]) -> str:
@@ -78,8 +83,13 @@ class ReskillModel:
         """Attach the per-turn skill runtime (`ctx.send_ui` and blocking forms)."""
         self.runtime = runtime
 
-    async def reply(self, context: list[Turn]) -> AsyncIterator[str]:
-        """Yield assistant text chunks."""
+    async def reply(self, context: list[Turn]) -> AsyncIterator[Any]:
+        """Yield assistant text chunks, and tool-call events between them.
+
+        The tool events carry the same objects the engine built (`tool_name`, `tool_args`, `result`,
+        `is_error`); the chat page renders them as status rows. Handing them over as objects rather
+        than pre-made nodes keeps this layer ignorant of the UI.
+        """
         if not context or context[-1].role != "user":
             return
         prompt = context[-1].text
@@ -101,3 +111,5 @@ class ReskillModel:
         async for event in agent.arun(prompt, user_id=self.user_id, session_id=self.session_id):
             if isinstance(event, RunContentEvent) and event.content:
                 yield event.content
+            elif isinstance(event, (ToolCallStartedEvent, ToolCallCompletedEvent)):
+                yield event

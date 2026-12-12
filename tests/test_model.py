@@ -3,8 +3,14 @@
 from __future__ import annotations
 
 import unittest
+from types import SimpleNamespace
 
-from reskill.core.events import RunCompletedEvent, RunContentEvent
+from reskill.core.events import (
+    RunCompletedEvent,
+    RunContentEvent,
+    ToolCallCompletedEvent,
+    ToolCallStartedEvent,
+)
 from reskill.model import ReskillModel, Turn
 
 
@@ -52,6 +58,21 @@ class TestReskillModel(unittest.IsolatedAsyncioTestCase):
         self.assertIn("user: one", agent.prompts[0])
         self.assertIn("assistant: two", agent.prompts[0])
         self.assertTrue(agent.prompts[0].endswith("user: three"))
+
+    async def test_tool_events_are_forwarded_between_chunks(self) -> None:
+        started = ToolCallStartedEvent(tool=SimpleNamespace(tool_name="search", tool_args={"q": "x"}))
+        completed = ToolCallCompletedEvent(
+            tool=SimpleNamespace(tool_name="search", tool_args={"q": "x"}, result="ok", is_error=False)
+        )
+        agent = FakeAgent(RunContentEvent("先"), started, completed, RunContentEvent("后"))
+        model = ReskillModel(factory=lambda **kwargs: agent, include_history=False)
+        items = [item async for item in model.reply([Turn("user", "hi")])]
+        self.assertEqual(
+            [type(item) for item in items],
+            [str, ToolCallStartedEvent, ToolCallCompletedEvent, str],
+        )
+        self.assertEqual(items[0], "先")
+        self.assertEqual(items[-1], "后")
 
     async def test_the_last_turn_must_be_the_user(self) -> None:
         model = ReskillModel(factory=lambda **kwargs: FakeAgent(), include_history=False)
