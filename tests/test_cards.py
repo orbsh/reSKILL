@@ -1,0 +1,68 @@
+"""Cards: the views a skill draws that outlive the turn."""
+
+from __future__ import annotations
+
+import json
+import unittest
+
+from reflux.sdk import dump
+
+from reskill.app import build_app
+from reskill.chat import Chat, _history_views, _views_json
+from reskill.model import Turn
+from reskill.skill_runtime import ChatSkillRuntime
+from tests.fakes import FakeDevice
+
+
+class TestCards(unittest.TestCase):
+    def setUp(self) -> None:
+        app = build_app(auth=False)
+        device = FakeDevice(path="/chat", app=app)
+        device.draw()
+        ctx = app.context(device)
+        self.views = ctx.slot("reply.1.views")
+        self.cards: list[dict] = []
+        self.runtime = ChatSkillRuntime(ctx, self.views, record=self.cards.append)
+
+    def test_show_table_draws_rows_and_keeps_the_data(self) -> None:
+        node = self.runtime.show_table(["地区", "销量"], [["华东", "120"]], title="销售")
+        self.assertEqual(
+            self.cards,
+            [{"kind": "table", "title": "销售", "fields": ["地区", "销量"], "rows": [["华东", "120"]]}],
+        )
+        text = json.dumps(dump(node), ensure_ascii=False)
+        for piece in ("销售", "地区", "销量", "华东", "120"):
+            self.assertIn(piece, text)
+
+    def test_show_chart_keeps_the_spec(self) -> None:
+        spec = {"type": "interval", "data": [{"k": "A", "v": 1}], "encode": {"x": "k", "y": "v"}}
+        self.runtime.show_chart(spec, title="图表")
+        self.assertEqual(self.cards[0]["kind"], "chart")
+        self.assertEqual(self.cards[0]["spec"], spec)
+
+    def test_the_envelope_carries_tool_rows_and_cards(self) -> None:
+        self.runtime.show_table(["a"], [["1"]])
+        chat = Chat(model=None)
+        chat.cards = self.cards
+        calls = [
+            {"label": "search", "state": "ok", "brief": "3"},
+            {"label": "slow", "state": "running", "brief": ""},
+        ]
+        rows = json.loads(_views_json(chat, calls))
+        self.assertEqual([row.get("label") for row in rows], ["search", None])
+        self.assertEqual(rows[-1]["kind"], "table")
+
+    def test_history_redraws_cards_and_skips_unknown_kinds(self) -> None:
+        chat = Chat(model=None)
+        chat.cards = [
+            {"kind": "table", "title": "", "fields": ["a"], "rows": [["1"]]},
+            {"kind": "chart", "title": "", "spec": {"type": "interval"}, "height": "260px"},
+            {"kind": "mystery"},
+        ]
+        turn = Turn("assistant", "x", _views_json(chat, []))
+        node = _history_views(turn, "m1")
+        assert node is not None
+        text = json.dumps(dump(node), ensure_ascii=False).replace(" ", "")
+        self.assertIn('"type":"addon"', text)
+        self.assertIn("a", text)
+        self.assertNotIn("mystery", text)

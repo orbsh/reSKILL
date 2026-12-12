@@ -19,6 +19,7 @@ from reflux.sdk import h
 from reflux.sdk.types import Accrete
 from reflux.slots import Slot
 
+from .cards import card_node
 from .channel import ChannelMessage, ChannelStore
 from .core.events import ToolCallCompletedEvent, ToolCallStartedEvent
 from .ingress import ingress
@@ -84,6 +85,9 @@ class Chat:
     task: Any = None
     messages: Any = None
     live: Live | None = None
+    # Cards this turn's skill drew (`show_table`/`show_chart`): their data rides into the message so
+    # history redraws them; the nodes themselves are never stored.
+    cards: list[dict[str, Any]] = field(default_factory=list)
 
     def record(self, role: str, text: str, views: str = "") -> Turn:
         turn = Turn(role, text, views)
@@ -250,10 +254,14 @@ def _tool_data(tool: Any, state: str) -> dict[str, Any]:
     }
 
 
-def _views_json(calls: list[dict[str, Any]]) -> str:
-    """The rows worth keeping: a call that never finished has no result to show."""
+def _views_json(chat: Chat, calls: list[dict[str, Any]]) -> str:
+    """What the message keeps: finished tool calls, then the cards the skill drew.
+
+    A card is data (`kind` plus what that kind needs), so history redraws it with the running build.
+    """
     finished = [call for call in calls if call.get("state") != "running"]
-    return json.dumps(finished, ensure_ascii=False) if finished else ""
+    rows = finished + list(chat.cards)
+    return json.dumps(rows, ensure_ascii=False) if rows else ""
 
 
 def _history_views(item: Any, row_id: str) -> Accrete | None:
@@ -266,11 +274,16 @@ def _history_views(item: Any, row_id: str) -> Accrete | None:
         return None
     if not isinstance(rows, list):
         return None
-    nodes = [
-        _tool_node(dict(row), f"{row_id}-tool-{index}")
-        for index, row in enumerate(rows)
-        if isinstance(row, dict)
-    ]
+    nodes: list[Accrete] = []
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            continue
+        if row.get("kind"):
+            card = card_node(row, id=f"{row_id}-card-{index}")
+            if card is not None:
+                nodes.append(card)
+        else:
+            nodes.append(_tool_node(row, f"{row_id}-tool-{index}"))
     # A `tiles` node draws a *slot*; these rows are static, so they sit in a plain frame.
     return h.frame(*nodes, id=f"{row_id}-views", grid={"gap": "2px"}) if nodes else None
 
@@ -385,6 +398,7 @@ async def send(ctx: Context, chat: Chat, text: str) -> None:
     chat.stop.clear()
     chat.seq += 1
     seq = chat.seq
+    chat.cards = []
     chat.record("user", text)
     _save(ctx, chat, "user", text)
     context = list(chat.turns)
@@ -395,7 +409,7 @@ async def send(ctx: Context, chat: Chat, text: str) -> None:
     # binding lives exactly as long as the turn does.
     ingress.bind(ctx.user or "", session_id_for(ctx), seq, views)
     if hasattr(chat.model, "bind_runtime"):
-        chat.model.bind_runtime(ChatSkillRuntime(ctx, views))
+        chat.model.bind_runtime(ChatSkillRuntime(ctx, views, record=chat.cards.append))
     with ctx.turn():
         reply.set(h.text(""))
         _refresh_messages(ctx, chat)
@@ -430,10 +444,10 @@ def _fail(
         (ctx.slot / "status").set(h.text(f"出错：{type(failure).__name__} · 第 {seq} 轮 · 可以再发一条"))
     partial = "".join(pieces)
     text = f"{partial}\n\n{detail}" if partial else detail
-    _save(ctx, chat, "assistant", text, views=_views_json(calls))
+    _save(ctx, chat, "assistant", text, views=_views_json(chat, calls))
     # The failed turn joins the window too: the next turn's context says the model broke, and a page
     # without a store still renders the row from `chat.turns`.
-    chat.record("assistant", text, _views_json(calls))
+    chat.record("assistant", text, _views_json(chat, calls))
     chat.live = None
     _refresh_messages(ctx, chat)
 
@@ -496,13 +510,13 @@ async def stream(
         with ctx.turn():
             reply.patch(TEXT_VALUE, " ⏹", op="append")
             (slots / "status").set(h.text(f"已停止 · {chat.total} 轮"))
-        _save(ctx, chat, "assistant", "".join(pieces) + " ⏹", views=_views_json(calls))
-        chat.record("assistant", "".join(pieces) + " ⏹", _views_json(calls))
+        _save(ctx, chat, "assistant", "".join(pieces) + " ⏹", views=_views_json(chat, calls))
+        chat.record("assistant", "".join(pieces) + " ⏹", _views_json(chat, calls))
         chat.live = None
         _refresh_messages(ctx, chat)
         return
-    chat.record("assistant", "".join(pieces), _views_json(calls))
-    _save(ctx, chat, "assistant", "".join(pieces), views=_views_json(calls))
+    chat.record("assistant", "".join(pieces), _views_json(chat, calls))
+    _save(ctx, chat, "assistant", "".join(pieces), views=_views_json(chat, calls))
     chat.live = None
     _refresh_messages(ctx, chat)
     (slots / "status").set(h.text(chat.status()))

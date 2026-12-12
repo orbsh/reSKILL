@@ -18,6 +18,8 @@ from uuid import uuid4
 
 from reflux.sdk import dump, h
 
+from .cards import card_node
+
 __all__ = ["ChatSkillRuntime", "UISubmitTimeoutError"]
 
 
@@ -75,10 +77,12 @@ class ChatSkillRuntime:
     awaited, so the user sees the form while the tool thread is parked.
     """
 
-    def __init__(self, ctx: Any, views: Any, *, timeout: float = 300.0) -> None:
+    def __init__(self, ctx: Any, views: Any, *, timeout: float = 300.0, record: Any = None) -> None:
         self.ctx = ctx
         self.views = views
         self.timeout = timeout
+        # Where a card's data goes: the message's `views` envelope, so history can redraw it.
+        self.record = record if record is not None else (lambda card: None)
 
     def send_ui(
         self,
@@ -97,6 +101,31 @@ class ChatSkillRuntime:
             self.views.append(node)
             sent.append(node)
         return sent[0] if len(sent) == 1 else sent
+
+    def show_table(self, fields: Any, rows: Any, *, title: str = "") -> Any:
+        """Draw a table and keep it: the data goes into the message, the node into the turn."""
+        card = {
+            "kind": "table",
+            "title": str(title or ""),
+            "fields": [str(field) for field in fields or []],
+            "rows": [[str(cell) for cell in row] for row in rows or []],
+        }
+        return self.show_card(card)
+
+    def show_chart(self, spec: dict[str, Any], *, title: str = "", height: str = "260px") -> Any:
+        """Draw a g2chart and keep it: the spec is the data (the host CBOR-encodes it for the module)."""
+        return self.show_card(
+            {"kind": "chart", "title": str(title or ""), "spec": dict(spec or {}), "height": str(height)}
+        )
+
+    def show_card(self, card: dict[str, Any]) -> Any:
+        """Record the card, then draw it — this turn and history go through the same builder."""
+        self.record(card)
+        node = card_node(card)
+        if node is None:
+            raise ValueError(f"unknown card kind: {card.get('kind')!r}")
+        self.views.append(node)
+        return node
 
     def wait_ui(
         self,
