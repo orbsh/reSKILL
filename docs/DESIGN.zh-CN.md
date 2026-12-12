@@ -217,7 +217,7 @@ async def login(ctx, credentials, mode):
 
 没有任何东西要求技能必须异步：同步技能被用户、被自己的任务、或被一个子进程挡住，挡住的是一个 worker 线程，不是服务器；当等待是 I/O 密集、停住线程是浪费时，才选异步方法。
 
-卡片是值得留下的视图。技能用 `show_table(fields, rows)` 或 `show_chart(spec)`（`reskill/skills/runtime.py`）画一张；runtime 把节点加进本轮，同时把卡片的**数据**记进消息的 `views` 信封（`{"kind": "table", "fields", "rows"}`、`{"kind": "chart", "spec"}`）。历史用这份数据重建节点（`cards.py`），所以卡片不靠存节点也能活过这一轮：表格是 grid 里的 entry——`tiles` 画的是 slot，而卡片必须在没有 slot 时也能活——图表是 g2chart addon，spec 就是它的 data（宿主把它编码成 CBOR）。本构建不认识的 kind 直接跳过，不报错，旧消息才能遇到新构建。
+卡片是值得留下的视图。技能用 `show_table(fields, rows)`、`show_chart(spec)` 或 `show_image(src)`（`reskill/skills/runtime.py`）画一张；runtime 把节点加进本轮，同时把卡片的**数据**记进消息的 `views` 信封（`{"kind": "table", "fields", "rows"}`、`{"kind": "chart", "spec"}`、`{"kind": "image", "src", "alt"}`）。历史用这份数据重建节点（`cards.py`），所以卡片不靠存节点也能活过这一轮：表格是 grid 里的 entry——`tiles` 画的是 slot，而卡片必须在没有 slot 时也能活——图表是 g2chart addon，spec 就是它的 data（宿主把它编码成 CBOR），图片是 `h.image`，按 URL 或 data URI。本构建不认识的 kind 直接跳过，不报错，旧消息才能遇到新构建。
 
 ## 9. 数据
 
