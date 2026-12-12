@@ -210,12 +210,12 @@ async def login(ctx, credentials, mode):
 
 技能脚本是子进程，不能直接调用 reflux 的 Python 对象。两条路径：
 
-- **进程内（Python 技能）**：`self.ctx.send_ui(...)` 把视图节点加进 assistant 行，`self.ctx.wait_ui(...)` 发一个表单并停住，直到提交。两者都是普通同步调用，这正是要点：技能函数体从上往下读。tool 跑在 worker 线程（`asyncio.to_thread`），`wait_ui` 用 `Future.result(timeout)` 停住的是那个线程，槽写入走 device 的有界出站队列与它的 writer 线程——技能在等人时，event loop 照常服务其它请求。
-- **子进程（classic/脚本技能）**：只返回数据。如果它必须在 tool call 还开着时往页面上写节点，就 POST 到内部 ingress（reflux `app.mount`），写明 user/session（以及 turn 或 island key）——这是一次同步请求，回复就是写入结果；技能侧同样同步。
+- **进程内（Python 技能）**：`self.ctx.send_ui(...)` 把视图节点加进 assistant 行，`self.ctx.wait_ui(...)` 发一个表单并停住，直到提交。方法可以是普通函数，也可以是协程：普通函数跑在 worker 线程（`asyncio.to_thread`），`wait_ui` 用 `Future.result(timeout)` 停住那个线程；协程由调用它的 loop 直接 await，等待期间不占线程，改用 `await ctx.wait_ui_async(...)`——`wait_ui` 在 loop 线程上会直接报错，而不是把其它请求一起停住。两种形态的槽写入都走 device 的有界出站队列与它的 writer 线程。
+- **子进程（classic/脚本技能）**：只返回数据；如果它必须在 tool call 还开着时往页面上写节点，就 POST 到 `/internal/views`（在 `reskill/app.py` 挂载），写明 user/session/turn。路由由每个 app 生成的 token 守卫，追加前先按 wire 类型校验每个节点，而且只写当前绑定着的 turn：`chat.send` 把 `(user, session, turn)` 绑到该轮的视图槽，`stream` 在 `finally` 里解绑，所以结束的轮次拒绝写入。请求是同步的——回复说明写了几个节点——技能侧在这里同样同步。
 
 技能不能在 tool 方法里直接调用 `h.island`：那里没有页面绘制，也没有 delivery。`send_ui`/`wait_ui` 是它在进程内的对应物。
 
-内部 ingress 不是兼容 API，不承诺形状稳定；它只用来跨进程边界，而且只在子进程技能确实需要时才加。设计里没有任何一处要求技能是异步的：一个技能被用户、被自己的任务、或被一个子进程挡住，挡住的是一个 worker 线程，不是服务器。
+没有任何东西要求技能必须异步：同步技能被用户、被自己的任务、或被一个子进程挡住，挡住的是一个 worker 线程，不是服务器；当等待是 I/O 密集、停住线程是浪费时，才选异步方法。
 
 ## 9. 数据
 
