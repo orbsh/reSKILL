@@ -15,6 +15,9 @@ from typing import Any
 
 import structlog
 from pydantic import BaseModel, Field
+from reflux import Context
+from reflux.sdk import h
+from reflux.sdk.types import Accrete
 
 from reskill.extensions.skills_tree.provider import DEFAULT_PRUNE, SkillsTreeProvider
 from reskill.skills import (
@@ -22,9 +25,11 @@ from reskill.skills import (
     PythonSkillFormat,
     available_formats,
 )
-from reskill.skills.access import visible_names
+from reskill.skills.access import visible_names, visible_names_blocking
 
 logger = structlog.get_logger(__name__)
+
+BODY_LIMIT = 20000
 
 
 class SkillsTreeConfig(BaseModel):
@@ -124,3 +129,110 @@ def register(api) -> None:
         specs = await asyncio.to_thread(provider.catalog)
         allowed = await visible_names(ctx, specs, hooks=api.app.hooks)
         return provider.tool_specs(agent, allowed)
+
+    # ── the read-only pages: the catalog as a tree, one skill's body behind a click ──────────
+    def visible(ctx: Context) -> list:
+        """The catalog this request may see. Page handlers run off the loop, so the filter is the
+        blocking bridge — a broken permission backend raises instead of opening the catalog."""
+        specs = provider.catalog()
+        allowed = visible_names_blocking(ctx, specs, hooks=api.app.hooks)
+        return [spec for spec in specs if spec.name in allowed]
+
+    def nav(scope: Any, props: dict[str, Any]) -> Accrete:
+        ctx = scope.ctx
+        return h.loom(
+            h.button("技能"),
+            sink=lambda _value: ctx.go("/skills"),
+            submit=["button"],
+            id="nav-skills",
+        )
+
+    def rows(ctx: Context, specs: list) -> list[Accrete]:
+        """Indented rows: a segment with no skill of its own is a muted branch, not a link."""
+        names = sorted({spec.name.strip("/") for spec in specs})
+        own = set(names)
+        seen: set[str] = set()
+        out: list[Accrete] = []
+        for name in names:
+            parts = name.split("/")
+            for depth in range(1, len(parts)):
+                prefix = "/".join(parts[:depth])
+                if prefix in seen or prefix in own:
+                    continue
+                seen.add(prefix)
+                out.append(
+                    h.text(
+                        "\u3000" * (depth - 1) + parts[depth - 1],
+                        variant="muted",
+                        id=f"skill-branch-{prefix.replace('/', '-')}",
+                    )
+                )
+            if name in seen:
+                continue
+            seen.add(name)
+            out.append(
+                h.loom(
+                    h.text("\u3000" * (len(parts) - 1), variant="muted"),
+                    h.button(parts[-1]),
+                    sink=lambda _value, target=name, c=ctx: c.go(f"/skills/{target}"),
+                    submit=["button"],
+                    id=f"skill-{name.replace('/', '-')}",
+                )
+            )
+        return out
+
+    def index(ctx: Context, match: Any) -> Accrete:
+        specs = visible(ctx)
+        body = rows(ctx, specs) if specs else [h.text("还没有可见的技能", variant="muted")]
+        return h.frame(
+            h.text("技能", variant="heading-1"),
+            h.text(f"{len(specs)} 个可见技能，点名字看正文（只读）", variant="muted"),
+            *body,
+            id="skills-page",
+            grid={"gap": "4px"},
+        )
+
+    def detail(ctx: Context, match: Any) -> Accrete:
+        name = str(match.params.get("name") or "").strip("/")
+        specs = visible(ctx)
+        spec = next((item for item in specs if item.name == name), None)
+        back = h.loom(
+            h.button("返回"),
+            sink=lambda _value: ctx.go("/skills"),
+            submit=["button"],
+            id="skill-back",
+        )
+        if spec is None:
+            return h.frame(
+                h.text("没有这个技能", variant="heading-1"),
+                h.text(name or "（空名字）", variant="muted"),
+                back,
+                id="skill-page",
+                grid={"gap": "8px"},
+            )
+        try:
+            text = provider.load(name, "instructions")
+        except Exception as exc:  # noqa: BLE001 - a broken skill file is an answer on the page, not a crash
+            text = f"读不出正文：{exc}"
+        if len(text) > BODY_LIMIT:
+            text = text[:BODY_LIMIT] + f"\n\n…（截断：共 {len(text)} 字，这里显示前 {BODY_LIMIT} 字）"
+        return h.frame(
+            h.text(spec.name, variant="heading-1"),
+            h.text(spec.description or "（没有描述）", variant="muted"),
+            h.text(
+                f"格式 {spec.format} · reference {len(spec.references)} · 脚本 {len(spec.scripts)}",
+                variant="muted",
+            ),
+            h.frame(
+                h.text(text),
+                id="skill-body",
+                style={"white-space": "pre-wrap", "overflow": "auto"},
+            ),
+            back,
+            id="skill-page",
+            grid={"gap": "8px"},
+        )
+
+    api.region("nav", key="skills")(nav)
+    api.page("/skills", title="技能", auth=True)(index)
+    api.page("/skills/{name:path}", title="技能", auth=True)(detail)

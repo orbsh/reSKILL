@@ -16,6 +16,7 @@ from reskill.core.ext.skill import SkillSpec
 __all__ = [
     "SkillPermissionStore",
     "visible_names",
+    "visible_names_blocking",
 ]
 
 
@@ -64,6 +65,36 @@ async def visible_names(
         propagate=(Exception,),
     )
     names = {spec.name for spec in skills}
+    for result in results:
+        if result is not None:
+            names &= {str(name) for name in result}
+    return names
+
+
+def visible_names_blocking(
+    context: Any | None,
+    skills: list[SkillSpec],
+    *,
+    hooks: Any = None,
+    timeout: float = 10.0,
+) -> set[str]:
+    """`visible_names` for a synchronous caller — a page handler runs off the loop thread.
+
+    Same rule, same failure mode: `propagate=(Exception,)` means a broken permission backend raises
+    instead of quietly opening the catalog. The bridge refuses to run on the loop thread, so this is
+    only for handlers the framework already moved off it.
+    """
+
+    names = {spec.name for spec in skills}
+    if hooks is None:
+        return names
+    results = hooks.dispatch_blocking(
+        "skill.filter",
+        context,
+        list(skills),
+        timeout=timeout,
+        propagate=(Exception,),
+    )
     for result in results:
         if result is not None:
             names &= {str(name) for name in result}

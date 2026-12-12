@@ -79,7 +79,7 @@ Acceptance: all four old block kinds have migration samples; new skills no longe
 ## P4 — history, skills, and admin pages
 
 - [x] Session list, rename, and delete (direct calls to the history extension) — 2026-12-12: the list and "＋ 新对话" were already there; a row now carries ✎ (an inline rename form) and ✕ (an inline delete confirmation), both closure sinks that redraw the layout island through `channel_refresh`; `ChannelStore.rename/delete` in both backends, with the messages removed before the channel (no cascade in the schema)
-- [ ] Skill tree/detail pages (read-only first)
+- [x] Skill tree/detail pages (read-only first) — 2026-12-12: `/skills` lists the visible catalog as an indented tree (a branch segment without a skill of its own is a muted row) and `nav-skills` sits in the header; `/skills/{name:path}` reads `SKILL.md` through `provider.load(name, "instructions")` with a 20 000-char cap. Page handlers are synchronous (reflux calls them off the loop), so the filter crosses with `visible_names_blocking` — the blocking bridge now carries `propagate`, so a broken permission backend raises instead of opening the catalog
 - [ ] Internal ingress: asynchronous updates from skill subprocesses to chat islands (on demand)
 - [ ] Error logs associated with turns
 - [x] Remove FastAPI `server/`, SSE/WS formatters, and the old push manager — 2026-12-11: there is no `src/reskill/server/`, `pyproject.toml` names no fastapi/starlette/uvicorn, and nothing imports `reskill.server` (the acceptance line below holds)
