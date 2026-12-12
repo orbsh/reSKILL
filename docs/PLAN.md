@@ -92,10 +92,10 @@ Acceptance: reSKILL imports neither FastAPI nor Starlette; all old HTTP entry po
 - [ ] Data migration command: old `session_message_blocks` → native nodes
 - [ ] Migration dry-run, counts, and failure list
 - [ ] Session/memory invariance checks
-- [ ] Single-process deployment and reverse-proxy documentation
+- [x] Single-process deployment and reverse-proxy documentation — 2026-12-12: `docs/DEPLOY.md` (+ `DEPLOY.zh-CN.md`) written against a real server: `/` and `/static/reflux.js` answer 200, `/ws` upgrades, a GET on `/internal/views` is 405, unknown paths fall back to the page. Covers `--host/--port`, the working directory as the whole state (`.reskill/*.sqlite3`, `.reskill-settings.json`, created on first use), `skills.path`, `SKILLFORGE__*` / `config.kdl` precedence, a systemd unit, and an nginx proxy that refuses `/internal/` — because the allow list reads the socket peer, a same-host proxy is "the loopback" to it. Also: binding the app to 127.0.0.1 is the guarantee, the allow list only repeats it; `X-Forwarded-*` buys nothing; no sub-path deployment
 - [x] Agent/extension code has been physically moved into `reskill/core/` and no longer depends on the `skillforge` package
 - [x] Built-in extensions ship with the package; project `extensions.paths` is searched first, built-ins second, and same-name project extensions override
-- [ ] Rollback documentation: roll back reSKILL only, without touching database memory
+- [x] Rollback documentation: roll back reSKILL only, without touching database memory — 2026-12-12: `docs/DEPLOY.md` §Backup, restore, rollback. The working directory is the whole state, so rollback is stop → switch the code/venv → start; schema changes add columns with defaults (`channel_messages.views`) and an older build reads explicit column names, so it runs against the same database; memory data lives outside this directory and is not touched
 
 Acceptance: run one migration against a copy of the production database; old clients being unusable is expected, and no compatibility switch is provided.
 

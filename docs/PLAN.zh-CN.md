@@ -92,10 +92,10 @@
 - [ ] 数据迁移命令：旧 `session_message_blocks` → 原生节点
 - [ ] 迁移 dry-run、计数、失败清单
 - [ ] 会话/记忆不变性检查
-- [ ] 单进程部署与反向代理说明
+- [x] 单进程部署与反向代理说明 — 2026-12-12：`docs/DEPLOY.md`（+ `DEPLOY.zh-CN.md`）对着真实服务写成：`/` 与 `/static/reflux.js` 返回 200，`/ws` 可升级，`GET /internal/views` 是 405，未知路径回落到页面。覆盖 `--host/--port`、工作目录即全部状态（`.reskill/*.sqlite3`、`.reskill-settings.json`，首次使用时创建）、`skills.path`、`SKILLFORGE__*` / `config.kdl` 的优先级、systemd unit，以及拒绝 `/internal/` 的 nginx 反代——白名单读的是 socket 对端，同机代理在它眼里就是回环。另外写明：绑 127.0.0.1 是硬保证，白名单只是重复它；`X-Forwarded-*` 买不到访问权；不支持子路径部署
 - [x] agent/扩展代码已物理搬入 `reskill/core/`，不依赖 `skillforge` 包
 - [x] 内置扩展随包发布；项目 `extensions.paths` 先查、built-ins 后查，项目同名覆盖
-- [ ] 回滚说明：只回滚 reSKILL，不动数据库记忆
+- [x] 回滚说明：只回滚 reSKILL，不动数据库记忆 — 2026-12-12：`docs/DEPLOY.md` §备份、恢复、回滚。工作目录就是全部状态，回滚 = 停服务 → 切代码/venv → 起服务；schema 变更只加带默认值的列（`channel_messages.views`），旧构建按显式列名读表，能直接跑在同一个库上；记忆数据在别处，不受影响
 
 验收：在生产库副本上完成一次迁移；旧客户端不可用是预期结果，不提供兼容开关。
 
