@@ -24,7 +24,14 @@ class ReportSkill(Skill):
             The rows' total.
         """
         rows: list[tuple[str, int]] = [("华东", 120), ("华南", 95), ("华北", 70)]
-        show_table(["地区", "销量"], [[name, str(value)] for name, value in rows], title=f"销量（{region}）")
+        show_table(
+            [
+                {"key": "地区", "title": "地区", "width": "6rem"},
+                {"key": "销量", "title": "销量", "width": "4rem", "align": "end"},
+            ],
+            [[name, str(value)] for name, value in rows],
+            title=f"销量（{region}）",
+        )
         show_chart(
             {
                 "type": "interval",

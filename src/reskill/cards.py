@@ -19,17 +19,37 @@ __all__ = ["CHART_URL", "card_node", "chart_node", "image_node", "table_node"]
 CHART_URL = "/static/vendor/g2chart/index.js"
 
 
+def _field(spec: Any) -> dict[str, str]:
+    """One column: a plain name, or `{key, title, width, align}` from the card."""
+    if isinstance(spec, str):
+        return {"key": spec, "title": spec}
+    key = str(spec.get("key") or spec.get("title") or "")
+    field = {"key": key, "title": str(spec.get("title") or key)}
+    for name in ("width", "align"):
+        if spec.get(name):
+            field[name] = str(spec[name])
+    return field
+
+
 def table_node(card: dict[str, Any], *, id: str | None = None) -> Any:
-    """Rows of entries in a grid. Static children — `tiles` would need a slot, and a card must survive."""
-    rows: list[Any] = []
-    fields = card.get("fields") or []
-    if fields:
-        rows.append(h.entry(*[h.text(str(field)) for field in fields]))
-    for row in card.get("rows") or []:
-        rows.append(h.entry(*[h.text(str(cell)) for cell in row]))
+    """A `tiles` whose items are the rows and whose columns are the fields.
+
+    `tiles` takes children as items when it has no source (`data-areas.md`), so a stored table is a
+    static `tiles`: the field tracks, the header and the cell projection all still apply, and adding
+    a slot later turns the same shape into a live table.
+    """
+    fields = [_field(spec) for spec in card.get("fields") or []]
+    rows = [
+        h.entry(*[h.text(str(cell), selector=field["key"]) for cell, field in zip(row, fields)])
+        for row in card.get("rows") or []
+    ]
+    table = h.tiles(*rows, fields=fields or None, header={"selector": "hd"} if fields else None)
     title = card.get("title")
-    children = ([h.text(str(title))] if title else []) + rows
-    return h.frame(*children, grid={"gap": "4px"}, id=id)
+    if not title:
+        if id is not None:
+            table.id = id
+        return table
+    return h.frame(h.text(str(title)), table, grid={"gap": "4px"}, id=id)
 
 
 def chart_node(card: dict[str, Any], *, id: str | None = None) -> Any:

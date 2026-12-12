@@ -103,11 +103,15 @@ class ChatSkillRuntime:
         return sent[0] if len(sent) == 1 else sent
 
     def show_table(self, fields: Any, rows: Any, *, title: str = "") -> Any:
-        """Draw a table and keep it: the data goes into the message, the node into the turn."""
+        """Draw a table and keep it: the data goes into the message, the node into the turn.
+
+        A column is a name or `{key, title, width, align}`; the width is a CSS track size and `align`
+        is `start`/`center`/`end`, both passed straight to `tiles.fields`.
+        """
         card = {
             "kind": "table",
             "title": str(title or ""),
-            "fields": [str(field) for field in fields or []],
+            "fields": [spec if isinstance(spec, dict) else str(spec) for spec in fields or []],
             "rows": [[str(cell) for cell in row] for row in rows or []],
         }
         return self.show_card(card)
