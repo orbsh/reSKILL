@@ -63,14 +63,14 @@ Implementation: `AuthFlow` supports `mode=static` and `mode=token`; the packaged
 - [x] Skill RBAC: `skill_filter` renamed `skill_rbac`; roles and upward group inheritance behind the unchanged `skill.filter` hook; `rbac.source` exclusive hook + `rbac_sql` SQLite source; `reskill/masks.py` vocabulary/mask library; `/skill-rbac` admin page (forms; the tree editor waits for fluxen's `tree` node) — 2026-12-10 — see `docs/skill-rbac.md`
 - [x] `/settings` ported to the `picker` colour kind (reflux `3480f65`): the colour branch still called `h.color`, a builder reflux dropped, so the page raised `AttributeError` the moment it was drawn — 2026-12-11, `tests/test_settings_page.py` (the four field shapes plus the whole page drawn over fake slots); `tools/gate_settings.py` then checks the same page in a real browser via `reflux.testing.cdp` (thirteen rows, the colour panel, the uplink written to disk, no console errors)
 - [x] `cgi`: extension-owned CGI/PHP skill format, CGI env + JSON stdin, no PHP runtime management
-- [ ] Markdown messages via `h.text(format="md")`
+- [x] Markdown messages via `h.text(format="md")` — 2026-12-12: answers go through fluxen's GFM path (`crates/ui_core/src/widgets/text.rs`: `TextAttr.format` in `["markdown", "md"]` → `inner_html`), both the live row and the stored one; what the user typed stays literal. Probe: `**粗体**` lands as `<strong>`, a backtick span as `<code>`, root class `text col markdown`
 - [ ] Tool-call status nodes
-- [ ] Form islands (submit, disabled, error, complete)
+- [ ] Form islands — the mechanics are reflux's, not a missing node: an island draws `h.loom(submit=["enter", "button"], sink=...)` over `h.input` / `h.picker` / `h.color`; `sends=1` submits once and then disables its fields (ADR 0032 §5), `sends=0` starts locked, and error/complete are the app drawing other content — the framework has no node state for them. Open: no skill ships such an island yet, and subprocess skills still need the declarative adapter
 - [x] Blocking Python-skill form: `ctx.wait_ui()` emits a form, parks the tool thread on a future, resumes with submitted values
 - [x] Python-skill UI delivery: `ctx.send_ui()` emits views into the assistant row; the return value stays LLM data
-- [ ] Table nodes
-- [ ] Chart canvas islands
-- [ ] Image nodes
+- [ ] Table rows — fluxen folded the table into `tiles` (`1f778c7`, "a table is tiles with columns": `attrs.fields`, `attrs.header` with one or two layers, `entry` as the item — ADR 0031 §4, ADR 0035). A reSKILL table is `h.tiles(..., fields=[...], header=...)` over a slot; nothing is missing upstream, the app has no producer
+- [ ] Charts — fluxen's chart is an `addon` module (`assets/modules/g2chart`, ADR 0051/0053/0056), not a node type; a reSKILL chart is `h.addon(url=..., data=...)`. The app has no producer
+- [ ] Image nodes — `h.image(...)` exists (accrete `Image`, `crates/ui_core/src/widgets/image.rs`); the app has no producer (old blocks are the only source)
 - [ ] Old block → node migrator
 - [x] Read-only rendering of historical messages
 
