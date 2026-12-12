@@ -211,7 +211,7 @@ async def login(ctx, credentials, mode):
 技能脚本是子进程，不能直接调用 reflux 的 Python 对象。两条路径：
 
 - **进程内（Python 技能）**：`self.ctx.send_ui(...)` 把视图节点加进 assistant 行，`self.ctx.wait_ui(...)` 发一个表单并停住，直到提交。方法可以是普通函数，也可以是协程：普通函数跑在 worker 线程（`asyncio.to_thread`），`wait_ui` 用 `Future.result(timeout)` 停住那个线程；协程由调用它的 loop 直接 await，等待期间不占线程，改用 `await ctx.wait_ui_async(...)`——`wait_ui` 在 loop 线程上会直接报错，而不是把其它请求一起停住。两种形态的槽写入都走 device 的有界出站队列与它的 writer 线程。
-- **子进程（classic/脚本技能）**：只返回数据；如果它必须在 tool call 还开着时往页面上写节点，就 POST 到 `/internal/views`（在 `reskill/app.py` 挂载），写明 user/session/turn。路由由每个 app 生成的 token 守卫，追加前先按 wire 类型校验每个节点，而且只写当前绑定着的 turn：`chat.send` 把 `(user, session, turn)` 绑到该轮的视图槽，`stream` 在 `finally` 里解绑，所以结束的轮次拒绝写入。请求是同步的——回复说明写了几个节点——技能侧在这里同样同步。
+- **子进程（classic/脚本技能）**：只返回数据；如果它必须在 tool call 还开着时往页面上写节点，就 POST 到 `/internal/views`（在 `reskill/app.py` 挂载），写明 user/session/turn。内部前缀（`/internal/*`，将来有 `/admin/*` 也一样）只答白名单上的对端——默认只有回环，用 `RESKILL_INGRESS_ALLOW`（地址或 CIDR）放宽——检查读的是 `Request.peer`，socket 自己的地址，转发头换不来访问权；读不出对端就拒绝。每个节点追加前按 wire 类型校验，而且只写当前绑定着的 turn：`chat.send` 把 `(user, session, turn)` 绑到该轮的视图槽，`stream` 在 `finally` 里解绑，所以结束的轮次拒绝写入。请求是同步的——回复说明写了几个节点——技能侧在这里同样同步。
 
 技能不能在 tool 方法里直接调用 `h.island`：那里没有页面绘制，也没有 delivery。`send_ui`/`wait_ui` 是它在进程内的对应物。
 

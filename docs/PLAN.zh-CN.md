@@ -80,7 +80,7 @@
 
 - [ ] 会话列表、重命名、删除（直接调用 history 扩展）
 - [ ] 技能树/技能详情页面（只读优先）
-- [x] 内部 ingress：子进程技能在 tool call 还开着时按 user/session 写节点 — 2026-12-12：`POST /internal/views`（`reskill/ingress.py`，在 `build_app` 里挂载），每个 app 一个 `Bearer` token；`chat.send` 把 `(user, session, turn)` 绑到该轮视图槽，`stream` 在 `finally` 解绑，结束的轮次拒绝写入。每个节点追加前经 `reflux.sdk.parse` 校验；方法/token/body 不对分别答 405/401/400。技能执行：协程方法由调用方 loop 直接 await（等待时不占线程），普通方法仍走 `asyncio.to_thread`；`wait_ui` 在 loop 线程上报错，`await ctx.wait_ui_async(...)` 是它的对应物。测试：`tests/test_ingress.py`（9 例，含一次真 aiohttp 服务），以及 `tests/test_skills.py` / `tests/test_skill_runtime.py` 里的 async 用例
+- [x] 内部 ingress：子进程技能在 tool call 还开着时按 user/session 写节点 — 2026-12-12：`POST /internal/views`（`reskill/ingress.py`，在 `build_app` 里挂载）。内部前缀只答白名单上的对端——默认只有回环，`RESKILL_INGRESS_ALLOW` 用地址或 CIDR 放宽，`internal_only` 是将来 `/admin/*` 共用的守卫——检查读 `Request.peer`（socket 地址），转发头换不来访问权，读不出对端就拒绝；`chat.send` 把 `(user, session, turn)` 绑到该轮视图槽，`stream` 在 `finally` 解绑，结束的轮次拒绝写入。每个节点追加前经 `reflux.sdk.parse` 校验；方法/body 不对答 405/400。技能执行：协程方法由调用方 loop 直接 await（等待时不占线程），普通方法仍走 `asyncio.to_thread`；`wait_ui` 在 loop 线程上报错，`await ctx.wait_ui_async(...)` 是它的对应物。测试：`tests/test_ingress.py`（11 例，含一次真 aiohttp 服务），以及 `tests/test_skills.py` / `tests/test_skill_runtime.py` 里的 async 用例
 - [ ] 错误日志与 turn 关联
 - [ ] 删除 FastAPI `server/`、SSE/WS formatter、旧 push manager
 - [ ] 更新 SkillForge 文档中指向旧服务面的内容
@@ -104,7 +104,7 @@
 - reflux island 生命周期若不能可靠释放，聊天长会话会累积 cells/views；P0 必须先证明释放。
 - `@app.page` 保留但只做路由，是否再拆出显式 `Route` 对象，等 island 落地后再判断。
 - 认证凭据入口：如果必须从 header 读取而不是登录表单/query，需要在 reflux 增加受控的 request context；否则不做。
-- 子进程技能通过 `/internal/views` 写页面（2026-12-12 落地）；仍未决的是 runner 把 token 交给脚本、以及声明式 `view` 表单适配，不是路由本身。
+- 子进程技能通过 `/internal/views` 写页面（2026-12-12 落地）；仍未决的是 runner 告诉脚本 base URL、以及声明式 `view` 表单适配，不是路由本身或它的白名单。
 - markdown 内的代码高亮、表格嵌套等能力受 fluxen 渲染器限制；遇到缺口记到 reflux/fluxen，不在 reSKILL 造第二套渲染。
 
 ## 提交纪律
