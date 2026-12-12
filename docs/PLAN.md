@@ -82,8 +82,8 @@ Acceptance: all four old block kinds have migration samples; new skills no longe
 - [ ] Skill tree/detail pages (read-only first)
 - [ ] Internal ingress: asynchronous updates from skill subprocesses to chat islands (on demand)
 - [ ] Error logs associated with turns
-- [ ] Remove FastAPI `server/`, SSE/WS formatters, and the old push manager
-- [ ] Update SkillForge documentation that points at the old service surface
+- [x] Remove FastAPI `server/`, SSE/WS formatters, and the old push manager — 2026-12-11: there is no `src/reskill/server/`, `pyproject.toml` names no fastapi/starlette/uvicorn, and nothing imports `reskill.server` (the acceptance line below holds)
+- [x] Update SkillForge documentation that points at the old service surface — 2026-12-11: `~/world/skillforge`'s markdown never names reSKILL; it documents that repository's own FastAPI service, so there is nothing to update
 
 Acceptance: reSKILL imports neither FastAPI nor Starlette; all old HTTP entry points are unreachable.
 
