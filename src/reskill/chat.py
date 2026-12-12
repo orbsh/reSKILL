@@ -162,12 +162,15 @@ def _message_rows(ctx: Context, chat: Chat) -> list[tuple[str, Any]]:
 
 def _message_node(item: Any, row_id: str) -> Accrete:
     if isinstance(item, Live):
-        return row(h.text(source=item.reply), h.tiles(source=item.views), id=row_id)
+        return row(h.text(source=item.reply, format="md"), h.tiles(source=item.views), id=row_id)
+    role = getattr(item, "role", "")
     text = item.content if isinstance(item, ChannelMessage) else item.text
     tail = _error_tail(text)
     if tail is not None:
         return _error_row(text[: len(text) - len(tail)], tail, row_id)
-    return row(h.text(text), id=row_id)
+    # Answers are markdown (fluxen renders `format="md"` through GFM); what the user typed stays
+    # literal, so a pasted snippet is not restyled on the way back.
+    return row(h.text(text, format="md" if role == "assistant" else None), id=row_id)
 
 
 ERROR_HEAD = "⚠️ 模型出错"

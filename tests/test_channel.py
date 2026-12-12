@@ -193,6 +193,21 @@ class TestChannelPage(unittest.TestCase):
         self.assertIn(chat.ERROR_HEAD, state.turns[-1].text)
         self.assertIn("这一轮的日志已记录", repr(device.frames))
 
+    def test_assistant_messages_render_markdown(self) -> None:
+        device = self._draw()
+        ctx = self.app.context(device)
+        state = chat.state(ctx)
+        self.store.append(state.session_id, "u1", "assistant", "**粗体**")
+        chat._refresh_messages(ctx, state)
+
+        frames = repr(device.frames)
+        # The answer carries the markdown format; fluxen turns it into GFM HTML.
+        self.assertIn("'format': 'md'", frames)
+        # The user's own words are not restyled on the way back.
+        self.store.append(state.session_id, "u1", "user", "**原样**")
+        chat._refresh_messages(ctx, state)
+        self.assertIn("原样", repr(device.frames))
+
     def test_a_sink_runs_its_action_then_refreshes_the_list(self) -> None:
         seen: list[str] = []
 
