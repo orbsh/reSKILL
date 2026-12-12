@@ -7,6 +7,7 @@ engine: `LLMAgent.arun()` yields core events, and each content event becomes one
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from typing import Any
@@ -108,7 +109,12 @@ class ReskillModel:
             ),
             hooks=self.hooks,
         )
-        async for event in agent.arun(prompt, user_id=self.user_id, session_id=self.session_id):
+        # `LLMAgent.arun` is a coroutine that hands back the event generator, so it is awaited first —
+        # a factory may also return something whose `arun` is a generator outright.
+        stream = agent.arun(prompt, user_id=self.user_id, session_id=self.session_id)
+        if inspect.isawaitable(stream):
+            stream = await stream
+        async for event in stream:
             if isinstance(event, RunContentEvent) and event.content:
                 yield event.content
             elif isinstance(event, (ToolCallStartedEvent, ToolCallCompletedEvent)):
