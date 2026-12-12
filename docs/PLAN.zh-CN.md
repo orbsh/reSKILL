@@ -61,11 +61,11 @@
 - [x] `skills_tree`：树形提示词、不限层级、叶节点索引、SQLite FTS5 BM25 发现
 - [x] 技能可见性过滤：启动时扫描一次 catalog，按请求通过叠加型 `skill.filter` hook 投影，并让 prompt、search、tools、直接 load/execute 使用同一套可见性；内置 `skill_filter` 模板 + `/skill-permissions` 内存页面 — 2026-12-09 — 见 `docs/skill-permissions.zh-CN.md`
 - [x] 技能 RBAC：`skill_filter` 改名 `skill_rbac`；角色与向上继承的组挂在未变的 `skill.filter` hook 后；`rbac.source` 排他 hook + `rbac_sql` SQLite 源；`reskill/masks.py` 词表/掩码库；`/skill-rbac` 管理页（表单版；树编辑器等 fluxen 的 `tree` 节点）— 2026-12-10 — 见 `docs/skill-rbac.zh-CN.md`
-- [ ] `/settings` 仍在调用 `h.color`，reflux 已把它换成 `picker` 的 color kind（reflux `3480f65`）；页面绘制报错、`test_settings` 红，直到移植
+- [x] `/settings` 已移植到 `picker` 的 color kind（reflux `3480f65`）：颜色那支当时还在调 `h.color`——reflux 删掉的 builder，页面一画就 `AttributeError` — 2026-12-11，`tests/test_settings_page.py`（四种字段形态，整页在 fake slots 上绘制）；`tools/gate_settings.py` 随后在真实浏览器里验同一页（十三行、颜色面板、写盘的上行、控制台无错）
 - [x] `cgi`：扩展自带的 CGI/PHP 技能格式，CGI 环境变量 + JSON stdin，不管理 PHP 运行时
 - [ ] `h.text(format="md")` 的 markdown 消息
 - [ ] 工具调用状态节点
-- [ ] 表单 island（提交、禁用、错误、完成）
+- [x] 表单 island（提交、禁用、错误、完成）— 机制本来就是 reflux 的；2026-12-12 起字段可以指明控件（`kind`：`text` 默认，另有 `password`、`number`、`bool`、`color`、`picker`，picker 给 `options`、bool 给两个词 `labels`），`ask()`/`wait_ui()` 把它交给 `_field_node`——未知的 kind 会连同表单认识的种类一起被拒绝，不会画成文本框；`examples/demo/skills/survey` 是第一个带着这种卡片的技能（`tests/test_skill_runtime.py::TestFormFields`，7 例）。仍未接：子进程技能的声明式适配
 - [x] Python 技能阻塞表单：`ctx.wait_ui()` 发出表单，tool 线程停在 future 上，提交后带 values 恢复
 - [x] Python 技能 UI 投递：`ctx.send_ui()` 把视图发到 assistant 行；返回值保持为 LLM 数据
 - [ ] 表格节点
