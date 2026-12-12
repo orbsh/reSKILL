@@ -284,7 +284,7 @@ def _history_views(item: Any, row_id: str) -> Accrete | None:
                 nodes.append(card)
         else:
             nodes.append(_tool_node(row, f"{row_id}-tool-{index}"))
-    # A `tiles` node draws a *slot*; these rows are static, so they sit in a plain frame.
+    # A mix of tool rows and cards: a plain frame holds both, and a card brings its own `tiles`.
     return h.frame(*nodes, id=f"{row_id}-views", grid={"gap": "2px"}) if nodes else None
 
 
