@@ -56,3 +56,11 @@ class ChannelStore(Protocol):
     def append(self, channel_id: str, user_id: str, role: str, content: str) -> None:
         """Append one message and update the channel's activity time/title."""
         ...
+
+    def rename(self, channel_id: str, user_id: str, title: str) -> None:
+        """Retitle an owned channel; `ValueError` when it is not `user_id`'s."""
+        ...
+
+    def delete(self, channel_id: str, user_id: str) -> None:
+        """Delete an owned channel and its messages; `ValueError` when it is not `user_id`'s."""
+        ...

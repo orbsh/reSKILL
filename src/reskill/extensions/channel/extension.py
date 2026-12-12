@@ -22,7 +22,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 from reflux import Context, signals
 from reflux.sdk import h
-from reflux.sdk.types import Accrete
+from reflux.sdk.types import Accrete, Source
 
 from reskill import chat
 from reskill.channel import ChannelStore
@@ -58,42 +58,160 @@ def _new(ctx: Context) -> None:
     _open(ctx, channel.id)
 
 
+def _edit_state(ctx: Context) -> tuple[str, str] | None:
+    """The row being renamed or about to be deleted: `(mode, channel_id)` or None."""
+    value = ctx.data.get("channel_edit")
+    if isinstance(value, tuple) and len(value) == 2 and all(isinstance(part, str) for part in value):
+        return value
+    return None
+
+
+def _begin_edit(ctx: Context, mode: str, channel_id: str) -> None:
+    """Enter a row's edit state and redraw, so the row itself becomes the form."""
+    ctx.data["channel_edit"] = (mode, channel_id)
+    ctx.go("/chat")
+
+
+def _cancel_edit(ctx: Context) -> None:
+    ctx.data.pop("channel_edit", None)
+    ctx.go("/chat")
+
+
+def _save_title(ctx: Context, channel_id: str, value: Any) -> None:
+    """Commit a rename; an empty title is a cancel, not an unnamed channel."""
+    if store is None or not ctx.user:
+        return
+    title = value.get("title") if isinstance(value, dict) else None
+    if isinstance(title, str) and title.strip():
+        try:
+            store.rename(channel_id, ctx.user, title.strip())
+        except ValueError:
+            pass
+    _cancel_edit(ctx)
+
+
+def _delete_channel(ctx: Context, channel_id: str) -> None:
+    """Delete a channel, then let the page fall back to `ensure`'s most recent channel."""
+    if store is None or not ctx.user:
+        return
+    try:
+        store.delete(channel_id, ctx.user)
+    except ValueError:
+        pass
+    if ctx.data.get("channel_id") == channel_id:
+        ctx.data.pop("channel_id", None)
+        ctx.data.pop("chat", None)
+    _cancel_edit(ctx)
+
+
+def _then(action: Any, refresh: Any) -> Any:
+    """Run a row action, then redraw the list: `ctx.go` redraws the page, not the layout's island."""
+
+    def run(value: Any = None) -> None:
+        action(value)
+        refresh()
+
+    return run
+
+
 def _row(
     ctx: Context,
-    item: tuple[str, str, bool],
+    item: tuple[str, str, bool, str],
     row_id: str,
     open_channel: Any,
+    refresh: Any,
 ) -> Accrete:
-    channel_id, title, selected = item
+    """One row in its three states: a conversation, a rename form, a delete confirmation."""
+    channel_id, title, selected, mode = item
+
+    def sink(action: Any) -> Any:
+        return _then(action, refresh)
+
+    if mode == "rename":
+        return h.frame(
+            h.input(
+                tag="title",
+                source=Source(default=title),
+                id=f"channel-title-{channel_id}",
+            ),
+            h.loom(
+                h.button("保存"),
+                sink=sink(lambda value: _save_title(ctx, channel_id, value)),
+                submit=["enter", "button"],
+                id=f"channel-save-{channel_id}",
+            ),
+            h.loom(
+                h.button("取消"),
+                sink=sink(lambda _value: _cancel_edit(ctx)),
+                submit=["button"],
+                id=f"channel-undo-{channel_id}",
+            ),
+            horizontal=True,
+            id=row_id,
+            grid={"grid-template-columns": "1fr auto auto", "gap": "4px"},
+        )
+    if mode == "delete":
+        return h.frame(
+            h.text(f"删除「{title or '新对话'}」？", variant="muted"),
+            h.loom(
+                h.button("删除"),
+                sink=sink(lambda _value: _delete_channel(ctx, channel_id)),
+                submit=["button"],
+                id=f"channel-confirm-{channel_id}",
+            ),
+            h.loom(
+                h.button("取消"),
+                sink=sink(lambda _value: _cancel_edit(ctx)),
+                submit=["button"],
+                id=f"channel-undo-{channel_id}",
+            ),
+            horizontal=True,
+            id=row_id,
+            grid={"grid-template-columns": "1fr auto auto", "gap": "4px"},
+        )
+
     mark = "›" if selected else " "
-    sink = lambda _value: open_channel(channel_id)  # noqa: E731 - one closure per row
     return h.frame(
         h.text(mark, variant="muted"),
         h.loom(
             h.button(title or "新对话"),
-            sink=sink,
+            sink=sink(lambda _value: open_channel(channel_id)),
             submit=["button"],
             id=f"channel-button-{channel_id}",
         ),
+        h.loom(
+            h.button("✎"),
+            sink=sink(lambda _value: _begin_edit(ctx, "rename", channel_id)),
+            submit=["button"],
+            id=f"channel-rename-{channel_id}",
+        ),
+        h.loom(
+            h.button("✕"),
+            sink=sink(lambda _value: _begin_edit(ctx, "delete", channel_id)),
+            submit=["button"],
+            id=f"channel-delete-{channel_id}",
+        ),
         horizontal=True,
         id=row_id,
-        grid={"grid-template-columns": "16px 1fr", "gap": "4px"},
+        grid={"grid-template-columns": "16px 1fr auto auto", "gap": "4px"},
     )
 
 
-def _entries(ctx: Context, selected: str) -> list[tuple[str, tuple[str, str, bool]]]:
+def _entries(ctx: Context, selected: str) -> list[tuple[str, tuple[str, str, bool, str]]]:
     if store is None or not ctx.user:
         return []
-    rows: list[tuple[str, tuple[str, str, bool]]] = []
+    edit = _edit_state(ctx)
+    rows: list[tuple[str, tuple[str, str, bool, str]]] = []
     for channel in store.list(ctx.user):
         is_selected = channel.id == selected
+        mode = edit[0] if edit is not None and edit[1] == channel.id else ""
         # The keyed list adds/moves/removes; it does not rewrite a row in place. Every displayed
-        # field therefore belongs in the key, so a title or marker change is a fresh row.
+        # field therefore belongs in the key, so a title, a marker or an edit state is a fresh row.
         row_id = (
             f"channel-row-{channel.id}-{'sel' if is_selected else 'idle'}"
-            f"-{abs(hash(channel.title))}"
+            f"-{abs(hash(channel.title))}-{mode or 'idle'}"
         )
-        rows.append((row_id, (channel.id, channel.title, is_selected)))
+        rows.append((row_id, (channel.id, channel.title, is_selected, mode)))
     return rows
 
 
@@ -146,7 +264,7 @@ def sidebar(scope: Any) -> Accrete:
 
     channels.keyed(
         lambda item, row_id: ctx.name_landings(
-            _row(ctx, item, row_id, open_channel), path="layout"
+            _row(ctx, item, row_id, open_channel, refresh), path="layout"
         )
     ).bind(scope / "channels")
 

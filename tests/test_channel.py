@@ -38,6 +38,33 @@ class TestChannelStore(unittest.TestCase):
             )
             self.assertEqual(store.ensure("u1").id, second.id)
 
+    def test_rename_retitles_only_an_owned_channel(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            store = SQLiteChannelStore(Path(tmp) / "channels.sqlite3")
+            first = store.ensure("u1")
+            store.append(first.id, "u1", "user", "first question")
+
+            store.rename(first.id, "u1", "renamed")
+            self.assertEqual(store.list("u1")[0].title, "renamed")
+            # An empty title means "unnamed", which the list renders as 新对话.
+            store.rename(first.id, "u1", "新对话")
+            self.assertEqual(store.list("u1")[0].title, "新对话")
+            with self.assertRaises(ValueError):
+                store.rename(first.id, "u2", "someone else's")
+
+    def test_delete_removes_the_channel_and_its_messages(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            store = SQLiteChannelStore(Path(tmp) / "channels.sqlite3")
+            first = store.ensure("u1")
+            store.append(first.id, "u1", "user", "keep me? no")
+            other = store.create("u1")
+
+            store.delete(first.id, "u1")
+            self.assertEqual([item.id for item in store.list("u1")], [other.id])
+            self.assertEqual(store.messages(first.id, "u1", 10), [])
+            with self.assertRaises(ValueError):
+                store.delete(first.id, "u1")
+
 
 class TestChannelPage(unittest.TestCase):
     def setUp(self) -> None:
@@ -123,6 +150,56 @@ class TestChannelPage(unittest.TestCase):
         self.assertNotEqual(switched.session_id, old_id)
         run_sync(self.app._draw(device))
         self.assertEqual(switched.messages.shown, ())
+
+    def test_a_sink_runs_its_action_then_refreshes_the_list(self) -> None:
+        seen: list[str] = []
+
+        sink = channel._then(
+            lambda value: seen.append(f"act:{value}"),
+            lambda: seen.append("refresh"),
+        )
+        sink({"title": "x"})
+        self.assertEqual(seen, ["act:{'title': 'x'}", "refresh"])
+
+    def test_a_row_renames_and_deletes_in_place(self) -> None:
+        device = self._draw()
+        ctx = self.app.context(device)
+        first = chat.state(ctx)
+
+        def ids() -> list[str]:
+            return [
+                node_id
+                for frame in device.frames
+                for op in frame
+                if isinstance(op, dict)
+                for node_id in all_ids(op.get("data"))
+            ]
+
+        self.assertIn(f"channel-rename-{first.session_id}", ids())
+        self.assertIn(f"channel-delete-{first.session_id}", ids())
+
+        # A click goes through `_then(action, refresh)`; the test drives the two halves itself.
+        channel._begin_edit(ctx, "rename", first.session_id)
+        channel._refresh(ctx)
+        run_sync(self.app._draw(device))
+        self.assertIn(f"channel-title-{first.session_id}", ids())
+
+        channel._save_title(ctx, first.session_id, {"title": "改过的名字"})
+        channel._refresh(ctx)
+        self.assertEqual(self.store.list("u1")[0].title, "改过的名字")
+        self.assertNotIn("channel_edit", ctx.data)
+
+        channel._begin_edit(ctx, "delete", first.session_id)
+        channel._refresh(ctx)
+        run_sync(self.app._draw(device))
+        self.assertIn(f"channel-confirm-{first.session_id}", ids())
+
+        channel._delete_channel(ctx, first.session_id)
+        channel._refresh(ctx)
+        # The redraw that follows opens a fresh conversation (`ensure`), so the list is not empty —
+        # what matters is that the deleted id is gone and its messages with it.
+        self.assertNotIn(first.session_id, [item.id for item in self.store.list("u1")])
+        self.assertEqual(self.store.messages(first.session_id, "u1", 10), [])
 
 
 if __name__ == "__main__":

@@ -78,7 +78,7 @@ Acceptance: all four old block kinds have migration samples; new skills no longe
 
 ## P4 — history, skills, and admin pages
 
-- [ ] Session list, rename, and delete (direct calls to the history extension)
+- [x] Session list, rename, and delete (direct calls to the history extension) — 2026-12-12: the list and "＋ 新对话" were already there; a row now carries ✎ (an inline rename form) and ✕ (an inline delete confirmation), both closure sinks that redraw the layout island through `channel_refresh`; `ChannelStore.rename/delete` in both backends, with the messages removed before the channel (no cascade in the schema)
 - [ ] Skill tree/detail pages (read-only first)
 - [ ] Internal ingress: asynchronous updates from skill subprocesses to chat islands (on demand)
 - [ ] Error logs associated with turns
