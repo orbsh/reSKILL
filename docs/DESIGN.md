@@ -217,6 +217,8 @@ A skill cannot call `h.island` directly from a tool method: there is no page dra
 
 Nothing forces a skill to be asynchronous: a sync skill blocked on a person, on its own work, or on a subprocess blocks one worker thread, not the server; an async method is the form to choose when its waits are I/O-bound and a parked thread would be wasted.
 
+Cards are the views worth keeping. A skill draws one with `show_table(fields, rows)` or `show_chart(spec)` (`reskill/skills/runtime.py`); the runtime appends the node to the turn and records the card's **data** in the message's `views` envelope (`{"kind": "table", "fields", "rows"}`, `{"kind": "chart", "spec"}`). History rebuilds the node from that data (`cards.py`), so a card outlives the turn without storing a node: a table is entries in a grid — `tiles` draws a slot, and a card must survive without one — and a chart is the g2chart addon with the spec as its data (the host encodes it as CBOR). A kind this build does not know is skipped, not an error, which is what lets an old message meet a newer build.
+
 ## 9. Data
 
 - Sessions: reuse the migrated session tables and `SessionBinding`.
