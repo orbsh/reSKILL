@@ -15,6 +15,8 @@ from reskill.app import build_app
 from reskill.ingress import SkillIngress, ingress
 from tests.fakes import FakeDevice
 
+LOOPBACK = "127.0.0.1"
+
 
 class TestIngress(unittest.TestCase):
     def setUp(self) -> None:
@@ -25,11 +27,10 @@ class TestIngress(unittest.TestCase):
         self.ingress = SkillIngress()
         self.views = self.ctx.slot("reply.7.views")
 
-    def post(self, payload: dict, token: str | None = None):
+    def post(self, payload: dict, peer: str | None = LOOPBACK, ingress: SkillIngress | None = None):
         body = json.dumps(payload).encode()
-        headers = {"Authorization": f"Bearer {token or self.ingress.token}"}
-        return self.ingress.route(
-            Request("POST", "/internal/views", headers=headers, body=body)
+        return (ingress or self.ingress).route(
+            Request("POST", "/internal/views", peer=peer, body=body)
         )
 
     def test_a_post_appends_nodes_to_the_bound_turn(self) -> None:
@@ -41,10 +42,34 @@ class TestIngress(unittest.TestCase):
         self.assertEqual(json.loads(response.body), {"written": 1})
         self.assertIn("从子进程来", repr(self.device.frames))
 
-    def test_a_bad_token_is_refused(self) -> None:
+    def test_a_foreign_peer_is_refused(self) -> None:
         self.ingress.bind("u1", "s1", 7, self.views)
-        response = self.post({"user": "u1", "session": "s1", "turn": 7, "nodes": []}, token="nope")
-        self.assertEqual(response.status, 401)
+        response = self.post(
+            {"user": "u1", "session": "s1", "turn": 7, "nodes": []}, peer="10.9.9.9"
+        )
+        self.assertEqual(response.status, 403)
+
+    def test_an_unreadable_peer_fails_closed(self) -> None:
+        self.ingress.bind("u1", "s1", 7, self.views)
+        response = self.post({"user": "u1", "session": "s1", "turn": 7, "nodes": []}, peer=None)
+        self.assertEqual(response.status, 403)
+
+    def test_ipv4_mapped_loopback_is_the_loopback(self) -> None:
+        self.ingress.bind("u1", "s1", 7, self.views)
+        response = self.post(
+            {"user": "u1", "session": "s1", "turn": 7, "nodes": []}, peer="::ffff:127.0.0.1"
+        )
+        self.assertNotEqual(response.status, 403)
+
+    def test_a_widened_allow_list_admits_a_cidr(self) -> None:
+        widened = SkillIngress(allowed=["10.0.0.0/8"])
+        widened.bind("u1", "s1", 7, self.views)
+        response = self.post(
+            {"user": "u1", "session": "s1", "turn": 7, "nodes": []},
+            peer="10.1.2.3",
+            ingress=widened,
+        )
+        self.assertEqual(response.status, 200)
 
     def test_a_turn_that_is_not_live_is_a_400(self) -> None:
         response = self.post({"user": "u1", "session": "s1", "turn": 7, "nodes": []})
@@ -65,9 +90,7 @@ class TestIngress(unittest.TestCase):
         self.assertEqual(response.status, 400)
 
     def test_get_is_not_a_write(self) -> None:
-        response = self.ingress.route(
-            Request("GET", "/internal/views", headers={"Authorization": f"Bearer {self.ingress.token}"})
-        )
+        response = self.ingress.route(Request("GET", "/internal/views", peer=LOOPBACK))
         self.assertEqual(response.status, 405)
 
 
@@ -86,26 +109,24 @@ class TestIngressOverHttp(unittest.TestCase):
         cls.server.shutdown()
         cls.server.server_close()
 
-    def post(self, body: bytes, headers: dict[str, str]) -> bytes:
-        request = urllib.request.Request(self.base + "/internal/views", data=body, method="POST", headers=headers)
+    def post(self, body: bytes) -> bytes:
+        request = urllib.request.Request(
+            self.base + "/internal/views",
+            data=body,
+            method="POST",
+            headers={"Content-Type": "application/json"},
+        )
         with urllib.request.urlopen(request, timeout=5) as answer:
             return answer.read()
 
-    def test_the_token_gate_answers_401(self) -> None:
+    def test_the_loopback_is_on_the_list_by_default(self) -> None:
         with self.assertRaises(urllib.error.HTTPError) as caught:
-            self.post(b"{}", {"Content-Type": "application/json"})
-        self.assertEqual(caught.exception.code, 401)
-
-    def test_the_route_answers_400_when_no_turn_is_live(self) -> None:
-        with self.assertRaises(urllib.error.HTTPError) as caught:
-            self.post(
-                b'{"user": "u1", "session": "s1", "turn": 1, "nodes": []}',
-                {"Authorization": f"Bearer {ingress.token}", "Content-Type": "application/json"},
-            )
+            self.post(b'{"user": "u1", "session": "s1", "turn": 1, "nodes": []}')
+        # 400, not 403: the default list admitted 127.0.0.1 and the turn simply is not live.
         self.assertEqual(caught.exception.code, 400)
         self.assertIn("no live turn", caught.exception.read().decode("utf-8"))
 
-    def test_a_post_with_the_token_reaches_the_bound_slot(self) -> None:
+    def test_a_post_reaches_the_bound_slot(self) -> None:
         device = FakeDevice(path="/chat", app=self.app)
         device.draw()
         ctx = self.app.context(device)
@@ -119,10 +140,7 @@ class TestIngressOverHttp(unittest.TestCase):
                     "nodes": [dump(h.text("通过 HTTP 写进来"))],
                 }
             ).encode()
-            answer = self.post(
-                body,
-                {"Authorization": f"Bearer {ingress.token}", "Content-Type": "application/json"},
-            )
+            answer = self.post(body)
             self.assertEqual(json.loads(answer), {"written": 1})
             self.assertIn("通过 HTTP 写进来", repr(device.frames))
         finally:
