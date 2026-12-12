@@ -45,7 +45,8 @@ reflux 只接管第 2、3 件中的页面与连接部分。第 1 件的 API 面�
 |---|---|---|
 | Host | `reskill/app.py` | 创建 reflux App 并把扩展加载进它；不认识具体页面或认证 |
 | Ext API | `reskill/ext/` | `api.page` / `api.island` / `api.uplink` / `api.region` / `api.login`，直接挂在活的 app 上；装载策略、事件族、dispatch |
-| Auth | `reskill/extensions/auth/`（内置） | reflux login seam、凭据校验、用户信息 |
+| Auth | `reskill/extensions/auth/`（内置） | 现代模式：reflux 登录接缝、凭据表单、token 校验 |
+| SSO | `reskill/extensions/auth_sso/`（内置） | 传统模式：宿主站点设好的 cookie，握手时读取 |
 | 设置 | `reskill/extensions/settings/`（内置） | core.css 令牌的页面选项编辑器；节流持久化 |
 | Chat | `reskill/extensions/chat/`（内置） | 会话页面、island、agent 事件到槽的适配 |
 | Skills | `reskill/extensions/skills` + `reskill/skills/` | 格式检测、加载、执行、提示词与工具；扁平 provider |
@@ -183,7 +184,8 @@ async def login(ctx, credentials, mode):
 - reflux 负责登录界面、token 表、`auth=True` 门禁、logout。
 - 静态身份/token 校验逻辑在 `reskill/extensions/auth/flow.py`；包内 `reskill/extensions/auth` 认领 reflux 登录接缝。
 - `ctx.user` 映射为 `AgentContext.user_id`；`ctx.session` 保存扩展需要的元数据。
-- `ctx.query`、`ctx.data` 可用于把外部令牌带进登录；reflux 的 verify 不直接暴露原始 HTTP headers/cookies，依赖 header 的认证需要在登录表单或 query 中传令牌。
+- 两种登录模式都随包内置，可以同时启用：`auth` 是现代模式（先表单一轮，再让浏览器留住 token），`auth_sso` 是传统模式（宿主站点早就设好的 cookie）。各自在 reflux 的连接期链（`reflux.auth`）上注册一个方法，`[extensions] enabled` 的加载次序决定两者都答出来时谁赢——后面的覆盖前面的，所以 `["auth_sso", "auth", …]` 让刚刚亲手呈现的凭据压过环境 cookie。
+- 链上的方法直接读握手的事实：`ctx.headers` 与 `ctx.cookies`（reflux ADR 0009）。`ctx.query`、`ctx.data` 仍然装客户端自己发来的东西。
 - `/ext/call` 没有等价物；认证状态通过页面与 `ctx` 获取。
 
 ## 7. UI 输出

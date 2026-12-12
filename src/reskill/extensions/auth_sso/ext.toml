@@ -1,0 +1,7 @@
+name = "auth_sso"
+namespace = "auth_sso"
+api = 1
+entry = "extension.py"
+
+# Defaults come from SsoConfig; override them with [extension.auth_sso] in the main config.
+[setting]

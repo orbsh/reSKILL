@@ -46,6 +46,7 @@
 - [x] 聊天轮次中注入 `memory.open` 句柄 — 2026-12-12：引擎本来就在调 `memory.open` 并使用句柄（push → `get_context` → 带 turn id 的 `write_assistant_message`）；缺的是集成测试，而写这个测试暴露了一个真缺陷：`LLMAgent.arun` 是返回事件生成器的协程，`ReskillModel.reply` 必须先 await 再 `async for`（此前所有测试都用假模型，从未走到这条路径，真实模型的对话根本不可能跑通）。`tests/test_memory_integration.py` 用假 OpenAI 客户端驱动真引擎：句柄以 `(session_id, user_message)` 打开、其上下文进入请求、已 push 的用户消息不会重复追加、assistant 写入携带 turn id；没有 handler 时该轮就是普通对话。`tools/gate_live_model.py`（5 项检查）随后用假 OpenAI SSE 服务、经页面驱动真引擎——这是其它所有测试都跳过的那条路径
 - [x] 未认证发送被 reflux 门禁拦住
 - [x] 测试：static/token、无效令牌、门禁、登录绑定、登出
+- [x] 两种登录模式都内置 — 2026-12-12：`auth` 仍是现代模式（表单 → 外部校验 → 浏览器留住 token）；`auth_sso` 是传统模式——宿主站点早已设好的 cookie，握手时从 `ctx.cookies` 读出（reflux ADR 0009），交给同一个账号服务校验。各自在 reflux 的连接期链上注册一个方法；`[extensions] enabled` 的次序决定两者都答出来时谁赢，因为后面的覆盖前面的，而随包出厂的次序是 `["auth_sso", "auth", …]`（环境身份先读，刚呈现的凭据最后读）。测试 `tests/test_auth_sso.py`（7 例：未配置即惰性、无 cookie、原值送去校验而非自行解码、过期 cookie 是 401 拒绝、priority 在 token 之前、两次 app 级 hello）
 - [ ] 记忆写入的集成测试（需要 Postgres 与 memory_pg）
 
 验收：认证用户的多轮对话进入 `memory_pg`；匿名页面无法发消息。

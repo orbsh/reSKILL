@@ -11,10 +11,18 @@ def run_sync(coro: Any) -> Any:
 
 
 class FakeDevice:
-    def __init__(self, id: str = "test0001", path: str = "/", app: Any = None) -> None:
+    def __init__(
+        self,
+        id: str = "test0001",
+        path: str = "/",
+        app: Any = None,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         self.id = id
         self.path = path
         self.app = app
+        # What the handshake carried, as `Device` keeps it (reflux ADR 0009).
+        self.headers: dict[str, str] = dict(headers or {})
         self.query: dict[str, list[str]] = {}
         self.data: dict = {}
         self.connected = False
@@ -23,6 +31,15 @@ class FakeDevice:
         self.emits = 0
         self.frames: list[dict] = []
         self.landings: dict = {}
+
+    def cookies(self) -> dict[str, str]:
+        parsed: dict[str, str] = {}
+        for part in self.headers.get("cookie", "").split(";"):
+            name, _, value = part.partition("=")
+            name = name.strip()
+            if name and name not in parsed:
+                parsed[name] = value.strip()
+        return parsed
 
     def draw(self) -> None:
         if self.app is None:

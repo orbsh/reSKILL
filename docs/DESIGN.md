@@ -8,7 +8,7 @@ reSKILL is the top layer of the stack: reSKILL → reflux → fluxen. It is an a
 
 - **One process.** The reflux App + `reskill.core` (LLM tool loop, event stream, session binding) + extensions run in one Python process. There is no FastAPI server, no separate React frontend, and no compatibility layer between old and new UI formats.
 - **One UI output.** Pages, login, session lists, chat, and UI produced by tools all become reflux nodes and reflux frames. The old structured-block path is gone.
-- **A microkernel.** `build_app()` only creates the reflux App and applies extension contributions; it knows no concrete page or auth implementation. Built-ins are `layout`, `channel`, `chat`, `auth`, `cgi`, `skills`, `skills_tree`, `skill_rbac`, `rbac_sql`, and `settings`; a project can override any of them by name.
+- **A microkernel.** `build_app()` only creates the reflux App and applies extension contributions; it knows no concrete page or auth implementation. Built-ins are `layout`, `channel`, `chat`, `auth`, `auth_sso`, `cgi`, `skills`, `skills_tree`, `skill_rbac`, `rbac_sql`, and `settings`; a project can override any of them by name.
 - **Regions, not a monolith.** The built-in `layout` extension owns the shell: a three-zone header (`nav` left, `status` center, `profile` right) over body `left` / `center` / `right` columns; empty body regions collapse. An extension mounts its island into a region with `@api.region("left", key="...")`, so `channel` can own the conversation sidebar without knowing `chat`.
 - **Sessions are stored, not copied.** The `channel` extension persists sessions and messages in SQLite by default (PostgreSQL is an explicit backend); the message list is a `VirtualSignal` that reads a window from the store, and the model keeps its own bounded context window.
 - **Skills are the extension point.** `skills_tree` builds a hierarchy from directories: branch descriptions go into the system prompt, leaf names go in without descriptions, and leaf descriptions are indexed in SQLite FTS5 for BM25 discovery through `discover_skills`. The flat `skills` provider remains as the alternative. User-specific visibility is a per-request projection over that startup catalog; the seam is in `docs/skill-permissions.md` and the role model in `docs/skill-rbac.md`.
@@ -46,7 +46,8 @@ The core is already decoupled from FastAPI: `engine/`, `ext/`, `session.py`, and
 | Host | `reskill/app.py` | Create the reflux App and load its extensions into it; knows no concrete page or auth implementation |
 | Ext API | `reskill/ext/` | `api.page` / `api.island` / `api.uplink` / `api.region` / `api.login`, mounted on the live app; loader policy, event families, dispatch |
 | Settings | `reskill/extensions/settings/` (built-in) | Page-options editor for core.css tokens; throttled persistence |
-| Auth | `reskill/extensions/auth/` (built-in) | reflux login seam, credential verification, user information |
+| Auth | `reskill/extensions/auth/` (built-in) | the modern mode: reflux login seam, credential form, token verification |
+| SSO | `reskill/extensions/auth_sso/` (built-in) | the traditional mode: the cookie an embedding site set, read at the handshake |
 | Chat | `reskill/extensions/chat/` (built-in) | Session page, islands, and adaptation of agent events to slots |
 | Skills | `reskill/extensions/skills` + `reskill/skills/` | Format detection, loading, execution, prompts, and tools; the flat provider |
 | CGI format | `reskill/extensions/cgi/` | Extension-owned CGI/PHP format; only `skill.php`, configurable entry |
@@ -183,7 +184,8 @@ async def login(ctx, credentials, mode):
 - reflux owns the login UI, token table, `auth=True` gate, and logout.
 - Static identity/token verification lives in `reskill/extensions/auth/flow.py`; the packaged `reskill/extensions/auth` claims the reflux login seam.
 - `ctx.user` maps to `AgentContext.user_id`; `ctx.session` stores metadata needed by extensions.
-- `ctx.query` and `ctx.data` can carry external tokens into login; reflux's verify does not directly expose raw HTTP headers/cookies, so header-based authentication must pass the token through the login form or query.
+- Two login modes ship, and both may be enabled: `auth` is the modern one (a form, then a token the browser keeps), `auth_sso` the traditional one (the cookie the site this page is embedded in already set). Each registers a method on reflux's connection-time chain (`reflux.auth`), and the load order in `[extensions] enabled` decides which wins when both answer — later overrides earlier, so `["auth_sso", "auth", …]` lets the credential someone just presented beat the ambient cookie.
+- A chain method reads the handshake's facts directly: `ctx.headers` and `ctx.cookies` (reflux ADR 0009). `ctx.query` and `ctx.data` still carry what the client itself sends.
 - `/ext/call` has no equivalent; authentication state is obtained through pages and `ctx`.
 
 ## 7. UI output
