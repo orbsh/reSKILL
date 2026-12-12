@@ -43,7 +43,7 @@
 - [x] reflux login seam：登录页、失败原因、logout
 - [x] 把静态/token 校验逻辑移入 `reskill/extensions/auth/flow.py`，由包内 `reskill/extensions/auth` 认领
 - [x] `ctx.user` / `session_id` → `AgentContext`（登录后 session key 改为 `reskill:<user>`）
-- [x] 聊天轮次中注入 `memory.open` 句柄 — 2026-12-12：引擎本来就在调 `memory.open` 并使用句柄（push → `get_context` → 带 turn id 的 `write_assistant_message`）；缺的是集成测试，而写这个测试暴露了一个真缺陷：`LLMAgent.arun` 是返回事件生成器的协程，`ReskillModel.reply` 必须先 await 再 `async for`（此前所有测试都用假模型，从未走到这条路径，真实模型的对话根本不可能跑通）。`tests/test_memory_integration.py` 用假 OpenAI 客户端驱动真引擎：句柄以 `(session_id, user_message)` 打开、其上下文进入请求、已 push 的用户消息不会重复追加、assistant 写入携带 turn id；没有 handler 时该轮就是普通对话
+- [x] 聊天轮次中注入 `memory.open` 句柄 — 2026-12-12：引擎本来就在调 `memory.open` 并使用句柄（push → `get_context` → 带 turn id 的 `write_assistant_message`）；缺的是集成测试，而写这个测试暴露了一个真缺陷：`LLMAgent.arun` 是返回事件生成器的协程，`ReskillModel.reply` 必须先 await 再 `async for`（此前所有测试都用假模型，从未走到这条路径，真实模型的对话根本不可能跑通）。`tests/test_memory_integration.py` 用假 OpenAI 客户端驱动真引擎：句柄以 `(session_id, user_message)` 打开、其上下文进入请求、已 push 的用户消息不会重复追加、assistant 写入携带 turn id；没有 handler 时该轮就是普通对话。`tools/gate_live_model.py`（5 项检查）随后用假 OpenAI SSE 服务、经页面驱动真引擎——这是其它所有测试都跳过的那条路径
 - [x] 未认证发送被 reflux 门禁拦住
 - [x] 测试：static/token、无效令牌、门禁、登录绑定、登出
 - [ ] 记忆写入的集成测试（需要 Postgres 与 memory_pg）
