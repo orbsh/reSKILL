@@ -151,6 +151,27 @@ class HttpTokenResolver:
         return result
 
 
+class DevUser:
+    """`mode = "dev"`: this connection is the static user, with no form and no gate.
+
+    The same seam `auth_sso` uses (`reflux.auth`), pointed at a constant instead of a cookie: a
+    development deployment gets a user at the handshake, so every page and skill that needs one works,
+    and nobody types anything. It is deliberately not `static` — that mode still opens a form, and a
+    developer restarting the app in a loop is exactly the person who does not want to fill it in.
+    """
+
+    def __init__(self, cfg: AuthConfig) -> None:
+        self.cfg = cfg
+        # Before the framework's token (100), like the ambient cookie: a reconnecting client's token
+        # is answered by the framework, this answers every connection.
+        self.priority = 90
+
+    async def __call__(self, ctx: Context) -> str | None:
+        response = self.cfg.static.response
+        user = dig_path(response, self.cfg.token.path) if self.cfg.token.path else None
+        return str(user) if user else None
+
+
 class AuthFlow:
     """The verifier reflux's login seam calls."""
 
@@ -203,6 +224,20 @@ class AuthFlow:
         return (True, str(user), taken)
 
 
+# 登录面自己是一张卡片：它出现时浮在页面顶上，消失时不该留下一个空盒子。所以样式跟着面走，
+# 不挂在放它的那个槽上——槽里换成凭据标记（`display:none`）之后，槽就真的什么都没有了。
+AUTH_CARD: dict[str, str] = {
+    "min-width": "18rem",
+    "max-width": "26rem",
+    "padding": "1rem 1.25rem",
+    "border": "1px solid var(--border, #2a2a30)",
+    "border-radius": "var(--round, 10px)",
+    "background": "var(--surface)",
+    "box-shadow": "0 8px 24px rgb(0 0 0 / 0.3)",
+    "gap": "0.6rem",
+}
+
+
 def login_view(ctx: Context, state_name: str) -> Accrete:
     """The login surface: one token field, because the verifier's source is the deployment's."""
     lines: list[Accrete] = [h.text("登录", variant="heading-1")]
@@ -217,4 +252,5 @@ def login_view(ctx: Context, state_name: str) -> Accrete:
             submit=["enter", "button"],
             id="auth-form",
         ),
+        style=AUTH_CARD,
     )

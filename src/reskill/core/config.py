@@ -68,7 +68,8 @@ class StaticAuthConfig(BaseModel):
 
 class AuthConfig(BaseModel):
     """认证配置"""
-    mode: Literal["token", "static"] = "static"
+    # `dev` 不是"跳过验证"，是"这条连接就是 static 的那个用户"：不需要表单，也没有登录门。
+    mode: Literal["token", "static", "dev"] = "static"
     token: TokenConfig = Field(default_factory=lambda: TokenConfig(path="data.id"))
     vars: dict[str, VarConfig] = Field(default_factory=dict)
     static: StaticAuthConfig = Field(default_factory=StaticAuthConfig)

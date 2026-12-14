@@ -157,11 +157,16 @@ async def shell(ctx: Context) -> Accrete:
     )
     header, overlay = _header(ctx)
     # The login surface is reflux's to draw and the page's to place (`AUTH_SLOT`). No page here
-    # declares it, so a connection that has not signed in gets the form written into a slot nobody
-    # renders: the field and the button exist in the tree and nowhere on screen, and a message sent
-    # from such a connection is refused without a word. Placing it in the shell puts it under the
-    # header for every page; an empty slot draws nothing and takes no height.
-    auth = h.frame(source=ctx.slot(AUTH_SLOT), id="layout-auth")
+    # declared it, so a connection that had not signed in got the form written into a slot nobody
+    # rendered: the field and the button existed in the tree and nowhere on screen, and a message
+    # from such a connection was refused without a word.
+    #
+    # The shell only reserves the row and centres it. What sits in it is the surface's own business:
+    # the framework opens it (first draw of a page that needs a user, a refused gated event, a
+    # logout) and replaces it with the credential marker once a login lands — and since the marker is
+    # hidden and the card's shape belongs to the surface, the row is empty again by itself. Nothing
+    # to hide here, and nothing that survives the login in a box nobody asked for.
+    auth = h.frame(source=ctx.slot(AUTH_SLOT), id="layout-auth", style={"justify-self": "center"})
     children = [header, auth, body]
     if overlay is not None:
         children.append(overlay)

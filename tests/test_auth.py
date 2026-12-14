@@ -10,7 +10,8 @@ from reflux import AUTH_SLOT
 from reskill.app import build_app
 from reskill.core.config import AuthConfig, HeaderExtractor, TokenConfig
 from reskill.core.ext.auth import AuthRejected
-from reskill.extensions.auth import AuthFlow
+from reskill.extensions.auth import AuthFlow, DevUser
+from tests.harness import fresh_app, register as register_extension
 from tests.fakes import FakeDevice, run_sync
 
 
@@ -29,6 +30,23 @@ class FakeResolver:
 
 def _ctx():
     return SimpleNamespace(query={})
+
+
+class TestDevMode(unittest.IsolatedAsyncioTestCase):
+    """`mode = "dev"`: a user at the handshake instead of a form at the door."""
+
+    async def test_dev_names_the_static_user(self) -> None:
+        method = DevUser(AuthConfig(mode="dev"))
+        self.assertEqual(await method(_ctx()), "local-user")
+
+    async def test_dev_opens_no_login_seam(self) -> None:
+        """No `api.login`, so `tokens` never appears and nothing can be gated into existence."""
+        app = fresh_app()
+        register_extension(app, "auth", config={"mode": "dev"})
+        self.assertIsNone(app.tokens)
+        user, refusals = await app.hooks.chain("reflux.auth", _ctx())
+        self.assertEqual(user, "local-user")
+        self.assertFalse(refusals)
 
 
 class TestAuthFlow(unittest.IsolatedAsyncioTestCase):

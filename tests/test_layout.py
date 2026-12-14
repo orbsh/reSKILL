@@ -115,8 +115,9 @@ class TestHeader(unittest.TestCase):
 class _ShellCtx:
     """The reads `shell()` makes: a slot, an island, and the landing name pass-through."""
 
-    def __init__(self, app: Any) -> None:
+    def __init__(self, app: Any, user: str | None = None) -> None:
         self.app = app
+        self.user = user
         self.data: dict[str, Any] = {}
 
     def slot(self, name: str) -> Any:
@@ -146,6 +147,9 @@ class TestShell(unittest.TestCase):
         node = _find(tree.model_dump(mode="json", by_alias=True, exclude_none=True), "layout-auth")
         assert node is not None, "the shell does not place the auth slot"
         self.assertEqual((node.get("source") or {}).get("slot"), "auth")
+        # The row is the shell's; the card is the surface's. Nothing here hides it, because the
+        # framework empties the slot on a login and the row then draws no height at all.
+        self.assertNotIn("display", ((node.get("attrs") or {}).get("style") or {}))
 
 
 if __name__ == "__main__":
