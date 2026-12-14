@@ -23,7 +23,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from pydantic import BaseModel
-from reflux import ROUTES_SLOT, Context
+from reflux import AUTH_SLOT, ROUTES_SLOT, Context
 from reflux.sdk import h
 from reflux.sdk.types import Accrete
 
@@ -156,13 +156,19 @@ async def shell(ctx: Context) -> Accrete:
         grid={"grid-template-columns": "auto 1fr auto", "gap": "12px", "height": "100%"},
     )
     header, overlay = _header(ctx)
-    children = [header, body]
+    # The login surface is reflux's to draw and the page's to place (`AUTH_SLOT`). No page here
+    # declares it, so a connection that has not signed in gets the form written into a slot nobody
+    # renders: the field and the button exist in the tree and nowhere on screen, and a message sent
+    # from such a connection is refused without a word. Placing it in the shell puts it under the
+    # header for every page; an empty slot draws nothing and takes no height.
+    auth = h.frame(source=ctx.slot(AUTH_SLOT), id="layout-auth")
+    children = [header, auth, body]
     if overlay is not None:
         children.append(overlay)
     tree = h.frame(
         *children,
         id="layout-shell",
-        grid={"grid-template-rows": "auto 1fr", "height": "100vh", "gap": "8px"},
+        grid={"grid-template-rows": "auto auto 1fr", "height": "100vh", "gap": "8px"},
     )
     # Region components may use closure sinks. The shell is not a page, so name its landings here
     # under a namespace the page turn will not clear.

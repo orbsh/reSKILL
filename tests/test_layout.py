@@ -6,10 +6,12 @@ a test claims them on a fresh app and nothing leaks into the next case.
 
 from __future__ import annotations
 
+import asyncio
 import unittest
 from typing import Any
+from unittest import mock
 
-from reflux.sdk import h
+from reflux.sdk import Source, h
 
 from reskill.ext import regions
 from reskill.extensions.layout import extension as layout
@@ -108,6 +110,42 @@ class TestHeader(unittest.TestCase):
         self.assertIn("note", _ids(header))
         self.assertIn("layout-status", _ids(header))
         self.assertIsNone(overlay)
+
+
+class _ShellCtx:
+    """The reads `shell()` makes: a slot, an island, and the landing name pass-through."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+        self.data: dict[str, Any] = {}
+
+    def slot(self, name: str) -> Any:
+        return Source(slot=name)
+
+    def island(self, fn: Any, *, key: str | None = None, path: str | None = None) -> Any:
+        return h.frame(id=key or getattr(fn, "__name__", "island"))
+
+    def name_landings(self, tree: Any, *, path: str | None = None) -> Any:
+        return tree
+
+
+class TestShell(unittest.TestCase):
+    def test_the_shell_places_the_login_surface(self) -> None:
+        """reflux draws the login form into slot `auth`, and a page has to place that slot.
+
+        Nothing here declared it, so an unauthenticated connection got the form in a slot nobody
+        rendered — the field and the button existed in the tree and nowhere on screen, and its
+        messages were refused without a word.
+        """
+        app = fresh_app()
+        try:
+            with mock.patch("reskill.extensions.settings.page.seed", lambda ctx: None):
+                tree = asyncio.run(layout.shell(_ShellCtx(app)))
+        finally:
+            regions.reset(app)
+        node = _find(tree.model_dump(mode="json", by_alias=True, exclude_none=True), "layout-auth")
+        assert node is not None, "the shell does not place the auth slot"
+        self.assertEqual((node.get("source") or {}).get("slot"), "auth")
 
 
 if __name__ == "__main__":
