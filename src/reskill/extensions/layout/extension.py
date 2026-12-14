@@ -55,9 +55,17 @@ def _component(ctx: Context, region: Any) -> Accrete:
 
 
 def _zone(ctx: Context, area: str, extra: tuple[Accrete, ...] = ()) -> Accrete:
+    """One header zone: a row of its contributions, side by side.
+
+    `horizontal` says the row; the gap rides on `style`. It cannot ride on `grid`: a frame that
+    declares `grid` is laid out as a grid and drops the row direction (`fluxen` frame.rs: an
+    attribute that asks for a grid and one that asks for a row cannot both be honoured), so a zone
+    written as `grid={"gap": ...}` stacks its entries in a single column — a header that grows
+    downwards like a phone menu.
+    """
     nodes = [_component(ctx, region) for region in _claimed(ctx) if region.area == area]
     nodes.extend(extra)
-    return h.frame(*nodes, id=f"layout-{area}", horizontal=True, grid={"gap": "8px"})
+    return h.frame(*nodes, id=f"layout-{area}", horizontal=True, style={"gap": "8px"})
 
 
 def _notification_nodes(ctx: Context) -> list[Accrete]:

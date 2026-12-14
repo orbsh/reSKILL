@@ -35,6 +35,23 @@ def _ids(node: Any) -> list[str]:
     return all_ids(node.model_dump(mode="json", by_alias=True, exclude_none=True))
 
 
+def _find(node: Any, wanted: str) -> dict[str, Any] | None:
+    """The dumped node carrying `id == wanted`, wherever it sits in the tree."""
+    if isinstance(node, dict):
+        if node.get("id") == wanted:
+            return node
+        for value in node.values():
+            found = _find(value, wanted)
+            if found is not None:
+                return found
+    elif isinstance(node, list):
+        for value in node:
+            found = _find(value, wanted)
+            if found is not None:
+                return found
+    return None
+
+
 class TestHeader(unittest.TestCase):
     def setUp(self) -> None:
         self.app = fresh_app()
@@ -54,6 +71,23 @@ class TestHeader(unittest.TestCase):
         self.assertIn("layout-status", ids)
         self.assertIn("layout-profile", ids)
         self.assertIsNone(overlay)
+
+    def test_each_zone_is_a_row_of_its_entries(self) -> None:
+        """A zone declares a row, not a grid.
+
+        `grid` and `horizontal` cannot both be honoured — a frame with a `grid` attribute is laid
+        out as a grid and its entries fall into one column — so a zone that used `grid` for its
+        gap stacked the navigation vertically. The header is one row: two zones on the left, one
+        on the right, and every entry inside a zone beside its neighbour.
+        """
+        header, _ = layout._header(_Ctx(self.app))
+        tree = header.model_dump(mode="json", by_alias=True, exclude_none=True)
+        for zone in ("layout-nav", "layout-status", "layout-profile"):
+            node = _find(tree, zone)
+            assert node is not None, f"{zone} is missing"
+            attrs = node.get("attrs") or {}
+            self.assertNotIn("grid", attrs, f"{zone} is a grid, so its entries stack in one column")
+            self.assertIs(attrs.get("horizontal"), True, f"{zone} is not a row")
 
     def test_a_floating_notification_layer_sits_beside_the_header(self) -> None:
         regions.claim(self.app, area="notification", key="note")(_notice)
