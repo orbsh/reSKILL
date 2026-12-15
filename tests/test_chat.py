@@ -78,7 +78,7 @@ class TestChatPage(unittest.TestCase):
         self.assertEqual(set(shells), {"user", "assistant"})
         self.assertIn("as-end", shells["user"])
         self.assertIn("accent", shells["user"])
-        self.assertIn("as-stretch", shells["assistant"])
+        self.assertIn("as-start", shells["assistant"])
         self.assertNotIn("accent", shells["assistant"])
 
     def test_each_message_row_names_its_sender(self) -> None:

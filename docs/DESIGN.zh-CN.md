@@ -174,7 +174,7 @@ async def reply(ctx, chat, text):
 - 事件到节点的映射在 `reskill/chat/`，不在 core。
 - 流式文本用 `patch` / `append` 追加；工具调用作为独立状态节点，不拼进 assistant 文本。
 - 停止请求取消当前 `asyncio.Task`，与 reflux 示例聊天页的单飞机制一致。
-- 消息列表是一个 `tiles`（变体 `chat`：`box ac-stretch gap scrolly`），所以它是可滚动、跟随尾部的流；行带 `selector` `user` 或 `assistant`，tiles 的两个 item 壳把发送方画成靠右的绿色边框气泡、接收方画成撑满的素框。图片保住宽高比：商品卡片不写死高度，样式表对写了高度的图片也加 `object-fit: contain`。
+- 消息列表是一个 `tiles`（变体 `chat`：`box ac-stretch gap scrolly`），所以它是可滚动、跟随尾部的流；行带 `selector` `user` 或 `assistant`，tiles 的两个 item 壳把发送方画成靠右的绿色边框气泡、接收方画成靠左的白色卡片。图片保住宽高比：商品卡片不写死高度，样式表对写了高度的图片也加 `object-fit: contain`。
 - 错误在聊天页显示为错误气泡，并保留可重试状态；未处理异常写结构化日志。
 
 ## 6. 认证
