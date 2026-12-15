@@ -26,10 +26,12 @@ analytics = [
 ]
 iceberg = ["pyiceberg>=0.7.0"]
 channel-postgres = ["psycopg[binary]>=3.1"]
+memory-pg = ["psycopg[binary]>=3.1"]
 
 [project.scripts]
 reskill = "reskill.__main__:main"
 reskill-skill = "reskill.skills.export:main"
+reskill-migrate = "reskill.migrate:main"
 
 [build-system]
 requires = ["hatchling"]

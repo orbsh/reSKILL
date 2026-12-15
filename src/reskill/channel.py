@@ -45,8 +45,8 @@ class ChannelStore(Protocol):
         """Return the most recent channel for `user_id`, creating one when none exists."""
         ...
 
-    def create(self, user_id: str, title: str = "新对话") -> Channel:
-        """Create a new channel owned by `user_id`."""
+    def create(self, user_id: str, title: str = "新对话", *, channel_id: str | None = None) -> Channel:
+        """Create a new channel owned by `user_id`; `channel_id` keeps an imported id."""
         ...
 
     def list(self, user_id: str) -> list[Channel]:

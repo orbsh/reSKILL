@@ -14,7 +14,7 @@ from typing import Any
 
 from reflux.sdk import h
 
-__all__ = ["CHART_URL", "card_node", "chart_node", "image_node", "table_node"]
+__all__ = ["CHART_URL", "card_node", "chart_node", "form_node", "image_node", "table_node"]
 
 CHART_URL = "/static/vendor/g2chart/index.js"
 
@@ -73,6 +73,16 @@ def image_node(card: dict[str, Any], *, id: str | None = None) -> Any:
     )
 
 
+def form_node(card: dict[str, Any], *, id: str | None = None) -> Any:
+    """A migrated old form is a read-only record: the fields it asked for, not a live control."""
+    title = str(card.get("title") or "表单")
+    fields = [str(field) for field in card.get("fields") or []]
+    children = [h.text(title, variant="heading-3")]
+    children.extend(h.text(field, variant="muted") for field in fields)
+    children.append(h.text("旧表单（只读）", variant="muted"))
+    return h.frame(*children, id=id, grid={"gap": "2px"})
+
+
 def card_node(card: dict[str, Any], *, id: str | None = None) -> Any | None:
     """The node a card means, or `None` for a kind this build does not know."""
     kind = card.get("kind")
@@ -82,4 +92,6 @@ def card_node(card: dict[str, Any], *, id: str | None = None) -> Any | None:
         return chart_node(card, id=id)
     if kind == "image":
         return image_node(card, id=id)
+    if kind == "form":
+        return form_node(card, id=id)
     return None

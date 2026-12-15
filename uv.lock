@@ -1738,6 +1738,9 @@ channel-postgres = [
 iceberg = [
     { name = "pyiceberg" },
 ]
+memory-pg = [
+    { name = "psycopg", extra = ["binary"] },
+]
 
 [package.metadata]
 requires-dist = [
@@ -1748,6 +1751,7 @@ requires-dist = [
     { name = "openai", specifier = ">=2.24.0" },
     { name = "polars", marker = "extra == 'analytics'", specifier = ">=1.0.0" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'channel-postgres'", specifier = ">=3.1" },
+    { name = "psycopg", extras = ["binary"], marker = "extra == 'memory-pg'", specifier = ">=3.1" },
     { name = "pydantic", specifier = ">=2.0.0" },
     { name = "pydantic-settings", specifier = ">=2.7.0" },
     { name = "pyiceberg", marker = "extra == 'iceberg'", specifier = ">=0.7.0" },
@@ -1757,7 +1761,7 @@ requires-dist = [
     { name = "structlog", specifier = ">=24.1.0" },
     { name = "typer", specifier = ">=0.12.0" },
 ]
-provides-extras = ["analytics", "iceberg", "channel-postgres"]
+provides-extras = ["analytics", "iceberg", "channel-postgres", "memory-pg"]
 
 [[package]]
 name = "rich"

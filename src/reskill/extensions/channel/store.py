@@ -102,8 +102,8 @@ class SQLiteChannelStore:
     def _row(self, row: sqlite3.Row) -> Channel:
         return Channel(id=row["id"], title=row["title"] or "新对话")
 
-    def create(self, user_id: str, title: str = "新对话") -> Channel:
-        channel_id = uuid.uuid4().hex
+    def create(self, user_id: str, title: str = "新对话", *, channel_id: str | None = None) -> Channel:
+        channel_id = channel_id or uuid.uuid4().hex
         with self._lock, self._connection() as conn:
             conn.execute(
                 "INSERT INTO channels (id, user_id, title, created_at) VALUES (?, ?, ?, ?)",
@@ -253,8 +253,8 @@ class PostgresChannelStore:
     def _row(self, row: dict[str, Any]) -> Channel:
         return Channel(id=row["id"], title=row["title"] or "新对话")
 
-    def create(self, user_id: str, title: str = "新对话") -> Channel:
-        channel_id = uuid.uuid4().hex
+    def create(self, user_id: str, title: str = "新对话", *, channel_id: str | None = None) -> Channel:
+        channel_id = channel_id or uuid.uuid4().hex
         self._execute(
             "INSERT INTO channels (id, user_id, title) VALUES (%s, %s, %s)",
             (channel_id, user_id, _stored_title(title, self.title_max_chars)),
