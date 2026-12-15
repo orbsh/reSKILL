@@ -39,6 +39,10 @@ class LayoutConfig(BaseModel):
     """The layout's own choices; regions stay in extensions."""
 
     notification_position: Literal["floating", "header"] = "floating"
+    # Whether a click on the login layer's mask may clear the `auth` slot and close the surface.
+    # False by default: the login is a gate, and a stray click on the dimmed page must not make
+    # the required door disappear; deployments that want a cancellable login opt in.
+    login_dismiss: bool = False
 
 
 CONFIG = LayoutConfig()
@@ -160,8 +164,9 @@ async def shell(ctx: Context) -> Accrete:
     # a `panel` at `place="viewport"` bound to that slot — non-empty = shown, empty = absent — so
     # the renderer draws the fixed full-viewport layer and its mask, and opening it moves nothing
     # (a fixed element is out of flow and takes no grid track). It is a sibling of header and body
-    # at the shell root, so a page turn does not dismiss it. `dismiss=True` because the surface has
-    # no close control of its own: a click on the mask clears the slot, which closes the layer.
+    # at the shell root, so a page turn does not dismiss it. It is NOT dismissible by default
+    # (`login_dismiss = false`): the login is a gate, and a mask click must not clear the `auth`
+    # slot out from under it; `[extension.layout] login_dismiss = true` opts into mask dismissal.
     #
     # `auth` holds the surface only: the credential marker has its own slot (`TOKEN_SLOT`), and
     # reading it in a `display: contents` frame keeps it out of the shell's grid entirely.
@@ -170,7 +175,7 @@ async def shell(ctx: Context) -> Accrete:
         id="layout-auth-layer",
         place="viewport",
         shown=ctx.slot(AUTH_SLOT),
-        dismiss=True,
+        dismiss=CONFIG.login_dismiss,
     )
     token = h.frame(source=ctx.slot(TOKEN_SLOT), id="layout-token", style={"display": "contents"})
     children = [header, body, auth, token]

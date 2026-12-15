@@ -5,3 +5,4 @@ entry = "extension.py"
 
 [setting]
 notification_position = "floating"  # floating (default) or header
+login_dismiss = false  # true lets a click on the login mask close the surface

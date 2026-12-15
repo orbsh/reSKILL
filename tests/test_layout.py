@@ -160,7 +160,11 @@ class TestShell(unittest.TestCase):
         assert layer is not None, "the shell does not mount the auth layer"
         self.assertEqual(layer["type"], "panel")
         self.assertEqual((layer.get("attrs") or {}).get("place"), "viewport")
-        self.assertIs((layer.get("attrs") or {}).get("dismiss"), True)
+        self.assertIs(
+            (layer.get("attrs") or {}).get("dismiss"),
+            False,
+            "the login gate is not dismissible by default",
+        )
         self.assertEqual((layer.get("shown") or {}).get("slot"), "auth")
         self.assertIn(layer, shell["children"], "the layer sits beside the grid, not inside a row")
         inner = _find(layer, "layout-auth")
@@ -170,6 +174,22 @@ class TestShell(unittest.TestCase):
         assert token is not None
         self.assertEqual((token.get("source") or {}).get("slot"), TOKEN_SLOT)
         self.assertEqual(token["attrs"]["style"]["display"], "contents")
+
+    def test_login_mask_can_be_allowed_to_dismiss(self) -> None:
+        layout.CONFIG = layout.LayoutConfig(login_dismiss=True)
+        try:
+            app = fresh_app()
+            try:
+                with mock.patch("reskill.extensions.settings.page.seed", lambda ctx: None):
+                    tree = asyncio.run(layout.shell(_ShellCtx(app)))
+            finally:
+                regions.reset(app)
+            dumped = tree.model_dump(mode="json", by_alias=True, exclude_none=True)
+            layer = _find(dumped, "layout-auth-layer")
+            assert layer is not None
+            self.assertIs((layer.get("attrs") or {}).get("dismiss"), True)
+        finally:
+            layout.CONFIG = layout.LayoutConfig()
 
 
 if __name__ == "__main__":

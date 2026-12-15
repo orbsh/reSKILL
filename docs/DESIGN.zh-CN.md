@@ -69,11 +69,12 @@ reflux 只接管第 2、3 件中的页面与连接部分。第 1 件的 API 面�
 ```toml
 [extension.layout]
 notification_position = "floating"  # floating（默认）或 header
+login_dismiss = false               # true 允许点遮罩关闭登录层
 ```
 
 `floating` 把贡献挂到头部旁边的固定悬浮层；`header` 把它们放进头部的 `status` 区。布局只负责位置：通知内容由通知扩展提供，通知按钮由功能扩展放在 `profile`。区域不能用 `set` 写入；需要追加第二个 body island 时用 `ctx.slot("layout.left").append(...)`。
 
-登录面是模态层。`layout` 把 reflux 的 `auth` 槽挂在一个 `panel(place="viewport", shown=ctx.slot(AUTH_SLOT), dismiss=True)` 里，与 header、body 平级——渲染器画铺满视口的固定层和模糊遮罩，层脱离文档流，所以打开时不会推动任何布局。`shown` 绑在登录面这个槽上：槽非空即显示、清空即关闭（登录成功与点遮罩都做这件事）。`dismiss=True` 是因为登录卡片自己没有关闭控件。凭据标记另有槽（`TOKEN_SLOT`），放在一个 `display: contents` 的 frame 里读，不成为 grid 条目。
+登录面是模态层。`layout` 把 reflux 的 `auth` 槽挂在一个 `panel(place="viewport", shown=ctx.slot(AUTH_SLOT), dismiss=CONFIG.login_dismiss)` 里，与 header、body 平级——渲染器画铺满视口的固定层（水平垂直居中）和模糊遮罩，层脱离文档流，所以打开时不会推动任何布局。`shown` 绑在登录面这个槽上：槽非空即显示、清空即关闭（登录成功做这件事）。`login_dismiss` 默认 false：登录是门禁，点遮罩不会关掉它；部署用 `[extension.layout] login_dismiss = true` 显式允许时，才把 `dismiss=True` 交给 panel。凭据标记另有槽（`TOKEN_SLOT`），放在一个 `display: contents` 的 frame 里读，不成为 grid 条目。
 
 ### 3.2 Hook 注册
 

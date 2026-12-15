@@ -45,6 +45,12 @@ GEOMETRY = """(() => {
 LAYER = """(() => {
   const el = document.getElementById('layout-auth-layer');
   if (!el) return null;
+  const box = (id) => {
+    const target = document.getElementById(id);
+    if (!target) return null;
+    const r = target.getBoundingClientRect();
+    return [r.left, r.top, r.width, r.height];
+  };
   const style = getComputedStyle(el);
   const rect = el.getBoundingClientRect();
   const mask = getComputedStyle(el, '::before');
@@ -53,6 +59,7 @@ LAYER = """(() => {
     position: style.position,
     x: rect.left, y: rect.top, w: rect.width, h: rect.height,
     vw: innerWidth, vh: innerHeight,
+    cardBox: box('layout-auth'),
     maskContent: mask.content,
     maskBackground: mask.backgroundColor,
     maskBlur: mask.backdropFilter,
@@ -150,6 +157,27 @@ def main() -> int:
                         else "no layer",
                     )
                 )
+                card_box = (shown or {}).get("cardBox") or [0, 0, 0, 0]
+                center_x = card_box[0] + card_box[2] / 2
+                center_y = card_box[1] + card_box[3] / 2
+                checks.append(
+                    (
+                        "the login card is centred horizontally in the full-screen layer",
+                        bool(shown)
+                        and bool(card_box[2])
+                        and abs(center_x - shown.get("vw", 0) / 2) <= 1,
+                        f"card={card_box} vw={(shown or {}).get('vw')} center_x={center_x}",
+                    )
+                )
+                checks.append(
+                    (
+                        "the login card is centred vertically in the full-screen layer",
+                        bool(shown)
+                        and bool(card_box[3])
+                        and abs(center_y - shown.get("vh", 0) / 2) <= 1,
+                        f"card={card_box} vh={(shown or {}).get('vh')} center_y={center_y}",
+                    )
+                )
                 checks.append(
                     (
                         "opening the login surface moves neither header nor body",
@@ -159,36 +187,18 @@ def main() -> int:
                     )
                 )
 
-                # A real click on the blurred corner (not the card) clears the bound slot.
+                # The login is a gate: clicking the blurred corner must not clear the bound slot
+                # unless the deployment opts in with `[extension.layout] login_dismiss = true`.
                 click_at(cdp, 8, 8)
-                dismissed = wait_for(
-                    lambda: (cdp.eval(LAYER) or {}).get("display") == "none"
-                )
+                time.sleep(0.4)
+                still = cdp.eval(LAYER) or {}
                 checks.append(
                     (
-                        "clicking the mask clears the slot and closes the layer",
-                        bool(dismissed),
-                        f"display={(cdp.eval(LAYER) or {}).get('display')!r}",
+                        "a click on the mask leaves the login open by default",
+                        still.get("display") != "none" and bool(still.get("card")),
+                        f"display={still.get('display')!r} card={still.get('card')}",
                     )
                 )
-                checks.append(
-                    (
-                        "closing the layer leaves the layout where it was",
-                        same(base.get("header"), (cdp.eval(GEOMETRY) or {}).get("header"))
-                        and same(base.get("body"), (cdp.eval(GEOMETRY) or {}).get("body")),
-                        f"geometry={cdp.eval(GEOMETRY)}",
-                    )
-                )
-
-                # Asking for the page again re-opens it: closing was clearing the slot, not a
-                # separate flag that remembers "dismissed".
-                click_label(cdp, "对话")
-                reopened = wait_for(
-                    lambda: (lambda got: got if got and got.get("display") != "none" else None)(
-                        cdp.eval(LAYER)
-                    )
-                )
-                checks.append(("the next gated ask opens the layer again", bool(reopened), ""))
 
                 # The static deployment accepts the form; the login closes the surface and the
                 # credential marker appears in its own slot (hidden, reachable in the DOM).

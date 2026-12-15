@@ -69,11 +69,12 @@ Notification content is the separate `notification` region. The layout places it
 ```toml
 [extension.layout]
 notification_position = "floating"  # floating (default) or header
+login_dismiss = false               # true lets a mask click close the login layer
 ```
 
 `floating` mounts the contributions in a fixed layer beside the header; `header` puts them in the header's `status` zone. The layout owns only placement: the notification extension supplies the content, and a feature puts its notification button in `profile`. A region is never written with `set`; adding another body island uses `ctx.slot("layout.left").append(...)`.
 
-The login surface is a modal. `layout` mounts reflux's `auth` slot in a `panel(place="viewport", shown=ctx.slot(AUTH_SLOT), dismiss=True)` that is a sibling of the header and body — the renderer draws the fixed viewport layer and its blurred mask, and because the layer is out of flow opening it moves nothing. `shown` is bound to the surface slot: a non-empty slot shows the layer and clearing it closes it, which is what a successful login and a mask click both do. `dismiss=True` because the login card has no close control of its own. The credential marker has its own slot (`TOKEN_SLOT`), read in a `display: contents` frame so it is not a grid item.
+The login surface is a modal. `layout` mounts reflux's `auth` slot in a `panel(place="viewport", shown=ctx.slot(AUTH_SLOT), dismiss=CONFIG.login_dismiss)` that is a sibling of the header and body — the renderer draws the fixed viewport layer, centred on both axes, with its blurred mask, and because the layer is out of flow opening it moves nothing. `shown` is bound to the surface slot: a non-empty slot shows the layer and clearing it closes it, which a successful login does. `login_dismiss` defaults to false: the login is a gate, so clicking the mask leaves it open unless a deployment opts in with `[extension.layout] login_dismiss = true`, which passes `dismiss=True` to the panel. The credential marker has its own slot (`TOKEN_SLOT`), read in a `display: contents` frame so it is not a grid item.
 
 ### 3.2 Hook registration
 
