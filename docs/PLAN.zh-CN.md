@@ -33,7 +33,7 @@
 - [x] `ChatView` + `ComposerIsland`（消息是列表行，不额外套 island）
 - [x] `ReskillModel.reply()`：`LLMAgent.arun()` 内容事件 → 文本槽
 - [x] 停止、单飞、错误气泡、空输入拒绝
-- [ ] device → `session_id` 映射的跨刷新恢复（当前按 device id 建立会话，P2 接 auth 后补）
+- [x] device → `session_id` 映射的跨刷新恢复 — 2026-12-15：认证开启时，刷新是一条新的 reflux 连接，登录 token 把同一个用户恢复出来；`session_id_for` 返回 `reskill:<user>`，channel 扩展的 `ensure` 返回该用户已持久化的会话，所以 session id 和消息在重连后仍在。匿名连接不能发送（`chat.send` 有门禁），因此不另存匿名设备映射。测试：`tests/test_channel.py::TestChannelPage::test_a_refresh_finds_the_same_channel_and_history`
 - [x] 页面绘制与流式发送测试
 
 验收：reflux App 能在本地启动；`/chat` 返回页面，WebSocket 首帧包含 `composer` island；测试通过。
@@ -64,7 +64,7 @@
 - [x] 技能可见性过滤：启动时扫描一次 catalog，按请求通过叠加型 `skill.filter` hook 投影，并让 prompt、search、tools、直接 load/execute 使用同一套可见性；内置 `skill_filter` 模板 + `/skill-permissions` 内存页面 — 2026-12-09 — 见 `docs/skill-permissions.zh-CN.md`
 - [x] 技能 RBAC：`skill_filter` 改名 `skill_rbac`；角色与向上继承的组挂在未变的 `skill.filter` hook 后；`rbac.source` 排他 hook + `rbac_sql` SQLite 源；`reskill/masks.py` 词表/掩码库；`/skill-rbac` 管理页（表单版；树编辑器等 fluxen 的 `tree` 节点）— 2026-12-10 — 见 `docs/skill-rbac.zh-CN.md`
 - [x] 技能 RBAC 的数据源预热 — 2026-12-15：`skill_rbac.register()` 挂一个 `api.app.startup` hook，在第一条连接进来前解析 `rbac.source` 并建好策略快照。没有它时，`/skill-rbac` 首访在源还没挂上就读 `POLICY.status()`，页面显示「数据源：未加载」，直到某次 filter 调用才顺手解析；请求时的惰性解析保留作兜底。测试：`tests/test_skill_rbac.py::TestAdminPage.test_startup_warm_resolves_the_source_before_the_first_visit`
-- [x] 登录面改为模态层 — 2026-12-15：`layout` 把 `auth` 槽挂进一个 `panel(place="viewport", shown=ctx.slot(AUTH_SLOT), dismiss=True)`，与 header/body 平级，不再是 grid 的一行；渲染器画铺满视口的固定层和遮罩，打开时布局不动，点遮罩或登录成功清空槽即关闭。凭据标记放在 `display: contents` frame 里读 `TOKEN_SLOT`。单元测试 `tests/test_layout.py::TestShell::test_the_shell_mounts_the_login_surface_as_a_modal_layer`；浏览器门 `tools/gate_login_modal.py`（10 条：层几何与遮罩、header/body 几何不变、遮罩关闭与重开、登录关闭并留下标记）。依赖 reflux 的 `TOKEN_SLOT` 拆分与 fluxen `9a48697`（清空能到达已挂载的 handle；缺省位置填满视口）
+- [x] 登录面改为模态层 — 2026-12-15：`layout` 把 `auth` 槽挂进一个 `panel(place="viewport", shown=ctx.slot(AUTH_SLOT), dismiss=CONFIG.login_dismiss)`，与 header/body 平级，不再是 grid 的一行；渲染器画铺满视口且水平垂直居中的固定层和遮罩，打开时布局不动。`login_dismiss` 默认 false（登录是门禁，点遮罩不关闭）；设 `[extension.layout] login_dismiss = true` 才允许点遮罩清空槽并关闭。凭据标记放在 `display: contents` frame 里读 `TOKEN_SLOT`。单元测试 `tests/test_layout.py::TestShell::test_the_shell_mounts_the_login_surface_as_a_modal_layer` 与 `test_login_mask_can_be_allowed_to_dismiss`；浏览器门 `tools/gate_login_modal.py`（10 条：层几何与遮罩、两个轴向的居中、header/body 几何不变、默认点遮罩不关闭、登录关闭并留下标记）。依赖 reflux 的 `TOKEN_SLOT` 拆分、fluxen `9a48697`（清空能到达已挂载的 handle；缺省位置填满视口）与 fluxen `35781bd`（`place="viewport"` 层把 flex 子节点两个轴向都居中；随 v0.5.2 发布）
 - [x] `/settings` 已移植到 `picker` 的 color kind（reflux `3480f65`）：颜色那支当时还在调 `h.color`——reflux 删掉的 builder，页面一画就 `AttributeError` — 2026-12-11，`tests/test_settings_page.py`（四种字段形态，整页在 fake slots 上绘制）；`tools/gate_settings.py` 随后在真实浏览器里验同一页（十三行、颜色面板、写盘的上行、控制台无错）
 - [x] `cgi`：扩展自带的 CGI/PHP 技能格式，CGI 环境变量 + JSON stdin，不管理 PHP 运行时
 - [x] `h.text(format="md")` 的 markdown 消息 — 2026-12-12：回答走 fluxen 的 GFM 路径（`crates/ui_core/src/widgets/text.rs`：`TextAttr.format` 在 `["markdown", "md"]` 时走 `inner_html`），实时行与历史行都是；用户输入保持字面。探针：`**粗体**` 落成 `<strong>`，反引号片段落成 `<code>`，根类 `text col markdown`

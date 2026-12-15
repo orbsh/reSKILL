@@ -184,6 +184,25 @@ class TestChannelPage(unittest.TestCase):
         run_sync(self.app._draw(device))
         self.assertEqual(switched.messages.shown, ())
 
+    def test_a_refresh_finds_the_same_channel_and_history(self) -> None:
+        device = self._draw()
+        ctx = self.app.context(device)
+        first = chat.state(ctx)
+
+        async def scenario() -> None:
+            await chat.send(ctx, first, "hello")
+
+        run_sync(scenario())
+        # A refresh is a new reflux connection; the login token restores the same user, the channel
+        # store keeps the selected channel, and the session id comes back with its messages.
+        refreshed = self._draw()
+        ctx2 = self.app.context(refreshed)
+        second = chat.state(ctx2)
+
+        self.assertEqual(second.session_id, first.session_id)
+        self.assertEqual([turn.text for turn in second.turns], ["hello", "hello"])
+        self.assertEqual([item[1][1] for item in refreshed.data["channel_list_signal"].value], ["hello"])
+
     def test_a_failed_turn_logs_the_turn_and_renders_a_card(self) -> None:
         class Boom:
             name = "boom"
