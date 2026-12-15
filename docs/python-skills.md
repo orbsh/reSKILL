@@ -118,6 +118,8 @@ class ProductSearch(Skill):
 - a raw reflux node or a list of nodes;
 - a view reference such as `{"island": "product_card", "key": ..., "props": {...}}`.
 
+Named views (`@island` components and view references) are kept in the message's `views` envelope as `{"kind": "island", "name", "key", "props"}` rows; history looks the component up in the running app and redraws it, so a card and its buttons survive a reload. A raw node draws in the live turn only.
+
 `self.ctx.wait_ui(...)` is the blocking form. It sends a form and returns the values the user submitted:
 
 ```python
@@ -342,7 +344,7 @@ def product_cards(self, sku: str) -> dict:
         key=f"product:{sku}",
         props={"card": self._card(sku)},
     )
-    return "表单已经发给用户，你不要管了"
+    return "商品卡片已经发给用户，不要再复述商品内容"
 ```
 
 The component is the same view model as a framework island; `@island` only changes who declares it. `self.ctx.send_ui` can also take a raw node/list or a `{"island": ..., "key": ..., "props": ...}` reference. It uses the chat delivery; a tool method cannot call `h.island(...)` because there is no page draw.

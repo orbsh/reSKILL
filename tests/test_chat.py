@@ -51,6 +51,48 @@ class TestChatPage(unittest.TestCase):
         self.assertIn("composer-row", all_ids(node))
         self.assertIn("messages", all_ids(node))
 
+    def test_the_message_list_carries_the_chat_layout_and_both_row_shells(self) -> None:
+        """Container shape is the layout's: one chat stream, and one shell per sender."""
+        app = build_app(auth=False)
+        node = _page(app)
+
+        def find(item, wanted):
+            if isinstance(item, dict):
+                if item.get("id") == wanted:
+                    return item
+                for value in item.values():
+                    found = find(value, wanted)
+                    if found is not None:
+                        return found
+            elif isinstance(item, list):
+                for value in item:
+                    found = find(value, wanted)
+                    if found is not None:
+                        return found
+            return None
+
+        tiles = find(node, "messages")
+        assert tiles is not None
+        self.assertEqual(tiles["attrs"]["class"], ["box", "ac-stretch", "gap", "scrolly"])
+        shells = {item["attrs"]["selector"]: item["attrs"]["class"] for item in tiles.get("items") or []}
+        self.assertEqual(set(shells), {"user", "assistant"})
+        self.assertIn("as-end", shells["user"])
+        self.assertIn("accent", shells["user"])
+        self.assertIn("as-stretch", shells["assistant"])
+        self.assertNotIn("accent", shells["assistant"])
+
+    def test_each_message_row_names_its_sender(self) -> None:
+        from reflux.sdk import dump  # noqa: PLC0415
+
+        class Message:
+            def __init__(self, role: str, text: str) -> None:
+                self.role, self.text, self.views = role, text, ""
+
+        user = dump(chat._message_node(Message("user", "hi"), "u-1"))
+        assistant = dump(chat._message_node(Message("assistant", "yo"), "a-1"))
+        self.assertEqual(user["attrs"]["selector"], "user")
+        self.assertEqual(assistant["attrs"]["selector"], "assistant")
+
     def test_send_streams_into_the_reply_slot(self) -> None:
         model = FakeModel()
         chat.settings.model_factory = lambda ctx: model

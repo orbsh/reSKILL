@@ -143,8 +143,23 @@ def state(ctx: Context) -> Chat:
     return chat
 
 
-def row(*children: Accrete, id: str) -> Accrete:
-    return h.frame(*children, id=id)
+def row(*children: Accrete, id: str, selector: str | None = None) -> Accrete:
+    return h.frame(*children, id=id, selector=selector)
+
+
+def _bubbles() -> list[Accrete]:
+    """The two row shells of the conversation: the person's bubble and the answer's plain box."""
+    return [
+        h.frame(selector="user", variant="message-user"),
+        h.frame(selector="assistant", variant="message-assistant"),
+    ]
+
+
+def _views(source: Any, *, id: str | None = None) -> Accrete:
+    """The rows a message carries (tool statuses, cards): a wrapping row of their own."""
+    if isinstance(source, list):
+        return h.tiles(*source, id=id, variant="stack", dir="row")
+    return h.tiles(source=source, id=id, variant="stack", dir="row")
 
 
 def _fallback_rows(chat: Chat) -> list[tuple[str, Turn]]:
@@ -169,21 +184,27 @@ def _message_rows(ctx: Context, chat: Chat) -> list[tuple[str, Any]]:
     return rows
 
 
-def _message_node(item: Any, row_id: str) -> Accrete:
+def _message_node(item: Any, row_id: str, *, ctx: Any = None) -> Accrete:
     if isinstance(item, Live):
-        return row(h.text(source=item.reply, format="md"), h.tiles(source=item.views), id=row_id)
+        return row(
+            h.text(source=item.reply, format="md"),
+            _views(item.views),
+            id=row_id,
+            selector="assistant",
+        )
     role = getattr(item, "role", "")
+    selector = role if role in ("user", "assistant") else "assistant"
     text = item.content if isinstance(item, ChannelMessage) else item.text
     tail = _error_tail(text)
     if tail is not None:
-        return _error_row(text[: len(text) - len(tail)], tail, row_id)
+        return _error_row(text[: len(text) - len(tail)], tail, row_id, selector=selector)
     # Answers are markdown (fluxen renders `format="md"` through GFM); what the user typed stays
     # literal, so a pasted snippet is not restyled on the way back.
     children: list[Accrete] = [h.text(text, format="md" if role == "assistant" else None)]
-    extra = _history_views(item, row_id)
+    extra = _history_views(item, row_id, ctx=ctx)
     if extra is not None:
         children.append(extra)
-    return row(*children, id=row_id)
+    return row(*children, id=row_id, selector=selector)
 
 
 ERROR_HEAD = "⚠️ 模型出错"
@@ -196,7 +217,7 @@ def _error_tail(text: str) -> str | None:
     return tail if tail.startswith(ERROR_HEAD) else None
 
 
-def _error_row(body: str, tail: str, row_id: str) -> Accrete:
+def _error_row(body: str, tail: str, row_id: str, *, selector: str = "assistant") -> Accrete:
     head, _, rest = tail.partition("：")
     children: list[Accrete] = [h.text(head, variant="danger")]
     if rest.strip():
@@ -204,7 +225,7 @@ def _error_row(body: str, tail: str, row_id: str) -> Accrete:
     if body.strip():
         children.append(h.text(body.strip()))
     children.append(h.text("这一轮的日志已记录（chat.turn.failed）", variant="muted"))
-    return h.frame(*children, id=row_id, grid={"gap": "2px"})
+    return h.frame(*children, id=row_id, selector=selector, grid={"gap": "2px"})
 
 
 def _brief(value: Any, limit: int = 80) -> str:
@@ -238,6 +259,7 @@ def _tool_node(data: dict[str, Any], row_id: str) -> Accrete:
             h.text("调用中…", variant="muted"),
             id=row_id,
             grid={"gap": "2px"},
+            style={"flex": "1 0 100%"},
         )
     failed = state == "error"
     return h.frame(
@@ -245,6 +267,7 @@ def _tool_node(data: dict[str, Any], row_id: str) -> Accrete:
         h.text(str(data.get("brief") or ""), variant="muted"),
         id=row_id,
         grid={"gap": "2px"},
+        style={"flex": "1 0 100%"},
     )
 
 
@@ -266,7 +289,7 @@ def _views_json(chat: Chat, calls: list[dict[str, Any]]) -> str:
     return json.dumps(rows, ensure_ascii=False) if rows else ""
 
 
-def _history_views(item: Any, row_id: str) -> Accrete | None:
+def _history_views(item: Any, row_id: str, *, ctx: Any = None) -> Accrete | None:
     raw = getattr(item, "views", "")
     if not raw:
         return None
@@ -281,20 +304,20 @@ def _history_views(item: Any, row_id: str) -> Accrete | None:
         if not isinstance(row, dict):
             continue
         if row.get("kind"):
-            card = card_node(row, id=f"{row_id}-card-{index}")
+            card = card_node(row, id=f"{row_id}-card-{index}", ctx=ctx)
             if card is not None:
                 nodes.append(card)
         else:
             nodes.append(_tool_node(row, f"{row_id}-tool-{index}"))
-    # A mix of tool rows and cards: a plain frame holds both, and a card brings its own `tiles`.
-    return h.frame(*nodes, id=f"{row_id}-views", grid={"gap": "2px"}) if nodes else None
+    # A mix of tool rows and product cards: the same wrapping row the live turn uses.
+    return _views(nodes, id=f"{row_id}-views") if nodes else None
 
 
 def _bind_messages(ctx: Context, chat: Chat) -> Any:
     """Bind the message list to its backend; a channel switch refreshes the existing slot owner."""
     signal = VirtualSignal(
         load=lambda: _message_rows(ctx, chat),
-        render=_message_node,
+        render=lambda item, row_id: _message_node(item, row_id, ctx=ctx),
     )
     bound = signal.bind(ctx.slot / "messages")
     chat.messages = bound
@@ -343,11 +366,11 @@ def page(ctx: Context, match: Any) -> Accrete:
     main = h.frame(
         h.text("对话", variant="heading-1"),
         h.text(source=slots / "status", variant="muted", id="status"),
-        h.tiles(source=slots / "messages", id="messages"),
+        h.tiles(source=slots / "messages", id="messages", variant="chat", items=_bubbles()),
         h.island(composer, key="composer"),
         h.text("回答逐块流出，可停止；模型失败显示为一条消息。", variant="muted"),
         id="chat-main" if sidebar is not None else "chat-page",
-        grid={"grid-template-rows": "auto auto 1fr auto auto", "height": "100%", "gap": "8px"},
+        grid={"grid-template-rows": "auto auto minmax(0, 1fr) auto auto", "height": "100%", "min-height": "0", "gap": "8px"},
     )
     if sidebar is None:
         return main
@@ -355,7 +378,7 @@ def page(ctx: Context, match: Any) -> Accrete:
         sidebar,
         main,
         id="chat-page",
-        grid={"grid-template-columns": "240px 1fr", "height": "100%", "gap": "12px"},
+        grid={"grid-template-columns": "240px minmax(0, 1fr)", "grid-template-rows": "minmax(0, 1fr)", "height": "100%", "min-height": "0", "gap": "12px"},
     )
 
 

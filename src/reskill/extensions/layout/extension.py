@@ -148,16 +148,26 @@ async def shell(ctx: Context) -> Accrete:
 
     center = h.frame(
         *[_component(ctx, region) for region in _claimed(ctx) if region.area == "center"],
-        h.frame(source=ctx.slot(ROUTES_SLOT), id=ROUTES_SLOT),
+        h.frame(
+            source=ctx.slot(ROUTES_SLOT),
+            id=ROUTES_SLOT,
+            grid={"grid-template-rows": "minmax(0, 1fr)", "height": "100%", "min-height": "0"},
+        ),
         id="layout-center",
-        grid={"grid-template-rows": "auto 1fr", "gap": "8px", "height": "100%"},
+        grid={"grid-template-rows": "auto minmax(0, 1fr)", "gap": "8px", "height": "100%", "min-height": "0"},
     )
     body = h.frame(
         _region(ctx, "left"),
         center,
         _region(ctx, "right"),
         id="layout-body",
-        grid={"grid-template-columns": "auto 1fr auto", "gap": "12px", "height": "100%"},
+        grid={
+            "grid-template-columns": "auto minmax(0, 1fr) auto",
+            "grid-template-rows": "minmax(0, 1fr)",
+            "gap": "12px",
+            "height": "100%",
+            "min-height": "0",
+        },
     )
     header, overlay = _header(ctx)
     # The login surface is reflux's to draw and the page's to place (`AUTH_SLOT`). It is a MODAL:
@@ -184,7 +194,7 @@ async def shell(ctx: Context) -> Accrete:
     tree = h.frame(
         *children,
         id="layout-shell",
-        grid={"grid-template-rows": "auto 1fr", "height": "100vh", "gap": "8px"},
+        grid={"grid-template-rows": "auto minmax(0, 1fr)", "height": "100vh", "gap": "8px"},
     )
     # Region components may use closure sinks. The shell is not a page, so name its landings here
     # under a namespace the page turn will not clear.

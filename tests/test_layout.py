@@ -150,7 +150,7 @@ class TestShell(unittest.TestCase):
         dumped = tree.model_dump(mode="json", by_alias=True, exclude_none=True)
         shell = _find(dumped, "layout-shell")
         assert shell is not None
-        self.assertEqual(shell["attrs"]["grid"]["grid-template-rows"], "auto 1fr")
+        self.assertEqual(shell["attrs"]["grid"]["grid-template-rows"], "auto minmax(0, 1fr)")
         self.assertEqual(
             [child.get("id") for child in shell["children"][:2]],
             ["layout-header", "layout-body"],

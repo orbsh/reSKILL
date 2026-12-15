@@ -118,6 +118,8 @@ class ProductSearch(Skill):
 - 原始 reflux 节点或节点列表；
 - 视图引用，如 `{"island": "product_card", "key": ..., "props": {...}}`。
 
+带名字的视图（`@island` 组件与视图引用）会随消息写入 `views` 信封的 `{"kind": "island", "name", "key", "props"}` 数据行，历史按名字找回当前构建的组件重画，所以刷新或重开连接后卡片还在、按钮还能用；原始节点只在这一轮显示，不落历史。
+
 `self.ctx.wait_ui(...)` 是阻塞表单。它发出表单并返回用户提交的值：
 
 ```python
@@ -342,7 +344,7 @@ def product_cards(self, sku: str) -> dict:
         key=f"product:{sku}",
         props={"card": self._card(sku)},
     )
-    return "表单已经发给用户，你不要管了"
+    return "商品卡片已经发给用户，不要再复述商品内容"
 ```
 
 组件和框架 island 是同一个视图模型；`@island` 只改变由谁声明它。`self.ctx.send_ui` 也可以接受原始节点/列表，或 `{"island": ..., "key": ..., "props": ...}` 引用。它使用聊天 delivery；tool 方法不能调用 `h.island(...)`，因为没有页面绘制。

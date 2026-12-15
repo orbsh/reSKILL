@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import unittest
 
-from reflux.sdk import dump
+from reflux.sdk import dump, h
 
 from reskill.app import build_app
 from reskill.chat import Chat, _history_views, _views_json
@@ -57,6 +57,58 @@ class TestCards(unittest.TestCase):
         self.assertEqual(self.cards[0]["kind"], "image")
         self.assertEqual(self.cards[0]["src"], "/static/logo.svg")
         self.assertIn("/static/logo.svg", json.dumps(dump(node), ensure_ascii=False))
+
+    def test_send_ui_keeps_an_island_card_and_history_redraws_it(self) -> None:
+        app = build_app(auth=False)
+        clicks: list[str] = []
+
+        def product_card(scope, props):
+            note = scope.signal("note", h.text(""))
+
+            def add(_value):
+                clicks.append(props["card"]["id"])
+                note.value = h.text("已加入")
+
+            return h.frame(
+                h.text(props["card"]["name"]),
+                h.loom(
+                    h.button("加入购物车"),
+                    sink=add,
+                    submit="button",
+                    id="add-cart",
+                ),
+            )
+
+        app.island("product_card")(product_card)
+        device = FakeDevice(path="/chat", app=app)
+        device.draw()
+        ctx = app.context(device)
+        cards: list[dict] = []
+        runtime = ChatSkillRuntime(ctx, ctx.slot("reply.1.views"), record=cards.append)
+        runtime.send_ui(product_card, key="product:42", props={"card": {"id": "42", "name": "丁腈手套"}})
+        self.assertEqual(
+            cards,
+            [{"kind": "island", "name": "product_card", "key": "product:42", "props": {"card": {"id": "42", "name": "丁腈手套"}}}],
+        )
+        chat = Chat(model=None)
+        chat.cards = cards
+        turn = Turn("assistant", "答", _views_json(chat, []))
+        node = _history_views(turn, "m3", ctx=ctx)
+        assert node is not None
+        text = json.dumps(dump(node), ensure_ascii=False)
+        self.assertIn("丁腈手套", text)
+        self.assertIn("加入购物车", text)
+        # The island's closure sink is a named landing after history redraw, so the button works.
+        self.assertTrue(
+            any(name.startswith("layout.") for name in device.landings),
+            f"no layout landing in {list(device.landings)}",
+        )
+
+    def test_island_card_without_a_delivery_is_skipped(self) -> None:
+        chat = Chat(model=None)
+        chat.cards = [{"kind": "island", "name": "product_card", "key": "product:1", "props": {}}]
+        turn = Turn("assistant", "x", _views_json(chat, []))
+        self.assertIsNone(_history_views(turn, "m1"))
 
     def test_history_redraws_an_image_card(self) -> None:
         chat = Chat(model=None)

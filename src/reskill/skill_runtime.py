@@ -146,10 +146,47 @@ class ChatSkillRuntime:
         items = list(view) if isinstance(view, (list, tuple)) else [view]
         sent: list[Any] = []
         for item in items:
+            card = self._island_card(item, key=key, props=props)
+            if card is not None:
+                self.record(card)
             node = self._node(item, key=key, props=props)
             self.views.append(node)
             sent.append(node)
         return sent[0] if len(sent) == 1 else sent
+
+    def _island_card(
+        self,
+        view: Any,
+        *,
+        key: str | None = None,
+        props: dict[str, Any] | None = None,
+    ) -> dict[str, Any] | None:
+        """The persisted data row for an island view, or None for a raw node.
+
+        An `@island` component or a view reference is a named view with data props; storing that
+        triple lets history redraw the same island with the running build. A raw node cannot be
+        serialized back into a component and is not a card.
+        """
+        if callable(view) and getattr(view, "__reflux_island__", None):
+            name = str(getattr(view, "__reflux_island__"))
+            island_key = key or f"skill-ui:{uuid4().hex}"
+            return {
+                "kind": "island",
+                "name": name,
+                "key": island_key,
+                "props": props or {},
+            }
+        if isinstance(view, dict) and isinstance(view.get("island"), str):
+            name = view["island"]
+            island_key = str(view.get("key") or key or f"skill-view:{name}")
+            island_props = view.get("props") if isinstance(view.get("props"), dict) else props
+            return {
+                "kind": "island",
+                "name": name,
+                "key": island_key,
+                "props": island_props or {},
+            }
+        return None
 
     def show_table(self, fields: Any, rows: Any, *, title: str = "") -> Any:
         """Draw a table and keep it: the data goes into the message, the node into the turn.

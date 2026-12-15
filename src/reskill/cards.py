@@ -83,7 +83,26 @@ def form_node(card: dict[str, Any], *, id: str | None = None) -> Any:
     return h.frame(*children, id=id, grid={"gap": "2px"})
 
 
-def card_node(card: dict[str, Any], *, id: str | None = None) -> Any | None:
+def island_node(card: dict[str, Any], *, id: str | None = None, ctx: Any = None) -> Any | None:
+    """A skill-owned island redrawn from stored data: the component is the running build's.
+
+    The card keeps the island's name, business key and props — never the node — so a reload
+    redraws the same view through the island declared by the skill. The landing namespace is
+    `layout` so a page turn does not drop the island's closure sinks, the same rule the shell's
+    dynamic rows follow. No delivery (a unit test building a history row offline) means no island.
+    """
+    if ctx is None:
+        return None
+    name = str(card.get("name") or "")
+    component = getattr(getattr(ctx, "app", None), "islands", {}).get(name)
+    if component is None:
+        return None
+    key = str(card.get("key") or id or f"skill-view:{name}")
+    props = card.get("props") if isinstance(card.get("props"), dict) else {}
+    return ctx.island(component, key=key, props=props, path="layout")
+
+
+def card_node(card: dict[str, Any], *, id: str | None = None, ctx: Any = None) -> Any | None:
     """The node a card means, or `None` for a kind this build does not know."""
     kind = card.get("kind")
     if kind == "table":
@@ -94,4 +113,6 @@ def card_node(card: dict[str, Any], *, id: str | None = None) -> Any | None:
         return image_node(card, id=id)
     if kind == "form":
         return form_node(card, id=id)
+    if kind == "island":
+        return island_node(card, id=id, ctx=ctx)
     return None

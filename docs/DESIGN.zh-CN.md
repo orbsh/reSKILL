@@ -174,6 +174,7 @@ async def reply(ctx, chat, text):
 - 事件到节点的映射在 `reskill/chat/`，不在 core。
 - 流式文本用 `patch` / `append` 追加；工具调用作为独立状态节点，不拼进 assistant 文本。
 - 停止请求取消当前 `asyncio.Task`，与 reflux 示例聊天页的单飞机制一致。
+- 消息列表是一个 `tiles`（变体 `chat`：`box ac-stretch gap scrolly`），所以它是可滚动、跟随尾部的流；行带 `selector` `user` 或 `assistant`，tiles 的两个 item 壳把发送方画成靠右的绿色边框气泡、接收方画成撑满的素框。图片保住宽高比：商品卡片不写死高度，样式表对写了高度的图片也加 `object-fit: contain`。
 - 错误在聊天页显示为错误气泡，并保留可重试状态；未处理异常写结构化日志。
 
 ## 6. 认证
@@ -226,7 +227,7 @@ async def login(ctx, credentials, mode):
 
 没有任何东西要求技能必须异步：同步技能被用户、被自己的任务、或被一个子进程挡住，挡住的是一个 worker 线程，不是服务器；当等待是 I/O 密集、停住线程是浪费时，才选异步方法。
 
-卡片是值得留下的视图。技能用 `show_table(fields, rows)`、`show_chart(spec)` 或 `show_image(src)`（`reskill/skills/runtime.py`）画一张；runtime 把节点加进本轮，同时把卡片的**数据**记进消息的 `views` 信封（`{"kind": "table", "fields", "rows"}`、`{"kind": "chart", "spec"}`、`{"kind": "image", "src", "alt"}`）。历史用这份数据重建节点（`cards.py`），所以卡片不靠存节点也能活过这一轮：表格是一个 `tiles`，children 就是行——fluxen 在没有 source 时把 children 当 items，所以字段轨道、表头、单元格投影照旧生效，日后接上 slot 同一张卡片就变成活表格（`fluxen/docs/data-areas.md`）——图表是 g2chart addon，spec 就是它的 data（宿主把它编码成 CBOR），图片是 `h.image`，按 URL 或 data URI。本构建不认识的 kind 直接跳过，不报错，旧消息才能遇到新构建。
+卡片是值得留下的视图。技能用 `show_table(fields, rows)`、`show_chart(spec)`、`show_image(src)` 或经 `send_ui` 发出的 `@island` 组件（`reskill/skills/runtime.py`）画一张；runtime 把节点加进本轮，同时把卡片的**数据**记进消息的 `views` 信封（`{"kind": "table", "fields", "rows"}`、`{"kind": "chart", "spec"}`、`{"kind": "image", "src", "alt"}`、`{"kind": "island", "name", "key", "props"}`）。历史用这份数据重建节点（`cards.py`），所以卡片不靠存节点也能活过这一轮：表格是一个 `tiles`，children 就是行——fluxen 在没有 source 时把 children 当 items，所以字段轨道、表头、单元格投影照旧生效，日后接上 slot 同一张卡片就变成活表格（`fluxen/docs/data-areas.md`）——图表是 g2chart addon，spec 就是它的 data（宿主把它编码成 CBOR），图片是 `h.image`，按 URL 或 data URI，island 则按名字在当前应用里找回组件、用存下的 key 与 props 重画（按钮的 landing 也随之重建）。本构建不认识的 kind 直接跳过，不报错，旧消息才能遇到新构建。
 
 ## 9. 数据
 
