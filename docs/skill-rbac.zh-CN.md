@@ -48,7 +48,7 @@ provider ──skill.filter──▶ skill_rbac ──rbac.source──▶ rbac_
 - `skill.filter` 是已有的叠加型 hook。`skill_rbac` 是它的一个 handler，返回当前请求 `user_id` 的可见名字集。
 - `rbac.source` 是排他 hook：一个数据源替换另一个，绝不取交。用 `dispatch_first` 取一次 `RoleSource` 对象；按用户读调对象方法。每请求派发会让每轮多两条 `hook.done` 日志，把 trace 埋掉。
 - `RoleSource`（在 `reskill/skills/rbac.py`）：`snapshot()` → `(version, roles, groups)`；`user_roles(user_id)` → `(direct, groups)`；管理页用的写方法（`set_role_skills`、`assign_user_role`、`assign_group_role` 等）。策略不 import SQL 模块，也看不到游标。
-- 加载顺序无关。`skill_rbac.register()` 第一件事注册 `skill.filter`，初始状态为 `unloaded`（拒绝一切）；源在第一次请求时惰性解析。加载失败的扩展必须不能把目录打开：loader 会回滚失败扩展的 hook 并在非 strict 模式继续，所以“没有 handler = 全可见”离一次 DSN 写错只有一步。
+- 加载顺序无关。`skill_rbac.register()` 第一件事注册 `skill.filter`，初始状态为 `unloaded`（拒绝一切）；源在应用启动时由预热 hook 解析一次（管理页首访读到的已是快照），第一次请求时的惰性解析仍作为兜底。加载失败的扩展必须不能把目录打开：loader 会回滚失败扩展的 hook 并在非 strict 模式继续，所以“没有 handler = 全可见”离一次 DSN 写错只有一步。
 - 源抛错就是拒绝，不是重试风暴：策略保持空集，按扩展名记 error 日志，下一个 TTL 周期再试。
 
 ## 5. 词表与掩码

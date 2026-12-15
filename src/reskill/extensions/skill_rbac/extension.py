@@ -91,6 +91,18 @@ def register(api) -> None:
             _warn_unknown(snapshot, {spec.name for spec in skills})
         return set(names)
 
+    async def warm() -> None:
+        """Resolve the source and build the snapshot before the first connection.
+
+        The admin page's first draw reads `POLICY.status()`; lazy resolution would otherwise show
+        "数据源：未加载" until the first filter call or admin action asked for the source.
+        """
+        if await source(api.app.hooks) is None:
+            return
+        await asyncio.to_thread(POLICY.refresh, force=True)
+
+    api.app.startup(warm)
+
     api.page(PAGE, title="技能权限", auth=True)(page)
     api.uplink("skill_rbac.create", auth=True)(create_role)
     api.uplink("skill_rbac.grant", auth=True)(grant)

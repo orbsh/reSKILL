@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 from reskill.core.ext.skill import SkillNotFound, SkillSpec
 from reskill.extensions.skill_rbac import state as rbac_state
-from reskill.extensions.skill_rbac.page import NOTE_SLOT, PAGE, create_role
+from reskill.extensions.skill_rbac.page import NOTE_SLOT, PAGE, STATE_SLOT, create_role
 from reskill.extensions.skills_tree.provider import SkillsTreeProvider
 from reskill.skills.access import visible_names
 from reskill.skills.rbac import Group, MemoryRoleSource
@@ -206,6 +206,30 @@ class TestAdminPage(unittest.TestCase):
             if op.get("action") == "set" and op.get("slot") == NOTE_SLOT
         ]
         self.assertTrue(any("管理员权限" in str(note) for note in notes))
+
+    def test_startup_warm_resolves_the_source_before_the_first_visit(self) -> None:
+        app = _register_extension(admin_users=["alice"])
+        source = _source({"a"})
+
+        async def provider():
+            return source
+
+        app.hooks.add("rbac.source", provider, ext="test", exclusive=True)
+        for hook in app._startup:
+            run_sync(hook())
+        device = FakeDevice(path=PAGE, app=app)
+        device.data["user"] = "alice"
+        run_sync(app._draw(device))
+        summaries = [
+            " ".join(all_texts(op["data"]))
+            for frame in device.frames
+            for op in frame
+            if op.get("action") == "set" and op.get("slot") == STATE_SLOT
+        ]
+        self.assertTrue(summaries)
+        self.assertNotIn("未加载", summaries[-1])
+        self.assertIn("memory", summaries[-1])
+        self.assertIn("角色：1", summaries[-1])
 
 
 if __name__ == "__main__":
