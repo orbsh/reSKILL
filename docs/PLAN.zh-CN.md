@@ -94,7 +94,7 @@
 
 ## P5 — 迁移与交付
 
-- [x] 数据迁移命令：旧 `session_message_blocks` → 原生卡片 — 2026-12-15：`reskill-migrate --dsn <旧 postgres> [--sqlite <路径> | --channel-dsn <postgres>] [--dry-run] [--limit N] [--json]`（`reskill/migrate.py`）；读 `agent_sessions` 与 `session_messages`，把 block 转成 channel 消息的卡片数据，并按旧 session id 建 channel
+- [x] 数据迁移命令：旧 `session_message_blocks` → 原生卡片 — 2026-12-15：`reskill-migrate --dsn <旧 postgres> [--sqlite <路径> | --channel-dsn <postgres>] [--dry-run] [--limit N] [--json]`（`reskill/migrate.py`）；读 `agent_sessions` 与 `session_messages`，把 block 转成 channel 消息的卡片数据，并按旧 session id 建 channel。`tests/test_migration_pg.py` 对着旧 schema 的一次性 PostgreSQL 集群验证 `PostgresLegacySource` 与 CLI，覆盖暂存块和记忆表不变性
 - [x] 迁移 dry-run、计数、失败清单 — 2026-12-15：`--dry-run` 只读并计数不写入；报告含会话/消息/block 总数、转换数、按 kind 的失败清单，支持 JSON 输出
 - [x] 会话/记忆不变性检查 — 2026-12-15：写入后逐会话比对 role/content 列表，并比较源库记忆表行数前后一致；不变性失败时 CLI 返回非零
 - [x] 单进程部署与反向代理说明 — 2026-12-12：`docs/DEPLOY.md`（+ `DEPLOY.zh-CN.md`）对着真实服务写成：`/` 与 `/static/reflux.js` 返回 200，`/ws` 可升级，`GET /internal/views` 是 405，未知路径回落到页面。覆盖 `--host/--port`、工作目录即全部状态（`.reskill/*.sqlite3`、`.reskill-settings.json`，首次使用时创建）、`skills.path`、`SKILLFORGE__*` / `config.kdl` 的优先级、systemd unit，以及拒绝 `/internal/` 的 nginx 反代——白名单读的是 socket 对端，同机代理在它眼里就是回环。另外写明：绑 127.0.0.1 是硬保证，白名单只是重复它；`X-Forwarded-*` 买不到访问权；不支持子路径部署
