@@ -45,8 +45,9 @@
 - [x] `ctx.user` / `session_id` → `AgentContext`（登录后 session key 改为 `reskill:<user>`）
 - [x] 聊天轮次中注入 `memory.open` 句柄 — 2026-12-12：引擎本来就在调 `memory.open` 并使用句柄（push → `get_context` → 带 turn id 的 `write_assistant_message`）；缺的是集成测试，而写这个测试暴露了一个真缺陷：`LLMAgent.arun` 是返回事件生成器的协程，`ReskillModel.reply` 必须先 await 再 `async for`（此前所有测试都用假模型，从未走到这条路径，真实模型的对话根本不可能跑通）。`tests/test_memory_integration.py` 用假 OpenAI 客户端驱动真引擎：句柄以 `(session_id, user_message)` 打开、其上下文进入请求、已 push 的用户消息不会重复追加、assistant 写入携带 turn id；没有 handler 时该轮就是普通对话。`tools/gate_live_model.py`（5 项检查）随后用假 OpenAI SSE 服务、经页面驱动真引擎——这是其它所有测试都跳过的那条路径
 - [x] 未认证发送被 reflux 门禁拦住
-- [x] 验证过的 cookie 也交给技能 — `auth_sso` 注册一个 `context.metadata` 处理者，把握手拿到的 cookie 复制进这一轮的 `AgentContext.metadata`，键名 `access_token`。classic 技能读成 `CONTEXT_METADATA_ACCESS_TOKEN`（名字由 `skills/classic.py` 从键推出来），Python 技能读成 `ctx.access_token`（`skills/context.py`）。`ReskillModel` 带着连接，这个点才能读握手；同一份附加项以拷贝交给技能运行时——共享这张表会经 `skill_runtime` 成环，而 `CONTEXT_JSON` 是 JSON。- [x] 测试：static/token、无效令牌、门禁、登录绑定、登出
 - [x] 两种登录模式都内置 — 2026-12-12：`auth` 仍是现代模式（表单 → 外部校验 → 浏览器留住 token）；`auth_sso` 是传统模式——宿主站点早已设好的 cookie，握手时从 `ctx.cookies` 读出（reflux ADR 0009），交给同一个账号服务校验。各自在 reflux 的连接期链上注册一个方法；`[extensions] enabled` 的次序决定两者都答出来时谁赢，因为后面的覆盖前面的，而随包出厂的次序是 `["auth_sso", "auth", …]`（环境身份先读，刚呈现的凭据最后读）。测试 `tests/test_auth_sso.py`（11 例：未配置即惰性、无 cookie、原值送去校验而非自行解码、过期 cookie 是 401 拒绝、priority 在 token 之前、两次 app 级 hello）
+- [x] 验证过的 cookie 也交给技能 — `auth_sso` 注册一个 `context.metadata` 处理者，把握手拿到的 cookie 复制进这一轮的 `AgentContext.metadata`，键名 `access_token`。classic 技能读成 `CONTEXT_METADATA_ACCESS_TOKEN`（名字由 `skills/classic.py` 从键推出来），Python 技能读成 `ctx.access_token`（`skills/context.py`）。`ReskillModel` 带着连接，这个点才能读握手；同一份附加项以拷贝交给技能运行时——共享这张表会经 `skill_runtime` 成环，而 `CONTEXT_JSON` 是 JSON。
+- [x] 测试：static/token、无效令牌、门禁、登录绑定、登出
 - [ ] 记忆写入的集成测试（需要 Postgres 与 memory_pg）
 
 验收：认证用户的多轮对话进入 `memory_pg`；匿名页面无法发消息。
@@ -66,14 +67,14 @@
 - [x] 登录面改为模态层 — 2026-12-15：`layout` 把 `auth` 槽挂进一个 `panel(place="viewport", shown=ctx.slot(AUTH_SLOT), dismiss=True)`，与 header/body 平级，不再是 grid 的一行；渲染器画铺满视口的固定层和遮罩，打开时布局不动，点遮罩或登录成功清空槽即关闭。凭据标记放在 `display: contents` frame 里读 `TOKEN_SLOT`。单元测试 `tests/test_layout.py::TestShell::test_the_shell_mounts_the_login_surface_as_a_modal_layer`；浏览器门 `tools/gate_login_modal.py`（10 条：层几何与遮罩、header/body 几何不变、遮罩关闭与重开、登录关闭并留下标记）。依赖 reflux 的 `TOKEN_SLOT` 拆分与 fluxen `9a48697`（清空能到达已挂载的 handle；缺省位置填满视口）
 - [x] `/settings` 已移植到 `picker` 的 color kind（reflux `3480f65`）：颜色那支当时还在调 `h.color`——reflux 删掉的 builder，页面一画就 `AttributeError` — 2026-12-11，`tests/test_settings_page.py`（四种字段形态，整页在 fake slots 上绘制）；`tools/gate_settings.py` 随后在真实浏览器里验同一页（十三行、颜色面板、写盘的上行、控制台无错）
 - [x] `cgi`：扩展自带的 CGI/PHP 技能格式，CGI 环境变量 + JSON stdin，不管理 PHP 运行时
-- [ ] `h.text(format="md")` 的 markdown 消息
-- [ ] 工具调用状态节点
-- [x] 表单 island（提交、禁用、错误、完成）— 机制本来就是 reflux 的；2026-12-12 起字段可以指明控件（`kind`：`text` 默认，另有 `password`、`number`、`bool`、`color`、`picker`，picker 给 `options`、bool 给两个词 `labels`），`ask()`/`wait_ui()` 把它交给 `_field_node`——未知的 kind 会连同表单认识的种类一起被拒绝，不会画成文本框；`examples/demo/skills/survey` 是第一个带着这种卡片的技能（`tests/test_skill_runtime.py::TestFormFields`，7 例）。仍未接：子进程技能的声明式适配
+- [x] `h.text(format="md")` 的 markdown 消息 — 2026-12-12：回答走 fluxen 的 GFM 路径（`crates/ui_core/src/widgets/text.rs`：`TextAttr.format` 在 `["markdown", "md"]` 时走 `inner_html`），实时行与历史行都是；用户输入保持字面。探针：`**粗体**` 落成 `<strong>`，反引号片段落成 `<code>`，根类 `text col markdown`
+- [x] 工具调用状态节点 — 2026-12-12：`ReskillModel.reply` 转发 `ToolCallStartedEvent`/`ToolCallCompletedEvent`，聊天页在回复的 `views` 槽里每次调用画一行（`🔧 名称 · 主题` + 调用中… → `✓`/`✕` + 参数 + 80 字结果摘要）。完成的行作为**数据**存在消息上（`ChannelMessage.views`，JSON `{label, state, brief}`）：SQLite 里 `channel_messages.views`（旧文件用 `PRAGMA table_info` 迁移）、PostgreSQL 用 `ADD COLUMN IF NOT EXISTS`。历史从这份数据在普通 `frame` 里重建节点（`tiles` 画槽不画静态行），所以 UI 改动不需要数据迁移；停止/失败时仍在运行的那次调用不持久化。窗口带着同样的信封（`Turn.views`），没有 store 的页面也能画出流过的行
+- [x] 表单 island（提交、禁用、错误、完成）— 机制本来就是 reflux 的，不是缺节点：island 画 `h.loom(submit=["enter", "button"], sink=...)`；`sends=1` 提交一次后禁用字段（ADR 0032 §5），`sends=0` 从一上来就锁住，错误/完成是应用自己画别的内容——框架没有给它们节点状态。2026-12-12：字段可以指明控件（`kind`：`text` 默认，另有 `password`、`number`、`bool`、`color`、`picker`，picker 给 `options`、bool 给两个词 `labels`），`ask()`/`wait_ui()` 把它交给 `_field_node`——未知的 kind 会连同表单认识的种类一起被拒绝，不会画成文本框；`examples/demo/skills/survey` 是第一个带着这种卡片的技能（`tests/test_skill_runtime.py::TestFormFields`，7 例）。仍未接：子进程技能的声明式适配
 - [x] Python 技能阻塞表单：`ctx.wait_ui()` 发出表单，tool 线程停在 future 上，提交后带 values 恢复
 - [x] Python 技能 UI 投递：`ctx.send_ui()` 把视图发到 assistant 行；返回值保持为 LLM 数据
-- [ ] 表格节点
-- [ ] 图表 canvas island
-- [ ] 图片节点
+- [x] 表格行 — 2026-12-12：`ctx.show_table(fields, rows, title=)`（`reskill/skills/runtime.py`）画一个 `tiles`，children 就是行，并在消息信封里记 `{"kind": "table", "fields", "rows"}`，历史据此重建节点（`reskill/cards.py`）。fluxen 同一天改成 `tiles` 没有 source 时把 children 当条目画（`fluxen/docs/data-areas.md`，`3cf325e`），所以卡片保留字段轨道（`fields[].width`）、表头和单元格投影；之后加上槽，同一张卡片就变成动态表格。列可以是 `{key, title, width, align}`。示例：`examples/demo/skills/report`；`tools/gate_cards.py`（6 项检查）在浏览器里画出它
+- [x] 图表 — 2026-12-12：`ctx.show_chart(spec, title=)` 画 fluxen 的 `addon` 模块（`/static/vendor/g2chart/index.js`，ADR 0051/0053/0056），数据是 G2 spec（宿主用 CBOR 编码），并记 `{"kind": "chart", "spec"}`；上面的门看到了画出来的 `canvas`，所以模块加载与 spec 路径都被证明
+- [x] 图片节点 — 2026-12-12：`ctx.show_image(src, alt=, height=)`（`reskill/skills/runtime.py`）画 `h.image` 并记 `{"kind": "image", "src", "alt"}`；历史重建它。`tools/gate_cards.py` 看到 `img`
 - [ ] 旧 block → 节点迁移器
 - [x] 历史消息只读渲染
 
@@ -81,12 +82,12 @@
 
 ## P4 — 历史、技能与管理页面
 
-- [ ] 会话列表、重命名、删除（直接调用 history 扩展）
-- [ ] 技能树/技能详情页面（只读优先）
+- [x] 会话列表、重命名与删除（直接调用 history 扩展）— 2026-12-12：列表和“＋ 新对话”本来就有；现在一行带 ✎（内联重命名表单）与 ✕（内联删除确认），都是重画布局 island 的闭包 sink（经 `channel_refresh`）；两种后端的 `ChannelStore.rename/delete` 都实现了，消息先删再删会话（schema 没有级联）
+- [x] 技能树/技能详情页面（先做只读）— 2026-12-12：`/skills` 把可见 catalog 画成缩进树（自身没有 skill 的分支段是 muted 行），`nav-skills` 在头部；`/skills/{name:path}` 通过 `provider.load(name, 'instructions')` 读 `SKILL.md`，上限 20 000 字。页面处理器是同步的（reflux 在 loop 外调用），所以过滤器用 `visible_names_blocking` 过桥——阻塞桥带上了 `propagate`，坏掉的权限后端会抛错而不是打开 catalog
 - [x] 内部 ingress：子进程技能在 tool call 还开着时按 user/session 写节点 — 2026-12-12：`POST /internal/views`（`reskill/ingress.py`，在 `build_app` 里挂载）。内部前缀只答白名单上的对端——默认只有回环，`RESKILL_INGRESS_ALLOW` 用地址或 CIDR 放宽，`internal_only` 是将来 `/admin/*` 共用的守卫——检查读 `Request.peer`（socket 地址），转发头换不来访问权，读不出对端就拒绝；`chat.send` 把 `(user, session, turn)` 绑到该轮视图槽，`stream` 在 `finally` 解绑，结束的轮次拒绝写入。每个节点追加前经 `reflux.sdk.parse` 校验；方法/body 不对答 405/400。技能执行：协程方法由调用方 loop 直接 await（等待时不占线程），普通方法仍走 `asyncio.to_thread`；`wait_ui` 在 loop 线程上报错，`await ctx.wait_ui_async(...)` 是它的对应物。测试：`tests/test_ingress.py`（11 例，含一次真 aiohttp 服务），以及 `tests/test_skills.py` / `tests/test_skill_runtime.py` 里的 async 用例
-- [ ] 错误日志与 turn 关联
-- [ ] 删除 FastAPI `server/`、SSE/WS formatter、旧 push manager
-- [ ] 更新 SkillForge 文档中指向旧服务面的内容
+- [x] 错误日志与 turn 关联 — 2026-12-12：失败的轮次通过 reflux 的 `logs.event` 写一条 `chat.turn.failed` 记录（level `error`；字段 `session`、`user`、`turn`、`kind`、`error`、`chars`），行与日志行按轮号对上。这一行保留半句回答并以卡片收尾（`⚠️ 模型出错（第 N 轮）：…`），有 store 时从 store 重画、否则从 `chat.turns` 重画；卡片说明日志在哪。失败轮次也进入窗口，所以下一轮上下文会说明模型出错。手动停止写 `chat.turn.stopped`，同样带轮号。浏览器门：`tools/gate_chat_error.py`（5 项检查）
+- [x] 删除 FastAPI `server/`、SSE/WS formatter、旧 push manager — 2026-12-11：`src/reskill/server/` 不存在，`pyproject.toml` 不列 fastapi/starlette/uvicorn，也没有任何地方 import `reskill.server`（下面的验收成立）
+- [x] 更新 SkillForge 文档中指向旧服务面的内容 — 2026-12-11：`~/world/skillforge` 的 markdown 从未提到 reSKILL；它写的是那个仓自己的 FastAPI 服务，没有要更新的地方
 
 验收：reSKILL 不 import FastAPI/Starlette；旧 HTTP 入口全部不可达。
 
