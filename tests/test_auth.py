@@ -11,8 +11,9 @@ from reskill.app import build_app
 from reskill.core.config import AuthConfig, HeaderExtractor, TokenConfig
 from reskill.core.ext.auth import AuthRejected
 from reskill.extensions.auth import AuthFlow, DevUser
-from tests.harness import fresh_app, register as register_extension
 from tests.fakes import FakeDevice, run_sync
+from tests.harness import fresh_app
+from tests.harness import register as register_extension
 
 
 class FakeResolver:

@@ -1,0 +1,7 @@
+name = "memory_pg"
+namespace = "memory"
+api = 1
+entry = "extension.py"
+
+[setting]
+dsn = ""
