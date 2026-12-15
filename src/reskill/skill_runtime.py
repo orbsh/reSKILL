@@ -123,6 +123,8 @@ class ChatSkillRuntime:
     def __init__(self, ctx: Any, views: Any, *, timeout: float = 300.0, record: Any = None) -> None:
         self.ctx = ctx
         self.views = views
+        # The turn id from the engine lets the declarative view adapter build a stable island key.
+        self.turn_id: str | None = None
         # The turn's `AgentContext.metadata`, filled by the model right before the agent runs: the
         # same mapping a classic skill gets as `CONTEXT_METADATA_*` (a Python skill reads it through
         # `ctx.access_token`). Empty until a turn supplies it.

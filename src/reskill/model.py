@@ -107,6 +107,17 @@ class ReskillModel:
         # of the handshake, which is why the handler is handed the connection and not the agent).
         if self.hooks is not None and self.ctx is not None:
             await self.hooks.dispatch("context.metadata", self.ctx, metadata)
+        # Tell subprocess skills where this deployment lives: the handshake's Host (or the
+        # configured `skills.base_url`) becomes RESKILL_BASE_URL / RESKILL_INGRESS_URL in their env.
+        base_url = core_settings.skills.base_url
+        if not base_url and self.ctx is not None:
+            headers = dict(getattr(self.ctx, "headers", {}) or {})
+            host = headers.get("host") or headers.get("Host")
+            if host:
+                scheme = headers.get("x-forwarded-proto") or "http"
+                base_url = f"{scheme}://{host}"
+        if base_url:
+            metadata["base_url"] = str(base_url).rstrip("/")
         if self.runtime is not None:
             # The runtime reads the same extras through `ctx.access_token`. A COPY, not the mapping
             # itself: `skill_runtime` is added to that one right below and points back here, so

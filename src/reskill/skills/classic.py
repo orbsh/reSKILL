@@ -12,7 +12,7 @@ from typing import Any
 
 from reskill.core.ext.skill import SkillNotFound, SkillSpec
 
-from .base import SkillFormatError
+from .base import SkillFormatError, base_url_for
 from .markers import CGI_MARKERS
 
 __all__ = ["ClassicSkill", "ClassicSkillFormat", "parse_frontmatter"]
@@ -98,6 +98,10 @@ def _run_script(
 
     env = os.environ.copy()
     env.update(_flatten_context(context))
+    base_url = base_url_for(context)
+    if base_url:
+        env["RESKILL_BASE_URL"] = base_url
+        env["RESKILL_INGRESS_URL"] = base_url + "/internal/views"
     try:
         completed = subprocess.run(
             command,

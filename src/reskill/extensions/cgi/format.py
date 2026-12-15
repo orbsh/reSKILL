@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from reskill.core.ext.skill import SkillNotFound, SkillSpec
-from reskill.skills.base import SkillFormatError
+from reskill.skills.base import SkillFormatError, base_url_for
 
 
 def _entrypoint(directory: Path, name: str = "skill.php") -> Path | None:
@@ -285,6 +285,10 @@ class CGISkill:
             }
         )
         env.update(_flatten_context(context))
+        base_url = base_url_for(context)
+        if base_url:
+            env["RESKILL_BASE_URL"] = base_url
+            env["RESKILL_INGRESS_URL"] = base_url + "/internal/views"
         command = _interpreter(self.entry, self.metadata)
         try:
             completed = subprocess.run(

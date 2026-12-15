@@ -735,9 +735,49 @@ class SkillsTreeProvider:
             return json.dumps({"error": str(exc), "code": -1})
         if task_id is not None and isinstance(result, dict):
             result.setdefault("task_id", task_id)
+        view_handled = self._handle_view(result, agent, name, script, allowed)
+        if isinstance(view_handled, str):
+            return view_handled
+        if view_handled is not None:
+            result = view_handled
         if _is_empty_result(result):
             return ""
         try:
             return json.dumps(result, ensure_ascii=False)
         except TypeError as exc:
             return json.dumps({"error": f"skill result is not JSON-serializable: {exc}", "code": -1})
+
+    def _handle_view(
+        self,
+        result: Any,
+        agent: Any | None,
+        skill: str,
+        script: str | None,
+        allowed: set[str] | None,
+    ) -> Any:
+        from reskill.view_adapter import extract_view, handle_result_view, json_error
+
+        raw = extract_view(result)
+        if raw is None:
+            return None
+        context = getattr(agent, "context", None)
+        metadata = getattr(context, "metadata", None)
+        runtime = metadata.get("skill_runtime") if isinstance(metadata, dict) else None
+        if runtime is None:
+            return json_error(ValueError("this skill returned a view but there is no chat runtime"))
+
+        def execute(values: dict[str, Any]) -> Any:
+            argv = raw.get("submit", {}).get("argv") or []
+            return self.execute(
+                skill=skill,
+                script=script,
+                args=[str(item) for item in argv],
+                params=dict(values),
+                context=context,
+                allowed=allowed,
+            )
+
+        try:
+            return handle_result_view(result, runtime=runtime, skill=skill, execute=execute)
+        except Exception as exc:  # noqa: BLE001 - a malformed view is a tool error
+            return json_error(exc)
