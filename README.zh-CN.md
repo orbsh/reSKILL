@@ -152,7 +152,7 @@ branch_description_limit = 240
 - `status`（中）：状态 / 通知内容；
 - `profile`（右）：profile、配置和通知按钮。
 
-页面仍写入 reflux 的 `routes` 槽并放在中区；左右两区是列表槽（`layout.left`、`layout.right`），功能扩展向其中追加自己的 island。空的上体区域不显示内容。
+页面仍写入 reflux 的 `routes` 槽并放在中区；左右两区是列表槽（`layout.left`、`layout.right`），功能扩展向其中追加自己的 island。空的上体区域不显示内容。登录面是绑在 `auth` 槽上的模态 `panel(place="viewport")`：渲染器画铺满视口的固定层和遮罩，打开时布局不动。
 
 扩展只声明自己的 island，不拥有 shell。新增的头部区域是 `status` 和 `profile`；`settings` 现在挂在 `profile` 上：
 

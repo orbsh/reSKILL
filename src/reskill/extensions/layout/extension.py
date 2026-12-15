@@ -23,7 +23,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from pydantic import BaseModel
-from reflux import AUTH_SLOT, ROUTES_SLOT, Context
+from reflux import AUTH_SLOT, ROUTES_SLOT, TOKEN_SLOT, Context
 from reflux.sdk import h
 from reflux.sdk.types import Accrete
 
@@ -156,24 +156,30 @@ async def shell(ctx: Context) -> Accrete:
         grid={"grid-template-columns": "auto 1fr auto", "gap": "12px", "height": "100%"},
     )
     header, overlay = _header(ctx)
-    # The login surface is reflux's to draw and the page's to place (`AUTH_SLOT`). No page here
-    # declared it, so a connection that had not signed in got the form written into a slot nobody
-    # rendered: the field and the button existed in the tree and nowhere on screen, and a message
-    # from such a connection was refused without a word.
+    # The login surface is reflux's to draw and the page's to place (`AUTH_SLOT`). It is a MODAL:
+    # a `panel` at `place="viewport"` bound to that slot — non-empty = shown, empty = absent — so
+    # the renderer draws the fixed full-viewport layer and its mask, and opening it moves nothing
+    # (a fixed element is out of flow and takes no grid track). It is a sibling of header and body
+    # at the shell root, so a page turn does not dismiss it. `dismiss=True` because the surface has
+    # no close control of its own: a click on the mask clears the slot, which closes the layer.
     #
-    # The shell only reserves the row and centres it. What sits in it is the surface's own business:
-    # the framework opens it (first draw of a page that needs a user, a refused gated event, a
-    # logout) and replaces it with the credential marker once a login lands — and since the marker is
-    # hidden and the card's shape belongs to the surface, the row is empty again by itself. Nothing
-    # to hide here, and nothing that survives the login in a box nobody asked for.
-    auth = h.frame(source=ctx.slot(AUTH_SLOT), id="layout-auth", style={"justify-self": "center"})
-    children = [header, auth, body]
+    # `auth` holds the surface only: the credential marker has its own slot (`TOKEN_SLOT`), and
+    # reading it in a `display: contents` frame keeps it out of the shell's grid entirely.
+    auth = h.panel(
+        h.frame(source=ctx.slot(AUTH_SLOT), id="layout-auth"),
+        id="layout-auth-layer",
+        place="viewport",
+        shown=ctx.slot(AUTH_SLOT),
+        dismiss=True,
+    )
+    token = h.frame(source=ctx.slot(TOKEN_SLOT), id="layout-token", style={"display": "contents"})
+    children = [header, body, auth, token]
     if overlay is not None:
         children.append(overlay)
     tree = h.frame(
         *children,
         id="layout-shell",
-        grid={"grid-template-rows": "auto auto 1fr", "height": "100vh", "gap": "8px"},
+        grid={"grid-template-rows": "auto 1fr", "height": "100vh", "gap": "8px"},
     )
     # Region components may use closure sinks. The shell is not a page, so name its landings here
     # under a namespace the page turn will not clear.

@@ -155,7 +155,8 @@ regions. The header is one row:
 
 A page is still written into reflux's `routes` slot in the center; the left and right body regions
 are list slots (`layout.left`, `layout.right`) that features append to. An empty body region has no
-visible content.
+visible content. The login surface is a modal `panel(place="viewport")` bound to the `auth` slot:
+the renderer draws the fixed full-viewport layer and its mask, so opening it moves nothing.
 
 An extension contributes an island without owning the shell. The new header areas are `status` and
 `profile`; `settings` now lives in `profile`:

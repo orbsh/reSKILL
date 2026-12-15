@@ -11,6 +11,7 @@ import unittest
 from typing import Any
 from unittest import mock
 
+from reflux import TOKEN_SLOT
 from reflux.sdk import Source, h
 
 from reskill.ext import regions
@@ -131,12 +132,14 @@ class _ShellCtx:
 
 
 class TestShell(unittest.TestCase):
-    def test_the_shell_places_the_login_surface(self) -> None:
-        """reflux draws the login form into slot `auth`, and a page has to place that slot.
+    def test_the_shell_mounts_the_login_surface_as_a_modal_layer(self) -> None:
+        """reflux draws the login form into slot `auth`, and the placement is a viewport panel.
 
-        Nothing here declared it, so an unauthenticated connection got the form in a slot nobody
-        rendered — the field and the button existed in the tree and nowhere on screen, and its
-        messages were refused without a word.
+        A plain row put the form in the grid: opening it pushed the header and body down instead
+        of floating over them. The panel's `shown` is bound to the same slot — non-empty means
+        shown, empty means absent — so clearing `auth` on login closes the layer and its mask.
+        The credential marker has its own slot (`TOKEN_SLOT`), read in a `display: contents` frame
+        so it is not a grid item.
         """
         app = fresh_app()
         try:
@@ -144,12 +147,29 @@ class TestShell(unittest.TestCase):
                 tree = asyncio.run(layout.shell(_ShellCtx(app)))
         finally:
             regions.reset(app)
-        node = _find(tree.model_dump(mode="json", by_alias=True, exclude_none=True), "layout-auth")
-        assert node is not None, "the shell does not place the auth slot"
-        self.assertEqual((node.get("source") or {}).get("slot"), "auth")
-        # The row is the shell's; the card is the surface's. Nothing here hides it, because the
-        # framework empties the slot on a login and the row then draws no height at all.
-        self.assertNotIn("display", ((node.get("attrs") or {}).get("style") or {}))
+        dumped = tree.model_dump(mode="json", by_alias=True, exclude_none=True)
+        shell = _find(dumped, "layout-shell")
+        assert shell is not None
+        self.assertEqual(shell["attrs"]["grid"]["grid-template-rows"], "auto 1fr")
+        self.assertEqual(
+            [child.get("id") for child in shell["children"][:2]],
+            ["layout-header", "layout-body"],
+            "header and body are the shell's two grid rows; the layer is not one",
+        )
+        layer = _find(dumped, "layout-auth-layer")
+        assert layer is not None, "the shell does not mount the auth layer"
+        self.assertEqual(layer["type"], "panel")
+        self.assertEqual((layer.get("attrs") or {}).get("place"), "viewport")
+        self.assertIs((layer.get("attrs") or {}).get("dismiss"), True)
+        self.assertEqual((layer.get("shown") or {}).get("slot"), "auth")
+        self.assertIn(layer, shell["children"], "the layer sits beside the grid, not inside a row")
+        inner = _find(layer, "layout-auth")
+        assert inner is not None
+        self.assertEqual((inner.get("source") or {}).get("slot"), "auth")
+        token = _find(dumped, "layout-token")
+        assert token is not None
+        self.assertEqual((token.get("source") or {}).get("slot"), TOKEN_SLOT)
+        self.assertEqual(token["attrs"]["style"]["display"], "contents")
 
 
 if __name__ == "__main__":
