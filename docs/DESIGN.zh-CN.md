@@ -144,6 +144,14 @@ h.island(skill_form, key=f"turn:{turn_id}", props={"turn_id": turn_id})
 - 需要跨连接保留的值使用 `Signal(...).store(key)`，不靠 island 存活。
 - 不在每次重画时自动销毁未出现的 island；条件渲染可能只是暂时隐藏，生命周期由业务显式管理。
 
+### 4.4 页面重画与槽更新
+
+reSKILL 两种粒度都用，且分开：外壳只创建一次；每个页面 handler 返回一棵页面树，reflux 把整棵页面 `set` 进 `routes`。改变“页面是什么”的动作——路由导航、切换会话（要重新加载该会话的聊天状态）、管理页表单提交、登录/登出——走 `ctx.go(...)` 或框架的 `request_draw`，所以整棵页面节点会重发。结构变化低频，页面树也不大（探针里 chat 页约 1.5 KB；reflux 实测一次翻页约 2.7 KB）。
+
+高频状态不走页面重画：聊天消息是绑在 `messages` 槽上的 `VirtualSignal`，流式回答用 `patch` 续写回复槽，会话侧栏的行用 signal 的 `append` / `remove` / `move`，工具调用行和表单提示写自己的槽。按一次计数器按钮只写 `counter.count` 槽并追加一行 `counter.history`，不碰 `routes`。
+
+另一种做法是把每个页面级动作都写成一组槽更新：这要求页面的每个动态区域都声明成槽、并由每个 handler 维护，漏写一处页面就与状态脱节。服务端树 diff 被 reflux 的设计否掉（每事件每设备 O(树)，另有影子状态）；客户端 diff 被带宽和“服务端下发封闭词表而不是让浏览器对树做协调”否掉。页面重画给结构一条规则（`routes` 整槽替换），槽承担便宜、高频的更新。页面替换会刻意丢掉页面子树里的本地状态；需要保留的有状态部分放进槽或 island。
+
 ## 5. Agent 适配
 
 `reskill.core` 的 `LLMAgent.arun()` 产生事件；reSKILL 只消费：

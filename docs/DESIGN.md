@@ -144,6 +144,14 @@ See `docs/adr/0002-island-view-models.md` for the naming trade-offs. `@view` is 
 - Values that must survive across connections use `Signal(...).store(key)` rather than island lifetime.
 - Islands that are absent from a redraw are not destroyed automatically; conditional rendering may only hide them temporarily, and the business owns the lifecycle.
 
+### 4.4 Page turns versus slot updates
+
+reSKILL uses both granularities and keeps them separate. The shell is created once; every page handler returns a page tree that reflux writes into `routes` as one `set`. Actions that change what the page is — route navigation, selecting a different channel (which reloads that channel's chat state), admin form submissions, login/logout — call `ctx.go(...)` or trigger a framework `request_draw`, so the whole page node is resent. Structure changes are low-frequency and the page tree is small (the chat page is about 1.5 KB in the probe; reflux measures a page turn at about 2.7 KB).
+
+High-frequency state never travels through a page turn: chat messages are a `VirtualSignal` bound to the `messages` slot, streamed replies `patch` the reply slot, the channel sidebar rows use a signal's `append` / `remove` / `move`, and tool-call rows or form notes write their own slots. A counter button writes only its `counter.count` slot and appends one `counter.history` row; `routes` is untouched.
+
+Updating every page-level action as a set of slot writes is the alternative, not the default: it would require each dynamic region to be declared as a slot and maintained by every handler, and a missed write leaves the page stale. Server-side tree diffing is rejected by reflux's design (per-event O(tree) work per device plus shadow state); client-side diffing is rejected for bandwidth and because the server sends a closed vocabulary, not a tree for the browser to reconcile. Page turns keep one rule for structure (`routes` is replaced whole) while slots carry cheap, frequent updates. Page replacement deliberately discards local state inside the page subtree; stateful parts live in slots or islands when they must survive.
+
 ## 5. Agent adaptation
 
 `LLMAgent.arun()` in `reskill.core` produces events; reSKILL only consumes them:
