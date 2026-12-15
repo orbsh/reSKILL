@@ -203,21 +203,16 @@ The only new format is reflux nodes:
 - Forms: island + `loom` / `input` / `button`
 - Tool status: ordinary nodes as a separate row next to messages
 
-The form / chart / table / image kinds in the old `session_message_blocks` are only used for history migration:
+The old form / chart / table / image kinds in `session_message_blocks` are used only by the one-way migrator (`reskill/migrate.py`, CLI `reskill-migrate`): each old row converts into card data in the channel store's message `views` envelope (`table`, `chart`, `image`, or read-only `form`), and history rebuilds the nodes with `cards.py`. A block that cannot convert is recorded with its message, index, kind, and reason while the message text stays; `--dry-run` counts without writing, and the source's memory-table counts and copied sessions are checked for invariance. New messages write only the channel store's `views` envelope; there is no dual write.
 
-1. Add a schema version and a `node` column.
-2. A migrator converts old blocks into nodes.
-3. History pages read `node` first; when conversion fails, they degrade to read-only rendering of the old structure.
-4. New messages write only `node`; there is no dual write.
-
-Skill output also becomes nodes. A Python skill uses `self.ctx.send_ui(...)` for incremental views and `self.ctx.wait_ui(...)` for a blocking form. The return value is LLM data only; it does not carry nodes or a `views` variant. `@island` is the in-process way to declare a skill-owned component; a subprocess skill has no runtime and cannot send nodes. The declarative `view` form adapter for subprocess skills remains a later layer.
+Skill output also becomes nodes. A Python skill uses `self.ctx.send_ui(...)` for incremental views and `self.ctx.wait_ui(...)` for a blocking form. The return value is LLM data only; it does not carry nodes or a `views` variant. `@island` is the in-process way to declare a skill-owned component. A subprocess skill has no runtime, so when it returns `{"view": {"kind": "form", "id": ..., "title": ..., "fields": [...], "submit": {"argv": [...]}}}` the declarative adapter (`reskill/view_adapter.py`) validates the shape (unknown keys/kinds and arbitrary `sink`/URLs are rejected), generates the island key (`skill:<skill>:<turn>:<view>:<call>`), renders the form through the shared field builders, and binds submit to execute the skill again with the declared argv and submitted values; the view is stripped from the tool result.
 
 ## 8. Skill subprocesses and pushes
 
 Skill scripts are subprocesses and cannot call reflux's Python objects directly. Two paths:
 
 - **In process (Python skill)**: `self.ctx.send_ui(...)` adds view nodes to the assistant row, and `self.ctx.wait_ui(...)` emits a form and parks until it is submitted. A method may be a plain function or a coroutine: a plain one runs on a worker thread (`asyncio.to_thread`), so `wait_ui` parks that thread on `Future.result(timeout)`; a coroutine is awaited on the loop that calls it, holds no thread while it waits, and uses `await ctx.wait_ui_async(...)` — `wait_ui` refuses to run on a loop thread rather than stopping every other request. A field is a name or a dict naming the control it wants (`kind`: `text` by default, plus `password`, `number`, `bool`, `color`, `picker`; a picker names its `options`, a bool its two `labels`), so one card can ask a question that a text box cannot — an unknown kind is refused with the list of what the form knows, never drawn as a text box. Slot writes go through the device's bounded outbound queue and its writer thread in both forms.
-- **Subprocess (classic/script skill)**: it returns data only, and if it must put nodes on a page while its tool call is still open it POSTs them to `/internal/views` (mounted in `reskill/app.py`), naming user/session/turn. Internal prefixes (`/internal/*`, and `/admin/*` when one exists) answer only peers on an allow list — loopback by default, widened with `RESKILL_INGRESS_ALLOW` (addresses or CIDR blocks) — and the check reads `Request.peer`, the socket's own address, so a forwarded header cannot buy access; an unreadable peer fails closed. Every node is validated against the wire types before appending, and only currently bound turns are written: `chat.send` binds `(user, session, turn)` to the turn's view slot and `stream` unbinds in its `finally`, so a finished turn refuses writes. The request is synchronous — the reply says how many nodes were written — so the skill side stays synchronous here too.
+- **Subprocess (classic/script skill)**: it returns data only, and if it must put nodes on a page while its tool call is still open it POSTs them to `/internal/views` (mounted in `reskill/app.py`), naming user/session/turn. Its environment carries `RESKILL_BASE_URL` and `RESKILL_INGRESS_URL` (from `skills.base_url`, or the handshake's `Host`/`X-Forwarded-Proto`), and it may return the declarative `view` form handled by `reskill/view_adapter.py`. Internal prefixes (`/internal/*`, and `/admin/*` when one exists) answer only peers on an allow list — loopback by default, widened with `RESKILL_INGRESS_ALLOW` (addresses or CIDR blocks) — and the check reads `Request.peer`, the socket's own address, so a forwarded header cannot buy access; an unreadable peer fails closed. Every node is validated against the wire types before appending, and only currently bound turns are written: `chat.send` binds `(user, session, turn)` to the turn's view slot and `stream` unbinds in its `finally`, so a finished turn refuses writes. The request is synchronous — the reply says how many nodes were written — so the skill side stays synchronous here too.
 
 A skill cannot call `h.island` directly from a tool method: there is no page draw and no delivery there. `send_ui`/`wait_ui` are the in-process equivalent.
 
@@ -229,9 +224,9 @@ Cards are the views worth keeping. A skill draws one with `show_table(fields, ro
 
 - Sessions: reuse the migrated session tables and `SessionBinding`.
 - Messages: user/assistant text and turn metadata.
-- View nodes: `message_views` (or a new `blocks` column) stores reflux node JSON, format version, and creation time.
-- Old blocks: keep read-only columns and stop writing them after migration.
-- Memory: keep `memory_pg` as-is; inject the `memory.open` handle without HTTP.
+- Views: each channel message carries a `views` envelope (JSON rows: tool-call status or card data); history rebuilds nodes from that data instead of storing nodes.
+- Old blocks: converted once by `reskill-migrate`; the old columns stay read-only and are not written after migration.
+- Memory: `memory_pg` lives in `reskill/extensions/memory_pg` (ported storage code plus `memory.open`, `memory.task.gate`, and `llm.tools` hooks); configuration defaults to `[memory]`/`[postgres]` and `[extension.memory_pg]` overrides it, including `dsn`.
 - History: the `history` extension's create/list/rename/delete operations dispatch directly inside page handlers, not through `/ext/call`.
 
 ## 10. Connections and errors
@@ -248,5 +243,5 @@ reflux already has a bounded outbound frame queue per device, a writer thread, a
 - reflux islands: signal reuse for the same key, isolation for different keys, and cleanup by `dispose`.
 - Agent adaptation: the order of slot writes for content/tool/completion/error events.
 - Auth: successful login, failure, expired token, and logout.
-- Data migration: conversion of the four old block kinds and failure degradation.
+- Data migration: conversion of the four old block kinds and failure degradation, dry-run counts, and session/memory invariance (`tests/test_migration.py`).
 - Pages: assert with reflux nodes rather than a browser; use a CDP probe for critical interactions.

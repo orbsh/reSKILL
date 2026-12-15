@@ -6,7 +6,7 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 
 它不保留 FastAPI，不提供 OpenAI 兼容 API，也不维护第二套前端。浏览器协议、认证、会话入口和 UI 输出都归 reSKILL 自己的 reflux 应用。
 
-当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 的认证已落地；功能已经改为扩展：包内 built-in `chat`（页面、island、uplink）、`channel`（持久化会话侧栏）、`layout`（shell 与导航）、`auth`（login seam）、`cgi`（CGI/PHP 格式）、`skills_tree`（树形技能 provider）、`skill_rbac`（RBAC 策略与 `/skill-rbac` 页面）、`rbac_sql`（SQLite 角色源）和 `settings`（页面选项设置）。扁平的 `skills` provider 仍作为替代保留。channel 默认使用本地 SQLite，PostgreSQL 是显式选择。记忆扩展的真实写入尚未做集成测试。本文与 `docs/DESIGN.zh-CN.md`、`docs/PLAN.zh-CN.md`、`docs/adr/` 是后续实现的依据。
+当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 认证与移植的 `memory_pg` 扩展已落地；功能已经改为扩展：包内 built-in `chat`（页面、island、uplink）、`channel`（持久化会话侧栏）、`layout`（shell 与导航）、`auth`（login seam）、`cgi`（CGI/PHP 格式）、`skills_tree`（树形技能 provider）、`memory_pg`（可选 PostgreSQL 记忆）、`skill_rbac`（RBAC 策略与 `/skill-rbac` 页面）、`rbac_sql`（SQLite 角色源）和 `settings`（页面选项设置）。扁平的 `skills` provider 仍作为替代保留。channel 默认使用本地 SQLite，PostgreSQL 是显式选择。`tests/test_memory_pg.py` 对着一次性本地 PostgreSQL 集群跑集成测试。本文与 `docs/DESIGN.zh-CN.md`、`docs/PLAN.zh-CN.md`、`docs/adr/` 是后续实现的依据。
 
 ## 定位
 
@@ -32,7 +32,8 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 | 技能权限 | `reskill/extensions/skill_rbac` + `reskill/extensions/rbac_sql`（内置） | 角色与组之上的 RBAC，挂在 `skill.filter` hook 后；SQLite 源挂在 `rbac.source` 后；`/skill-rbac` 管理页 |
 | 设置 | `reskill/extensions/settings`（内置） | core.css 令牌的页面选项编辑器；节流写入 `.reskill-settings.json` |
 | 认证 | `reskill/extensions/auth/`（内置） | `flow.py` 的 static/token 校验流程与登录视图；reflux 保存身份和 token |
-| 存储 | Channel store：SQLite（默认）或 PostgreSQL | 会话与消息；聊天消息列表是从 store 读取的 `VirtualSignal`，模型仍保留一个有界窗口作上下文。本构建没有独立的 memory 扩展。 |
+| 记忆 | `reskill/extensions/memory_pg`（内置，可选） | PostgreSQL `memory_pg` 的 hook（`memory.open`、`memory.task.gate`、`llm.tools`）；存储代码原样搬入；启用 `memory_pg` + `[memory] enabled = true`；安装 `uv sync --extra memory-pg` |
+| 存储 | Channel store：SQLite（默认）或 PostgreSQL | 会话与消息；聊天消息列表是从 store 读取的 `VirtualSignal`，模型仍保留一个有界窗口作上下文。 |
 
 ## 数据流
 
@@ -53,7 +54,7 @@ reSKILL（reflux App）
 
 ## 扩展
 
-扩展根目录属于项目；reSKILL 包内自带 `auth`、`channel`、`chat`、`cgi`、`layout`、`skills`、`skills_tree`、`settings`。`config.toml` 的 `[extensions]` 是启用来源：
+扩展根目录属于项目；reSKILL 包内自带 `auth`、`channel`、`chat`、`cgi`、`layout`、`memory_pg`（可选）、`skills`、`skills_tree`、`settings`。`config.toml` 的 `[extensions]` 是启用来源：
 
 ```toml
 [extensions]
@@ -238,7 +239,18 @@ class OrderSkill(Skill):
 
 `@island` 使用方法名；`@island("shipping")` 可覆盖；`@island()` 也使用方法名。
 
-经典 `SKILL.md` 运行在子进程，不能使用 `@island`、`self.ctx` 或 Python 闭包；它只能返回声明的 view 描述。`@island` 仍然只是 `api.island` 的注册标记，不另建 MVVM 运行时。
+经典 `SKILL.md` 运行在子进程，不能使用 `@island`、`self.ctx` 或 Python 闭包；它可以返回声明式表单描述，如 `{"view": {"kind": "form", "id": "shipping", "title": "寄件", "fields": [{"name": "receiver", "label": "收件人"}], "submit": {"argv": ["save-shipping"]}}}`。`reskill/view_adapter.py` 校验并渲染成服务端拥有的 island，提交时用声明的 argv 和提交值再次执行该技能；子进程环境里有 `RESKILL_BASE_URL` 与 `RESKILL_INGRESS_URL`。`@island` 仍然只是 `api.island` 的注册标记，不另建 MVVM 运行时。
+
+## 迁移旧历史
+
+旧 SkillForge 的 `session_message_blocks` / `session_messages.blocks` 一次性转成 channel store 的卡片数据：
+
+```bash
+uv run reskill-migrate --dsn postgresql:///skillforge --sqlite .reskill/channels.sqlite3 --dry-run
+uv run reskill-migrate --dsn postgresql:///skillforge --sqlite .reskill/channels.sqlite3
+```
+
+`--dry-run` 只读并报告计数与失败，不写入；`--json` 输出报告；`--channel-dsn` 指向 PostgreSQL channel store。失败 block 会带消息/序号/kind/原因列出，消息文本保留。
 
 ## 示例
 

@@ -111,6 +111,19 @@ RESKILL_INGRESS_ALLOW=127.0.0.1/32,::1/128,10.12.0.0/24
 - **Restore**: put the directory back, start the service.
 - **Rollback** is the same operation in the other direction: stop, switch the code/venv to the previous build, start. Schema changes in this project add columns with defaults (for example `channel_messages.views`); a build that predates a column reads the table by explicit column names and ignores it, so an older build runs against the same database. Memory data is not in this directory — rolling reSKILL back does not touch it.
 
+## Memory (optional)
+
+The `memory_pg` extension (`src/reskill/extensions/memory_pg/`) claims `memory.open`, `memory.task.gate`, and `llm.tools`. Enable it in `[extensions] enabled = [..., "memory_pg"]`, set `[memory] enabled = true`, and configure `[postgres]` (or override with `[extension.memory_pg]`, including `dsn`). Install the driver with `uv sync --extra memory-pg`. Tables such as `session_messages` and `session_checkpoints` belong to the memory database.
+
+## Migrating SkillForge history
+
+```bash
+uv run reskill-migrate --dsn postgresql:///skillforge --sqlite .reskill/channels.sqlite3 --dry-run
+uv run reskill-migrate --dsn postgresql:///skillforge --sqlite .reskill/channels.sqlite3
+```
+
+`--dry-run` reads and counts without writing; `--channel-dsn` targets a PostgreSQL channel store; `--json` prints the machine-readable report. A failed block is listed with message, index, kind, and reason while the message text is kept; invariance checks compare copied sessions and source memory-table counts.
+
 ## Authentication
 
 `build_app()` has `auth=True` by default: the login surface and token table belong to reflux, and the reSKILL auth extension supplies the verifier (`core/config.py`, `AuthConfig` — token endpoint, extractor, response path). `auth=False` exists for tests and for a trusted single-user machine; a deployment that is reachable from outside should not use it.

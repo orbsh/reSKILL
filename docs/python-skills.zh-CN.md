@@ -347,7 +347,7 @@ def product_cards(self, sku: str) -> dict:
 
 组件和框架 island 是同一个视图模型；`@island` 只改变由谁声明它。`self.ctx.send_ui` 也可以接受原始节点/列表，或 `{"island": ..., "key": ..., "props": ...}` 引用。它使用聊天 delivery；tool 方法不能调用 `h.island(...)`，因为没有页面绘制。
 
-经典/CGI 子进程技能不能使用 `self.ctx`，也不能注册 island；它们的声明式表单适配仍是独立、未接通的一层。
+经典/CGI 子进程技能不能使用 `self.ctx`，也不能注册 island；它们可以返回声明式的 `{"view": {"kind": "form", "id": ..., "title": ..., "fields": [...], "submit": {"argv": [...]}}}`，由 `reskill/view_adapter.py` 渲染成服务端拥有的表单 island，提交时用声明的 argv 和提交值再次执行该技能。它们的环境里还带有 `RESKILL_BASE_URL` 与 `RESKILL_INGRESS_URL`。
 
 ### 已弃用的 `ask()` 别名
 

@@ -15,7 +15,7 @@
 
 所以视图确实是变化最大的一块，但迁移不是“重写 skill”，而是把 skill 的输出从旧 block 协议换成 reSKILL 的节点/视图模型。表单的体验提升最明显，但它不是免费的：island 是服务端视图模型，不是客户端组件。
 
-当前状态：reSKILL 的 P1 聊天骨架和 P2 认证已落地；native view、skill 输出桥接和历史 block 迁移属于 P3/P4。下文把目标契约写清楚，标为“未落地”的部分按 `docs/PLAN.zh-CN.md` 推进。
+当前状态：P1 聊天、P2 认证与记忆（`memory_pg`）、P3 原生视图以及技能输出/适配层已落地；一次性 block 迁移器是 `reskill-migrate`（§7）。下文把目标契约写清楚，标为“未落地”的部分按 `docs/PLAN.zh-CN.md` 推进。
 
 ---
 
@@ -222,7 +222,7 @@ def run(self):
     return {"status": "done"}
 ```
 
-技能自己决定发送时机，可以发送多个视图；返回值始终是 LLM 数据。`self.ctx.wait_ui(...)` 是阻塞表单。reSKILL 负责校验节点、附加 turn 身份并写入消息视图。节点格式只使用 accrete 词表；未知 `type` 或非法字段应当被拒绝，不能静默降级成 HTML。经典/CGI 子进程没有 runtime，只能使用仍待接通的声明式 `view` 适配。
+技能自己决定发送时机，可以发送多个视图；返回值始终是 LLM 数据。`self.ctx.wait_ui(...)` 是阻塞表单。reSKILL 负责校验节点、附加 turn 身份并写入消息视图。节点格式只使用 accrete 词表；未知 `type` 或非法字段应当被拒绝，不能静默降级成 HTML。经典/CGI 子进程没有 runtime，使用由 `reskill/view_adapter.py` 处理的声明式 `view` 表单（§4.4）。
 
 ### 4.3 异步：只给真正的长任务
 
@@ -251,7 +251,7 @@ run.py
 
 reSKILL 不能把这条链路原样搬过来。skill 是子进程，不能 import reflux 的 `h`，不能调用 `@app.island`，也不能持有 `ctx`。所以 **skill 内部不能直接把表单绑定到 MVVM 的 `sink`**；必须在进程边界上放一个适配层。
 
-推荐的契约是：skill 返回**声明式的表单描述**，而不是节点或回调地址：
+契约是：skill 返回**声明式的表单描述**，而不是节点或回调地址：
 
 ```python
 def run(...):
@@ -268,7 +268,7 @@ def run(...):
     }
 ```
 
-reSKILL 的视图适配层负责：
+视图适配层（`reskill/view_adapter.py`）负责：
 
 1. 校验 `view` 的形状，拒绝未知 kind 和任意 `sink`/URL；
 2. 生成实例 key（例如 `skill:<skill>:<turn_id>:<view_id>`）；
@@ -313,7 +313,7 @@ def skill_form(scope, props):
 
 如果 skill 是异步长任务，才把同样的 `view` 描述通过内部 ingress 发回来；ingress 的 token 必须由 reSKILL 生成并绑定 user/session/turn，不能由 skill 自己拼回调 URL。能同步返回的表单，不要走 ingress。
 
-因此答案是：**不能直接绑定；需要一个小而通用的视图适配层。** 表单仍然可以“由 skill 发起”，但 island、提交 handler 和认证必须留在 reSKILL 进程内。这样既保留 skill 对表单内容的控制，又不把 reflux 的视图状态交给子进程。
+因此答案是：**不能直接绑定；需要一个小而通用的视图适配层，`reskill/view_adapter.py` 就是这一层。** 技能结果里的 `view` 会从 LLM 看到的内容中剥掉；形状不对是工具错误，提交时用声明的 `argv` 和提交值再次执行该技能。子进程环境里还会得到 `RESKILL_BASE_URL` 与 `RESKILL_INGRESS_URL`。
 
 ### 4.5 `skill.py` 与 `@island` 的边界
 
@@ -467,7 +467,7 @@ reSKILL 的规则：
    - markdown → `text(format="md")`。
 5. **改入口**：公开 HTTP `/skills/<name>` 和 WS `type=call` 不再使用；改为页面 uplink 或 agent 工具。
 6. **改认证**：去掉 skill 内的 header/cookie 读取和登录判断；身份从 `ctx.user`/`AgentContext` 进入。
-7. **迁移历史**：旧 `session_message_blocks` 只读，按 `form/table/chart/image` 转成节点写入新视图表；失败行保留只读降级，不双写。
+7. **迁移历史**：旧 `session_message_blocks` 只读；`reskill-migrate` 按 `form/table/chart/image` 转成目标 channel store 消息 `views` 信封里的卡片数据；失败行只读降级并附原因，不双写。
 8. **验收**：同一 key 的表单重画不丢状态、不同 key 不串状态、提交后 `dispose` 清 cells/views；断线重连后身份和会话仍正确；旧 block 历史可读。
 
 ---

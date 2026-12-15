@@ -2,7 +2,7 @@
 
 [English](0003-native-view-nodes.md) | 简体中文
 
-Status: **Accepted**（2026-12-07），实现待 P3。
+Status: **Accepted**（2026-12-07），2026-12-15 已实现。
 
 ## 1. 背景
 
@@ -26,41 +26,23 @@ SkillForge 的聊天历史里，assistant 文本和结构化块是分开的：
 
 ## 3. 数据
 
-新增（或扩展现有表）：
-
-```sql
-message_views (
-    id          bigserial primary key,
-    user_id     text not null,
-    session_id  text not null,
-    turn_id     text,
-    message_id  bigint,
-    format      text not null default 'accrete/1',
-    node        jsonb not null,
-    created_at  timestamptz not null default now(),
-    deleted_at  timestamptz
-)
-```
-
-- `format` 是节点格式版本；渲染器/服务端升级时能判断。
-- `message_id` 在 assistant 消息落库时认领；与现有 block 的 `turn_id` 隔离语义一致。
-- 旧 `session_message_blocks` 保留只读，迁移完成后不再写入。
+消息存储就是 channel store；消息带一个 `views` JSON 信封，里面是数据行（工具调用状态，或卡片数据 `{"kind": "table" | "chart" | "image" | "form", ...}`）。历史从这份数据重建 reflux 节点，不持久化节点。旧 `session_message_blocks` 列保持只读，迁移后不再写入。
 
 ## 4. 迁移
 
-顺序：
+`reskill-migrate`（`reskill/migrate.py`）是单向转换器：
 
-1. 建 `message_views`。
-2. 对 `session_message_blocks` 逐行转换：
-   - form → island 节点 + 表单字段节点
-   - table → `tiles`/`frame` 组合
-   - chart → `canvas` + 图表 spec
-   - image → `image`
-3. 记录转换失败的 id 与原因；历史页对这些行按旧结构只读降级。
-4. dry-run 输出：总数、成功、失败、失败类型。
-5. 确认后切换历史读取到 `message_views`；旧表停止写入。
+1. 从旧 PostgreSQL 读 `agent_sessions`、`session_messages` 与 `session_message_blocks`。
+2. 每类旧 block 转成目标 channel store `views` 信封里的卡片数据：
+   - form → 只读 form 卡片
+   - table → table 卡片
+   - chart → G2 图表 spec（转换 ECharts `series`/`xAxis`，或原样透传 G2）
+   - image → image 卡片
+3. 失败 block 记录消息、序号、kind 与原因，消息文本保持完整。
+4. `--dry-run` 输出总数、转换/失败计数与失败类型，不写入。
+5. 按旧 session id 重建 channel、复制消息，并检查 role/content 不变性与源库记忆表行数不变。
 
-转换器是单向的，不承诺把节点反解回旧 block。
+转换器是单向的，不承诺把卡片反解回旧 block。
 
 ## 5. 技能输出契约
 
@@ -74,7 +56,7 @@ def run(self, ctx):
 
 - 返回值只给 LLM，绝不携带节点或 `views` 变体。
 - `ctx.send_ui(...)` 通过聊天 delivery 写入当前对话；`ctx.wait_ui(...)` 是阻塞表单。
-- 子进程技能没有 runtime；它的声明式表单适配是独立、未接通的一层。
+- 子进程技能没有 runtime；它可以返回声明式 `view` 表单描述，由 `reskill/view_adapter.py` 校验、渲染成服务端拥有的表单 island，并通过 `skill.execute` 重新提交；任意 sink/URL 都会拒绝。
 
 异步（仅长任务/进度）：
 

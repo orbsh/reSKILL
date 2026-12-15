@@ -203,21 +203,16 @@ async def login(ctx, credentials, mode):
 - 表单：island + `loom` / `input` / `button`
 - 工具状态：普通节点，作为消息旁边的独立行
 
-旧 `session_message_blocks` 的 form / chart / table / image 只用于历史迁移：
+旧 `session_message_blocks` 的 form / chart / table / image 只用于单向迁移器（`reskill/migrate.py`，CLI `reskill-migrate`）：每行旧数据转成 channel store 消息 `views` 信封里的卡片数据（`table`、`chart`、`image` 或只读 `form`），历史用 `cards.py` 重建节点。无法转换的 block 连同消息、序号、kind 和原因记入失败清单，消息文本保留；`--dry-run` 只计数不写入，并检查源库记忆表行数与已复制会话的不变性。新消息只写 channel store 的 `views` 信封，不双写。
 
-1. 增加 schema 版本与 `node` 列。
-2. 迁移器把旧 block 转成节点。
-3. 历史页优先读 `node`；转换失败时按旧结构只读降级。
-4. 新消息只写 `node`，不双写。
-
-技能输出同步改为节点。Python 技能用 `self.ctx.send_ui(...)` 增量发送视图，用 `self.ctx.wait_ui(...)` 做阻塞表单。返回值只给 LLM，不携带节点或 `views` 变体。`@island` 是进程内声明技能自有组件的方式；子进程技能没有 runtime，不能发送节点。子进程技能的声明式 `view` 表单适配仍是后续一层。
+技能输出同步改为节点。Python 技能用 `self.ctx.send_ui(...)` 增量发送视图，用 `self.ctx.wait_ui(...)` 做阻塞表单。返回值只给 LLM，不携带节点或 `views` 变体。`@island` 是进程内声明技能自有组件的方式。子进程技能没有 runtime，所以它返回 `{"view": {"kind": "form", "id": ..., "title": ..., "fields": [...], "submit": {"argv": [...]}}}` 时，声明式适配层（`reskill/view_adapter.py`）校验形状（未知键/kind 与任意 `sink`/URL 都拒绝）、生成 island key（`skill:<skill>:<turn>:<view>:<call>`）、复用共享字段构造器渲染表单，并把提交绑定到用声明的 argv 和提交值再次执行该技能；view 会从工具结果里剥掉。
 
 ## 8. 技能子进程与推送
 
 技能脚本是子进程，不能直接调用 reflux 的 Python 对象。两条路径：
 
 - **进程内（Python 技能）**：`self.ctx.send_ui(...)` 把视图节点加进 assistant 行，`self.ctx.wait_ui(...)` 发一个表单并停住，直到提交。方法可以是普通函数，也可以是协程：普通函数跑在 worker 线程（`asyncio.to_thread`），`wait_ui` 用 `Future.result(timeout)` 停住那个线程；协程由调用它的 loop 直接 await，等待期间不占线程，改用 `await ctx.wait_ui_async(...)`——`wait_ui` 在 loop 线程上会直接报错，而不是把其它请求一起停住。一个字段可以只是名字，也可以是个 dict 指明它要哪种控件（`kind`，默认 `text`，另有 `password`、`number`、`bool`、`color`、`picker`；picker 给 `options`，bool 给两个词 `labels`），所以一张卡片能问文本框问不了的问题——未知的 kind 会连同表单认识的种类一起被拒绝，绝不会画成文本框。两种形态的槽写入都走 device 的有界出站队列与它的 writer 线程。
-- **子进程（classic/脚本技能）**：只返回数据；如果它必须在 tool call 还开着时往页面上写节点，就 POST 到 `/internal/views`（在 `reskill/app.py` 挂载），写明 user/session/turn。内部前缀（`/internal/*`，将来有 `/admin/*` 也一样）只答白名单上的对端——默认只有回环，用 `RESKILL_INGRESS_ALLOW`（地址或 CIDR）放宽——检查读的是 `Request.peer`，socket 自己的地址，转发头换不来访问权；读不出对端就拒绝。每个节点追加前按 wire 类型校验，而且只写当前绑定着的 turn：`chat.send` 把 `(user, session, turn)` 绑到该轮的视图槽，`stream` 在 `finally` 里解绑，所以结束的轮次拒绝写入。请求是同步的——回复说明写了几个节点——技能侧在这里同样同步。
+- **子进程（classic/脚本技能）**：只返回数据；如果它必须在 tool call 还开着时往页面上写节点，就 POST 到 `/internal/views`（在 `reskill/app.py` 挂载），写明 user/session/turn。它的环境里带有 `RESKILL_BASE_URL` 与 `RESKILL_INGRESS_URL`（来自 `skills.base_url`，或握手的 `Host`/`X-Forwarded-Proto`），也可以返回由 `reskill/view_adapter.py` 处理的声明式 `view` 表单。内部前缀（`/internal/*`，将来有 `/admin/*` 也一样）只答白名单上的对端——默认只有回环，用 `RESKILL_INGRESS_ALLOW`（地址或 CIDR）放宽——检查读的是 `Request.peer`，socket 自己的地址，转发头换不来访问权；读不出对端就拒绝。每个节点追加前按 wire 类型校验，而且只写当前绑定着的 turn：`chat.send` 把 `(user, session, turn)` 绑到该轮的视图槽，`stream` 在 `finally` 里解绑，所以结束的轮次拒绝写入。请求是同步的——回复说明写了几个节点——技能侧在这里同样同步。
 
 技能不能在 tool 方法里直接调用 `h.island`：那里没有页面绘制，也没有 delivery。`send_ui`/`wait_ui` 是它在进程内的对应物。
 
@@ -229,9 +224,9 @@ async def login(ctx, credentials, mode):
 
 - 会话：沿用已搬入的 session 表与 `SessionBinding`。
 - 消息：user/assistant 文本与 turn 元数据。
-- 视图节点：`message_views`（或 `blocks` 新列）存 reflux 节点 JSON、格式版本、创建时间。
-- 旧 block：保留只读列，迁移后不再写。
-- 记忆：`memory_pg` 原样；`memory.open` 句柄注入不经过 HTTP。
+- 视图：每条 channel 消息带一个 `views` 信封（JSON 行：工具调用状态或卡片数据）；历史从这份数据重建节点，不存节点。
+- 旧 block：由 `reskill-migrate` 一次性转换；旧列保留只读，迁移后不再写。
+- 记忆：`memory_pg` 位于 `reskill/extensions/memory_pg`（原样搬入的存储代码，加上 `memory.open`、`memory.task.gate` 与 `llm.tools` hook）；配置默认取 `[memory]`/`[postgres]`，`[extension.memory_pg]` 可覆盖，含 `dsn`。
 - 历史：`history` 扩展的 create/list/rename/delete 等在页面 handler 内直接派发，不经过 `/ext/call`。
 
 ## 10. 连接与错误
@@ -248,5 +243,5 @@ reflux 已有每设备有界出帧队列、写线程、丢帧后的重同步。r
 - reflux island：同一 key 的信号复用、不同 key 隔离、`dispose` 清理。
 - agent 适配：内容/工具/完成/错误事件的槽写入顺序。
 - auth：登录成功、失败、token 过期、logout。
-- 数据迁移：四类旧 block 的转换与失败降级。
+- 数据迁移：四类旧 block 的转换、失败降级、dry-run 计数与会话/记忆不变性（`tests/test_migration.py`）。
 - 页面：用 reflux 的节点断言，不依赖浏览器；关键交互再用 CDP 探针。

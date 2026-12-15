@@ -2,7 +2,7 @@
 
 English | [简体中文](0003-native-view-nodes.zh-CN.md)
 
-Status: **Accepted** (2026-12-07); implementation pending P3.
+Status: **Accepted** (2026-12-07); implementation landed 2026-12-15.
 
 ## 1. Context
 
@@ -26,41 +26,23 @@ This structure is a remnant of FastAPI plus a third-party frontend. reSKILL page
 
 ## 3. Data
 
-Add (or extend an existing table with):
-
-```sql
-message_views (
-    id          bigserial primary key,
-    user_id     text not null,
-    session_id  text not null,
-    turn_id     text,
-    message_id  bigint,
-    format      text not null default 'accrete/1',
-    node        jsonb not null,
-    created_at  timestamptz not null default now(),
-    deleted_at  timestamptz
-)
-```
-
-- `format` is the node format version, allowing the renderer/server to decide on upgrades.
-- `message_id` is claimed when the assistant message is persisted; the turn-isolation semantics match the existing block `turn_id`.
-- Keep `session_message_blocks` read-only and stop writing it after migration.
+The message store is the channel store; a message carries a `views` JSON envelope of data rows (tool-call status, or card data `{"kind": "table" | "chart" | "image" | "form", ...}`). History rebuilds reflux nodes from that data; nodes are not persisted. Old `session_message_blocks` columns stay read-only and stop being written after migration.
 
 ## 4. Migration
 
-Order:
+`reskill-migrate` (`reskill/migrate.py`) is the one-way converter:
 
-1. Create `message_views`.
-2. Convert `session_message_blocks` row by row:
-   - form → island node + form-field nodes
-   - table → a `tiles`/`frame` composition
-   - chart → `canvas` + chart spec
-   - image → `image`
-3. Record failed ids and reasons; the history page degrades those rows to read-only rendering of the old structure.
-4. Dry-run output: total, succeeded, failed, and failure types.
-5. After confirmation, switch history reads to `message_views` and stop writing the old table.
+1. Read `agent_sessions`, `session_messages`, and `session_message_blocks` from the old PostgreSQL store.
+2. Convert each old block into card data in the target channel store's `views` envelope:
+   - form → read-only form card
+   - table → table card
+   - chart → G2 chart spec (ECharts `series`/`xAxis` converted, or G2 passed through)
+   - image → image card
+3. Record failed blocks with message, index, kind, and reason while the message text stays intact.
+4. `--dry-run` prints totals, converted/failed counts, and failure types without writing.
+5. Re-create each channel under its old session id, copy the messages, and check role/content invariance plus unchanged source memory-table counts.
 
-The converter is one-way and does not promise to reconstruct old blocks from nodes.
+The converter is one-way and does not promise to reconstruct old blocks from cards.
 
 ## 5. Skill output contract
 
@@ -74,7 +56,7 @@ def run(self, ctx):
 
 - The return value is LLM data only; it never carries nodes or a `views` variant.
 - `ctx.send_ui(...)` writes into the current conversation through the chat delivery; `ctx.wait_ui(...)` is the blocking form.
-- A subprocess skill has no runtime; its declarative form adapter is a separate, unwired layer.
+- A subprocess skill has no runtime; it can return a declarative `view` form description that `reskill/view_adapter.py` validates, renders as a server-owned form island, and resubmits through `skill.execute`. Arbitrary sinks/URLs are rejected.
 
 Asynchronous (long tasks/progress only):
 

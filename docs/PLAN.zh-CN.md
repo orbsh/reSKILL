@@ -38,7 +38,7 @@
 
 验收：reflux App 能在本地启动；`/chat` 返回页面，WebSocket 首帧包含 `composer` island；测试通过。
 
-## P2 — 认证与记忆（认证已落地）
+## P2 — 认证与记忆（认证与记忆已落地）
 
 - [x] reflux login seam：登录页、失败原因、logout
 - [x] 把静态/token 校验逻辑移入 `reskill/extensions/auth/flow.py`，由包内 `reskill/extensions/auth` 认领
@@ -48,7 +48,7 @@
 - [x] 两种登录模式都内置 — 2026-12-12：`auth` 仍是现代模式（表单 → 外部校验 → 浏览器留住 token）；`auth_sso` 是传统模式——宿主站点早已设好的 cookie，握手时从 `ctx.cookies` 读出（reflux ADR 0009），交给同一个账号服务校验。各自在 reflux 的连接期链上注册一个方法；`[extensions] enabled` 的次序决定两者都答出来时谁赢，因为后面的覆盖前面的，而随包出厂的次序是 `["auth_sso", "auth", …]`（环境身份先读，刚呈现的凭据最后读）。测试 `tests/test_auth_sso.py`（11 例：未配置即惰性、无 cookie、原值送去校验而非自行解码、过期 cookie 是 401 拒绝、priority 在 token 之前、两次 app 级 hello）
 - [x] 验证过的 cookie 也交给技能 — `auth_sso` 注册一个 `context.metadata` 处理者，把握手拿到的 cookie 复制进这一轮的 `AgentContext.metadata`，键名 `access_token`。classic 技能读成 `CONTEXT_METADATA_ACCESS_TOKEN`（名字由 `skills/classic.py` 从键推出来），Python 技能读成 `ctx.access_token`（`skills/context.py`）。`ReskillModel` 带着连接，这个点才能读握手；同一份附加项以拷贝交给技能运行时——共享这张表会经 `skill_runtime` 成环，而 `CONTEXT_JSON` 是 JSON。
 - [x] 测试：static/token、无效令牌、门禁、登录绑定、登出
-- [ ] 记忆写入的集成测试（需要 Postgres 与 memory_pg）
+- [x] 记忆写入的集成测试（需要 Postgres 与 memory_pg）— 2026-12-15：SkillForge 的 `memory_pg` 扩展已移植到 `src/reskill/extensions/memory_pg/`（存储代码不变；`extension.py` 认领 `memory.open`、`memory.task.gate` 与 `llm.tools`；配置默认取 `[memory]`/`[postgres]`，可用 `[extension.memory_pg]` 覆盖，含 `dsn`）。`tests/test_memory_pg.py` 用 `initdb`/`pg_ctl` 起一个一次性本地 PostgreSQL 集群（缺少二进制或 `psycopg` 时跳过），用假 OpenAI 客户端经 `ReskillModel` + 真引擎跑两轮对话，断言认证用户的四条 user/assistant 消息落入 `session_messages`、第二轮请求上下文包含第一轮内容，且无用户/禁用时不写任何行。安装：`uv sync --extra memory-pg`。
 
 验收：认证用户的多轮对话进入 `memory_pg`；匿名页面无法发消息。
 
@@ -69,13 +69,14 @@
 - [x] `cgi`：扩展自带的 CGI/PHP 技能格式，CGI 环境变量 + JSON stdin，不管理 PHP 运行时
 - [x] `h.text(format="md")` 的 markdown 消息 — 2026-12-12：回答走 fluxen 的 GFM 路径（`crates/ui_core/src/widgets/text.rs`：`TextAttr.format` 在 `["markdown", "md"]` 时走 `inner_html`），实时行与历史行都是；用户输入保持字面。探针：`**粗体**` 落成 `<strong>`，反引号片段落成 `<code>`，根类 `text col markdown`
 - [x] 工具调用状态节点 — 2026-12-12：`ReskillModel.reply` 转发 `ToolCallStartedEvent`/`ToolCallCompletedEvent`，聊天页在回复的 `views` 槽里每次调用画一行（`🔧 名称 · 主题` + 调用中… → `✓`/`✕` + 参数 + 80 字结果摘要）。完成的行作为**数据**存在消息上（`ChannelMessage.views`，JSON `{label, state, brief}`）：SQLite 里 `channel_messages.views`（旧文件用 `PRAGMA table_info` 迁移）、PostgreSQL 用 `ADD COLUMN IF NOT EXISTS`。历史从这份数据在普通 `frame` 里重建节点（`tiles` 画槽不画静态行），所以 UI 改动不需要数据迁移；停止/失败时仍在运行的那次调用不持久化。窗口带着同样的信封（`Turn.views`），没有 store 的页面也能画出流过的行
-- [x] 表单 island（提交、禁用、错误、完成）— 机制本来就是 reflux 的，不是缺节点：island 画 `h.loom(submit=["enter", "button"], sink=...)`；`sends=1` 提交一次后禁用字段（ADR 0032 §5），`sends=0` 从一上来就锁住，错误/完成是应用自己画别的内容——框架没有给它们节点状态。2026-12-12：字段可以指明控件（`kind`：`text` 默认，另有 `password`、`number`、`bool`、`color`、`picker`，picker 给 `options`、bool 给两个词 `labels`），`ask()`/`wait_ui()` 把它交给 `_field_node`——未知的 kind 会连同表单认识的种类一起被拒绝，不会画成文本框；`examples/demo/skills/survey` 是第一个带着这种卡片的技能（`tests/test_skill_runtime.py::TestFormFields`，7 例）。仍未接：子进程技能的声明式适配
+- [x] 表单 island（提交、禁用、错误、完成）— 机制本来就是 reflux 的，不是缺节点：island 画 `h.loom(submit=["enter", "button"], sink=...)`；`sends=1` 提交一次后禁用字段（ADR 0032 §5），`sends=0` 从一上来就锁住，错误/完成是应用自己画别的内容——框架没有给它们节点状态。2026-12-12：字段可以指明控件（`kind`：`text` 默认，另有 `password`、`number`、`bool`、`color`、`picker`，picker 给 `options`、bool 给两个词 `labels`），`ask()`/`wait_ui()` 把它交给 `_field_node`——未知的 kind 会连同表单认识的种类一起被拒绝，不会画成文本框；`examples/demo/skills/survey` 是第一个带着这种卡片的技能（`tests/test_skill_runtime.py::TestFormFields`，7 例）
+- [x] 子进程技能的声明式表单 view — 2026-12-15：classic/CGI 技能返回 `{"view": {"kind": "form", "id": ..., "title": ..., "fields": [...], "submit": {"argv": [...]}}}`。`reskill/view_adapter.py` 校验形状（未知键/kind 与任意 `sink`/URL 都拒绝），生成 island key（`skill:<skill>:<turn>:<view>:<call>`），复用 Python 表单的字段构造器渲染，并把提交绑定到“用声明的 argv 和提交值再次执行该技能”；提交中/错误/成功画在 island 的 note 信号里。view 会从工具结果中剥掉（只给 UI）。子进程 env 从 `skills.base_url` 或握手 `Host`/`X-Forwarded-Proto` 得到 `RESKILL_BASE_URL` 与 `RESKILL_INGRESS_URL`。测试：`tests/test_views.py`（5 例）
 - [x] Python 技能阻塞表单：`ctx.wait_ui()` 发出表单，tool 线程停在 future 上，提交后带 values 恢复
 - [x] Python 技能 UI 投递：`ctx.send_ui()` 把视图发到 assistant 行；返回值保持为 LLM 数据
 - [x] 表格行 — 2026-12-12：`ctx.show_table(fields, rows, title=)`（`reskill/skills/runtime.py`）画一个 `tiles`，children 就是行，并在消息信封里记 `{"kind": "table", "fields", "rows"}`，历史据此重建节点（`reskill/cards.py`）。fluxen 同一天改成 `tiles` 没有 source 时把 children 当条目画（`fluxen/docs/data-areas.md`，`3cf325e`），所以卡片保留字段轨道（`fields[].width`）、表头和单元格投影；之后加上槽，同一张卡片就变成动态表格。列可以是 `{key, title, width, align}`。示例：`examples/demo/skills/report`；`tools/gate_cards.py`（6 项检查）在浏览器里画出它
 - [x] 图表 — 2026-12-12：`ctx.show_chart(spec, title=)` 画 fluxen 的 `addon` 模块（`/static/vendor/g2chart/index.js`，ADR 0051/0053/0056），数据是 G2 spec（宿主用 CBOR 编码），并记 `{"kind": "chart", "spec"}`；上面的门看到了画出来的 `canvas`，所以模块加载与 spec 路径都被证明
 - [x] 图片节点 — 2026-12-12：`ctx.show_image(src, alt=, height=)`（`reskill/skills/runtime.py`）画 `h.image` 并记 `{"kind": "image", "src", "alt"}`；历史重建它。`tools/gate_cards.py` 看到 `img`
-- [ ] 旧 block → 节点迁移器
+- [x] 旧 block → 卡片迁移器 — 2026-12-15：`reskill/migrate.py` 把旧 `session_message_blocks` / `session_messages.blocks` 行（表格、ECharts 或 G2 图表、图片、表单）转成目标 channel store 的 `views` 信封里的卡片数据，保留每个会话的 id 与标题；无法转换的 block 记进失败清单（消息、序号、kind、原因），该消息文本保持完整。`tests/test_migration.py` 覆盖四类旧 block、失败降级、dry-run 与迁移（8 例）
 - [x] 历史消息只读渲染
 
 验收：四类旧 block 都有迁移样本；新技能不再产生旧 block。
@@ -93,9 +94,9 @@
 
 ## P5 — 迁移与交付
 
-- [ ] 数据迁移命令：旧 `session_message_blocks` → 原生节点
-- [ ] 迁移 dry-run、计数、失败清单
-- [ ] 会话/记忆不变性检查
+- [x] 数据迁移命令：旧 `session_message_blocks` → 原生卡片 — 2026-12-15：`reskill-migrate --dsn <旧 postgres> [--sqlite <路径> | --channel-dsn <postgres>] [--dry-run] [--limit N] [--json]`（`reskill/migrate.py`）；读 `agent_sessions` 与 `session_messages`，把 block 转成 channel 消息的卡片数据，并按旧 session id 建 channel
+- [x] 迁移 dry-run、计数、失败清单 — 2026-12-15：`--dry-run` 只读并计数不写入；报告含会话/消息/block 总数、转换数、按 kind 的失败清单，支持 JSON 输出
+- [x] 会话/记忆不变性检查 — 2026-12-15：写入后逐会话比对 role/content 列表，并比较源库记忆表行数前后一致；不变性失败时 CLI 返回非零
 - [x] 单进程部署与反向代理说明 — 2026-12-12：`docs/DEPLOY.md`（+ `DEPLOY.zh-CN.md`）对着真实服务写成：`/` 与 `/static/reflux.js` 返回 200，`/ws` 可升级，`GET /internal/views` 是 405，未知路径回落到页面。覆盖 `--host/--port`、工作目录即全部状态（`.reskill/*.sqlite3`、`.reskill-settings.json`，首次使用时创建）、`skills.path`、`SKILLFORGE__*` / `config.kdl` 的优先级、systemd unit，以及拒绝 `/internal/` 的 nginx 反代——白名单读的是 socket 对端，同机代理在它眼里就是回环。另外写明：绑 127.0.0.1 是硬保证，白名单只是重复它；`X-Forwarded-*` 买不到访问权；不支持子路径部署
 - [x] agent/扩展代码已物理搬入 `reskill/core/`，不依赖 `skillforge` 包
 - [x] 内置扩展随包发布；项目 `extensions.paths` 先查、built-ins 后查，项目同名覆盖
@@ -108,7 +109,7 @@
 - reflux island 生命周期若不能可靠释放，聊天长会话会累积 cells/views；P0 必须先证明释放。
 - `@app.page` 保留但只做路由，是否再拆出显式 `Route` 对象，等 island 落地后再判断。
 - 认证凭据入口：如果必须从 header 读取而不是登录表单/query，需要在 reflux 增加受控的 request context；否则不做。
-- 子进程技能通过 `/internal/views` 写页面（2026-12-12 落地）；仍未决的是 runner 告诉脚本 base URL、以及声明式 `view` 表单适配，不是路由本身或它的白名单。
+- 子进程技能通过 `/internal/views` 写页面（2026-12-12 落地），环境里得到 `RESKILL_BASE_URL` / `RESKILL_INGRESS_URL`，并可返回由 `reskill/view_adapter.py` 处理的声明式 `view` 表单（2026-12-15 落地）。
 - markdown 内的代码高亮、表格嵌套等能力受 fluxen 渲染器限制；遇到缺口记到 reflux/fluxen，不在 reSKILL 造第二套渲染。
 
 ## 提交纪律

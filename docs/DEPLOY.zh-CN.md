@@ -111,6 +111,19 @@ RESKILL_INGRESS_ALLOW=127.0.0.1/32,::1/128,10.12.0.0/24
 - **恢复**：把目录放回去，起服务。
 - **回滚**是同一操作的反方向：停服务，把代码/venv 切回上一个构建，起服务。本项目的 schema 变更只加带默认值的列（例如 `channel_messages.views`）；不认识该列的旧构建按显式列名读表，会忽略它，所以旧构建能直接跑在同一个库上。记忆数据不在这台目录里——回滚 reSKILL 不会碰到它。
 
+## 记忆（可选）
+
+`memory_pg` 扩展（`src/reskill/extensions/memory_pg/`）认领 `memory.open`、`memory.task.gate` 与 `llm.tools`。在 `[extensions] enabled = [..., "memory_pg"]` 中启用，设 `[memory] enabled = true`，配置 `[postgres]`（或用 `[extension.memory_pg]` 覆盖，含 `dsn`）。驱动用 `uv sync --extra memory-pg` 安装。`session_messages`、`session_checkpoints` 等表属于记忆库。
+
+## 迁移 SkillForge 历史
+
+```bash
+uv run reskill-migrate --dsn postgresql:///skillforge --sqlite .reskill/channels.sqlite3 --dry-run
+uv run reskill-migrate --dsn postgresql:///skillforge --sqlite .reskill/channels.sqlite3
+```
+
+`--dry-run` 只读并计数不写入；`--channel-dsn` 指向 PostgreSQL channel store；`--json` 输出机器可读报告。失败 block 会带消息、序号、kind、原因列出，消息文本保留；不变性检查比对已复制会话与源库记忆表行数。
+
 ## 认证
 
 `build_app()` 默认 `auth=True`：登录面与 token 表属于 reflux，reSKILL 的 auth 扩展提供验证器（`core/config.py` 的 `AuthConfig`——token 接口、提取器、响应路径）。`auth=False` 是给测试和可信单机用的；能从外部访问的部署不应使用它。

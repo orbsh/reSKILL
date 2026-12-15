@@ -347,7 +347,7 @@ def product_cards(self, sku: str) -> dict:
 
 The component is the same view model as a framework island; `@island` only changes who declares it. `self.ctx.send_ui` can also take a raw node/list or a `{"island": ..., "key": ..., "props": ...}` reference. It uses the chat delivery; a tool method cannot call `h.island(...)` because there is no page draw.
 
-Classic/CGI subprocess skills cannot use `self.ctx` or register islands; their declarative form adapter remains a separate, unwired layer.
+Classic/CGI subprocess skills cannot use `self.ctx` or register islands; they can return a declarative `{"view": {"kind": "form", "id": ..., "title": ..., "fields": [...], "submit": {"argv": [...]}}}` that `reskill/view_adapter.py` renders as a server-owned form island and resubmits by executing the skill again with the declared argv plus the submitted values. Their environment also carries `RESKILL_BASE_URL` and `RESKILL_INGRESS_URL`.
 
 ### Deprecated `ask()` alias
 

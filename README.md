@@ -6,7 +6,7 @@ reSKILL is an agent application on reflux: pages, routing, devices, connections,
 
 It keeps no FastAPI, exposes no OpenAI-compatible API, and maintains no second frontend. The browser protocol, authentication, session entry, and UI output all belong to reSKILL's own reflux application.
 
-Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2 authentication has landed; features are now extensions: packaged built-ins `chat` (page, island, uplink), `channel` (persisted conversation sidebar), `layout` (shell and nav), `auth` (login seam), `cgi` (CGI/PHP format), `skills_tree` (hierarchical skill provider), `skill_rbac` (RBAC policy and `/skill-rbac` page), `rbac_sql` (SQLite role source), and `settings` (page-options editor). The flat `skills` provider remains available as an alternative. The channel store is local SQLite by default; PostgreSQL is an explicit backend choice. Real writes from a memory extension have not yet been integration-tested. This document, together with `docs/DESIGN.md`, `docs/PLAN.md`, and `docs/adr/`, is the basis for further implementation.
+Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2 authentication and the ported `memory_pg` extension have landed; features are now extensions: packaged built-ins `chat` (page, island, uplink), `channel` (persisted conversation sidebar), `layout` (shell and nav), `auth` (login seam), `cgi` (CGI/PHP format), `skills_tree` (hierarchical skill provider), `memory_pg` (optional PostgreSQL memory), `skill_rbac` (RBAC policy and `/skill-rbac` page), `rbac_sql` (SQLite role source), and `settings` (page-options editor). The flat `skills` provider remains available as an alternative. The channel store is local SQLite by default; PostgreSQL is an explicit backend choice. `tests/test_memory_pg.py` runs against a throwaway local PostgreSQL cluster. This document, together with `docs/DESIGN.md`, `docs/PLAN.md`, and `docs/adr/`, is the basis for further implementation.
 
 ## Position
 
@@ -32,7 +32,8 @@ Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2
 | Skill permissions | `reskill/extensions/skill_rbac` + `reskill/extensions/rbac_sql` (built-in) | RBAC over roles and groups behind the `skill.filter` hook; SQLite source behind `rbac.source`; `/skill-rbac` admin page |
 | Settings | `reskill/extensions/settings` (built-in) | Page-options editor for core.css tokens; throttled persistence in `.reskill-settings.json` |
 | Auth | `reskill/extensions/auth` (built-in) | The static/token verification flow and login view in `flow.py`; reflux stores identity and tokens |
-| Storage | Channel store: SQLite (default) or PostgreSQL | Channels and messages; the chat message list is a `VirtualSignal` read from the store, while the model keeps a bounded window for context. There is no separate memory extension in this build. |
+| Memory | `reskill/extensions/memory_pg` (built-in, optional) | PostgreSQL `memory_pg` hooks (`memory.open`, `memory.task.gate`, `llm.tools`); storage code ported unchanged; enable with `memory_pg` + `[memory] enabled = true`; install with `uv sync --extra memory-pg` |
+| Storage | Channel store: SQLite (default) or PostgreSQL | Channels and messages; the chat message list is a `VirtualSignal` read from the store, while the model keeps a bounded window for context. |
 
 ## Data flow
 
@@ -53,7 +54,7 @@ Classic skill scripts remain subprocesses. `skill.py` is the trusted in-process 
 
 ## Extensions
 
-Extension roots belong to the project; reSKILL ships `auth`, `channel`, `chat`, `cgi`, `layout`, `skills`, `skills_tree`, and `settings` in the package. `[extensions]` in `config.toml` is the enablement source:
+Extension roots belong to the project; reSKILL ships `auth`, `channel`, `chat`, `cgi`, `layout`, `memory_pg` (optional), `skills`, `skills_tree`, and `settings` in the package. `[extensions]` in `config.toml` is the enablement source:
 
 ```toml
 [extensions]
@@ -255,7 +256,18 @@ class OrderSkill(Skill):
 
 `@island` uses the method name; `@island("shipping")` overrides it. Empty `@island()` also uses the method name.
 
-Classic `SKILL.md` skills run in a subprocess and cannot use `@island`, `self.ctx`, or Python closures; they can only return the declared view description. `@island` remains a registration marker for `api.island` and does not create a second MVVM runtime.
+Classic `SKILL.md` skills run in a subprocess and cannot use `@island`, `self.ctx`, or Python closures; they can return a declarative form description such as `{"view": {"kind": "form", "id": "shipping", "title": "Shipping", "fields": [{"name": "receiver", "label": "Recipient"}], "submit": {"argv": ["save-shipping"]}}}`. `reskill/view_adapter.py` validates and renders it as a server-owned island and resubmits the skill with the declared argv and the submitted values; `RESKILL_BASE_URL` and `RESKILL_INGRESS_URL` are in the subprocess environment. `@island` remains a registration marker for `api.island` and does not create a second MVVM runtime.
+
+## Migrating old history
+
+Old SkillForge `session_message_blocks` / `session_messages.blocks` convert once into the channel store's card data:
+
+```bash
+uv run reskill-migrate --dsn postgresql:///skillforge --sqlite .reskill/channels.sqlite3 --dry-run
+uv run reskill-migrate --dsn postgresql:///skillforge --sqlite .reskill/channels.sqlite3
+```
+
+`--dry-run` reads and reports counts and failures without writing; `--json` prints the report; `--channel-dsn` targets a PostgreSQL channel store. Failed blocks are listed with message/index/kind/reason while the message text is kept.
 
 ## Examples
 
