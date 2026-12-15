@@ -63,6 +63,7 @@ class ReskillModel:
         factory: Callable[..., Any] = create_agent,
         include_history: bool | None = None,
         hooks: Any = None,
+        ctx: Any = None,
     ) -> None:
         self.user_id = user_id
         self.session_id = session_id
@@ -72,6 +73,10 @@ class ReskillModel:
         # The app's hook table, handed to the engine at construction (ADR 0008): the agent's points
         # are fired on it, not on a process-wide pointer.
         self.hooks = hooks
+        # The connection this model answers for. The handshake's facts live here (a cookie the site
+        # set, a header), and that is where a login extension reads the credential a skill needs;
+        # the model itself never looks inside, it only hands the context to `context.metadata`.
+        self.ctx = ctx
         # The memory extension can read the session; without it the prompt carries the transcript.
         self.include_history = (
             not core_settings.memory.enabled if include_history is None else include_history
@@ -97,7 +102,17 @@ class ReskillModel:
         if self.include_history and len(context) > 1:
             prompt = f"{_transcript(context[:-1])}\n\nuser: {prompt}"
         metadata: dict[str, Any] = {}
+        # What rides into the turn: the extensions that own a credential put it here (the login
+        # extension hands over the token it verified the connection with: a cookie, a header — facts
+        # of the handshake, which is why the handler is handed the connection and not the agent).
+        if self.hooks is not None and self.ctx is not None:
+            await self.hooks.dispatch("context.metadata", self.ctx, metadata)
         if self.runtime is not None:
+            # The runtime reads the same extras through `ctx.access_token`. A COPY, not the mapping
+            # itself: `skill_runtime` is added to that one right below and points back here, so
+            # sharing it would be a cycle — and a cycle is not JSON, which is what a classic skill's
+            # `CONTEXT_JSON` is made of (`skills/classic.py`).
+            self.runtime.metadata = dict(metadata)
             metadata["skill_runtime"] = self.runtime
         agent = self.factory(
             llm=self.llm,

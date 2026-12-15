@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import unittest
 from types import SimpleNamespace
 
@@ -73,6 +74,32 @@ class TestReskillModel(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(items[0], "先")
         self.assertEqual(items[-1], "后")
+
+    async def test_context_metadata_reaches_the_agent_and_the_runtime(self) -> None:
+        """`context.metadata` is a round: what it adds goes to the agent and to `ctx.access_token`."""
+
+        class Hooks:
+            async def dispatch(self, name: str, *args):
+                assert name == "context.metadata"
+                args[1]["access_token"] = "tok-1"
+                return []
+
+        agent = FakeAgent()
+        runtime = SimpleNamespace()
+        handed: list = []
+        model = ReskillModel(
+            factory=lambda **kwargs: (handed.append(kwargs["context"]), agent)[1],
+            include_history=False,
+            hooks=Hooks(),
+            ctx=object(),
+        )
+        model.bind_runtime(runtime)
+        _ = [chunk async for chunk in model.reply([Turn("user", "hi")])]
+        context = handed[0]
+        self.assertEqual(context.metadata["access_token"], "tok-1")
+        self.assertEqual(runtime.metadata["access_token"], "tok-1")
+        self.assertNotIn("skill_runtime", runtime.metadata, "no cycle back to the runtime")
+        json.dumps(context.metadata, default=str)  # what a classic skill's CONTEXT_JSON does
 
     async def test_the_last_turn_must_be_the_user(self) -> None:
         model = ReskillModel(factory=lambda **kwargs: FakeAgent(), include_history=False)

@@ -17,6 +17,7 @@ from reskill.skill_runtime import (
     _field_node,
     _normalise_fields,
 )
+from reskill.skills.context import SkillCtx
 from tests.fakes import FakeDevice
 
 
@@ -193,6 +194,20 @@ class TestFormFields(unittest.TestCase):
         sink({"who": "Alice", "palette": "暖"})
         worker.join(timeout=2)
         self.assertEqual(answer, [{"who": "Alice", "palette": "暖"}])
+
+
+class TestSkillCtxToken(unittest.TestCase):
+    """A Python skill reads the turn's business token through `ctx`, not through a cookie name."""
+
+    def test_the_token_rides_with_the_turn(self) -> None:
+        runtime = ChatSkillRuntime(ctx=object(), views=None)
+        runtime.metadata = {"access_token": "tok-1"}
+        self.assertEqual(SkillCtx(runtime).access_token, "tok-1")
+
+    def test_no_token_when_the_turn_has_none(self) -> None:
+        runtime = ChatSkillRuntime(ctx=object(), views=None)
+        self.assertIsNone(SkillCtx(runtime).access_token)
+        self.assertIsNone(SkillCtx(None).access_token, "no chat runtime, no turn, no token")
 
 
 if __name__ == "__main__":

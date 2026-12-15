@@ -186,6 +186,7 @@ async def login(ctx, credentials, mode):
 - `ctx.user` 映射为 `AgentContext.user_id`；`ctx.session` 保存扩展需要的元数据。
 - 两种登录模式都随包内置，可以同时启用：`auth` 是现代模式（先表单一轮，再让浏览器留住 token），`auth_sso` 是传统模式（宿主站点早就设好的 cookie）。各自在 reflux 的连接期链（`reflux.auth`）上注册一个方法，`[extensions] enabled` 的加载次序决定两者都答出来时谁赢——后面的覆盖前面的，所以 `["auth_sso", "auth", …]` 让刚刚亲手呈现的凭据压过环境 cookie。
 - 链上的方法直接读握手的事实：`ctx.headers` 与 `ctx.cookies`（reflux ADR 0009）。`ctx.query`、`ctx.data` 仍然装客户端自己发来的东西。
+- 登录验证过的那份凭据也会交给技能：`auth_sso` 注册一个 `context.metadata` 处理者，把握手拿到的 cookie 原值复制进这一轮的 `AgentContext.metadata`，键名 `access_token`。classic 技能读成 `CONTEXT_METADATA_ACCESS_TOKEN`（名字由 `skills/classic.py` 从 metadata 的键推出来），Python 技能读成 `ctx.access_token`（`skills/context.py`）。复制是有意的：握手的事实和交出去的那份是两个上下文，技能调自己的 API 不该先知道一个 cookie 名。连接没有用户时什么都不复制。
 - `/ext/call` 没有等价物；认证状态通过页面与 `ctx` 获取。
 
 ## 7. UI 输出

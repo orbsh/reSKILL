@@ -63,7 +63,25 @@ class SsoCookie:
         user = dig_path(response, self.cfg.token.path) if self.cfg.token.path else None
         return str(user) if user else None
 
+    async def metadata(self, ctx: Any, target: dict[str, Any]) -> None:
+        """Hand a skill the credential that proved who this is — the same string, not an exchange.
+
+        The site's cookie is both the SSO credential and the business token, so there is nothing to
+        trade it for; it is copied into the turn's `AgentContext.metadata` as `access_token`, which
+        is what a classic skill reads as `CONTEXT_METADATA_ACCESS_TOKEN` and what a Python skill
+        reads as `ctx.access_token`. The copy is deliberate: the raw fact (the handshake) and the
+        handed-over one (the turn) are two contexts, and a skill should not have to know a cookie
+        name to call its own API. Nobody bound on this connection → nothing to hand over: a cookie
+        that never verified is not a credential.
+        """
+        if not getattr(ctx, "user", None):
+            return
+        value = ctx.cookies.get(self.cfg.cookie)
+        if value:
+            target["access_token"] = value
+
 
 def register(api) -> None:
     method = SsoCookie(api.config(SsoConfig))
     api.hook("reflux.auth", method, priority=method.priority)
+    api.hook("context.metadata", method.metadata)

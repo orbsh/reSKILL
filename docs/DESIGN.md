@@ -186,6 +186,7 @@ async def login(ctx, credentials, mode):
 - `ctx.user` maps to `AgentContext.user_id`; `ctx.session` stores metadata needed by extensions.
 - Two login modes ship, and both may be enabled: `auth` is the modern one (a form, then a token the browser keeps), `auth_sso` the traditional one (the cookie the site this page is embedded in already set). Each registers a method on reflux's connection-time chain (`reflux.auth`), and the load order in `[extensions] enabled` decides which wins when both answer — later overrides earlier, so `["auth_sso", "auth", …]` lets the credential someone just presented beat the ambient cookie.
 - A chain method reads the handshake's facts directly: `ctx.headers` and `ctx.cookies` (reflux ADR 0009). `ctx.query` and `ctx.data` still carry what the client itself sends.
+- The credential a login verified also travels to the skills. `auth_sso` registers a `context.metadata` handler that copies the handshake cookie into the turn's `AgentContext.metadata` as `access_token`; a classic skill reads it as `CONTEXT_METADATA_ACCESS_TOKEN` (the name is derived from the metadata key by `skills/classic.py`) and a Python skill as `ctx.access_token` (`skills/context.py`). The copy is deliberate: the handshake fact and the handed-over one are two contexts, and a skill should not have to know a cookie name to call its own API. Nothing is copied when the connection has no user.
 - `/ext/call` has no equivalent; authentication state is obtained through pages and `ctx`.
 
 ## 7. UI output

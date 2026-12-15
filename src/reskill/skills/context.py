@@ -24,6 +24,19 @@ class SkillCtx:
         """True when this execution has a chat delivery for send_ui/wait_ui."""
         return self._runtime is not None
 
+    @property
+    def access_token(self) -> str | None:
+        """The business token for this turn, or `None` when none rides with it.
+
+        The same value a classic skill reads as `CONTEXT_METADATA_ACCESS_TOKEN`, put into the turn's
+        metadata by whichever extension owns the login (a verified handshake cookie, today). Absent
+        when the connection has no user, and outside a chat turn — a token is not a constant.
+        """
+        if self._runtime is None:
+            return None
+        value = getattr(self._runtime, "metadata", {}).get("access_token")
+        return str(value) if value else None
+
     def _require(self) -> Any:
         if self._runtime is None:
             raise RuntimeError(

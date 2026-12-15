@@ -65,6 +65,22 @@ class ContextBuild(Point):
     """`(ctx, messages) -> None` — mutate the message list before the request goes out."""
 
 
+class ContextMetadata(Point):
+    """`(ctx, metadata) -> None` — what rides into the turn's `AgentContext.metadata`.
+
+    `ctx` is the connection's context, not the agent's: the facts a credential lives in are the
+    handshake's (a cookie, a header), so the extension that owns the login reads them from there and
+    puts what a skill needs into the dict. A round — every handler may add keys, and the dict is the
+    one object, so a later handler still sees what an earlier one wrote.
+    """
+
+
+class ContextHook(Group):
+    """What a turn carries besides the conversation."""
+
+    metadata: ContextMetadata
+
+
 class LLMContext(Group):
     """The last look at the turn before the model sees it."""
 
@@ -147,6 +163,7 @@ class AppHook(Seams):
     """The whole surface: reflux's own tree plus the groups reSKILL declares."""
 
     skill: SkillHook
+    context: ContextHook
     llm: LLMHook
     memory: MemoryHook
     rbac: RbacHook

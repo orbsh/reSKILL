@@ -9,6 +9,7 @@ import threading
 import unittest
 from pathlib import Path
 
+from reskill.core.context import AgentContext
 from reskill.skills import (
     ClassicSkillFormat,
     PythonSkillFormat,
@@ -356,6 +357,26 @@ class UISkill(Skill):
             self.assertIn("### `quote`", text)
             self.assertIn("## Islands", text)
             self.assertIn("`shipping`", text)
+
+
+class TestClassicSkillEnvironment(unittest.TestCase):
+    def test_turn_metadata_becomes_the_context_env(self) -> None:
+        """`CONTEXT_METADATA_<KEY>` is derived from the metadata key, not typed twice.
+
+        Eighteen classic skills read `CONTEXT_METADATA_ACCESS_TOKEN`; the name only means something
+        because `_flatten_context` walks the same mapping a Python skill reads as `ctx.access_token`.
+        """
+        from reskill.skills.classic import _flatten_context
+
+        context = AgentContext(
+            user_id="102781",
+            session_id="reskill:102781",
+            metadata={"access_token": "tok-1"},
+        )
+        env = _flatten_context(context)
+        self.assertEqual(env["CONTEXT_METADATA_ACCESS_TOKEN"], "tok-1")
+        self.assertEqual(env["CONTEXT_USER_ID"], "102781")
+        self.assertIn('"access_token": "tok-1"', env["CONTEXT_JSON"])
 
 
 if __name__ == "__main__":

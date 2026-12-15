@@ -123,6 +123,10 @@ class ChatSkillRuntime:
     def __init__(self, ctx: Any, views: Any, *, timeout: float = 300.0, record: Any = None) -> None:
         self.ctx = ctx
         self.views = views
+        # The turn's `AgentContext.metadata`, filled by the model right before the agent runs: the
+        # same mapping a classic skill gets as `CONTEXT_METADATA_*` (a Python skill reads it through
+        # `ctx.access_token`). Empty until a turn supplies it.
+        self.metadata: dict[str, Any] = {}
         self.timeout = timeout
         # Where a card's data goes: the message's `views` envelope, so history can redraw it.
         self.record = record if record is not None else (lambda card: None)

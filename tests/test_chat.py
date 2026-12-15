@@ -6,6 +6,7 @@ import unittest
 
 from reskill import chat
 from reskill.app import build_app
+from reskill.model import ReskillModel
 from tests.fakes import FakeDevice, all_ids, all_texts, run_sync
 
 
@@ -84,6 +85,56 @@ class TestChatPage(unittest.TestCase):
         self.assertIsNone(state.task)
         status = next(op for op in device.frames[-1] if op.get("slot") == "status")
         self.assertTrue(any("空消息" in text for text in all_texts(status["data"])))
+
+
+class TestTurnMetadata(unittest.TestCase):
+    """A credential the login hands over rides the real model into the turn."""
+
+    def setUp(self) -> None:
+        self._old_factory = chat.settings.model_factory
+
+    def tearDown(self) -> None:
+        chat.settings.model_factory = self._old_factory
+
+    def test_the_turn_carries_what_the_login_handed_over(self) -> None:
+        app = build_app(auth=False)
+
+        @app.hooks.context.metadata
+        async def hand_over(ctx, metadata) -> None:
+            metadata["access_token"] = "***"
+
+        seen: dict = {}
+
+        class Agent:
+            async def arun(self, prompt, **kwargs):
+                if False:  # an async generator that answers nothing
+                    yield ""
+
+        def factory(**kwargs):
+            seen["context"] = kwargs["context"]
+            seen["runtime"] = kwargs["context"].metadata.get("skill_runtime")
+            return Agent()
+
+        chat.settings.model_factory = lambda ctx: ReskillModel(
+            user_id=ctx.user,
+            session_id=chat.session_id_for(ctx),
+            factory=factory,
+            include_history=False,
+            hooks=ctx.app.hooks,
+            ctx=ctx,
+        )
+        device = FakeDevice(path="/chat", app=app)
+        run_sync(app._draw(device))
+        ctx = app.context(device)
+        state = chat.state(ctx)
+
+        async def scenario() -> None:
+            await chat.send(ctx, state, "hi")
+            await state.task
+
+        run_sync(scenario())
+        self.assertEqual(seen["context"].metadata["access_token"], "***")
+        self.assertEqual(seen["runtime"].metadata["access_token"], "***")
 
 
 if __name__ == "__main__":
