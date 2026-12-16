@@ -531,7 +531,14 @@ def page(ctx: Context, match) -> Accrete:
         h.text("白名单之外或值域之外的成员会被丢掉，两处都查：浏览器不是可信的一侧。", variant="muted"),
         h.text(source=Source(slot="settings.note"), id="settings-note"),
         id="settings-page",
-        grid={"grid-template-rows": "auto auto auto auto auto", "gap": "12px", "align-content": "start"},
+        grid={
+            "grid-template-rows": "auto auto auto auto auto",
+            "gap": "12px",
+            "align-content": "start",
+            "height": "100%",
+            "min-height": "0",
+        },
+        variant="scroll-page",
     )
 
 

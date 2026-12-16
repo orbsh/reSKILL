@@ -73,6 +73,10 @@ class TheWholePage(unittest.TestCase):
         self.assertEqual(tree["type"], "frame")
         self.assertIn("loom", {child["type"] for child in tree["children"]})
         self.assertIn("__CONFIG__", ctx.slots)
+        attrs = tree.get("attrs") or {}
+        self.assertIn("scrolly", attrs.get("class_") or attrs.get("class") or [], "the settings page is its own scroll container")
+        self.assertEqual(attrs.get("grid", {}).get("height"), "100%")
+        self.assertEqual(attrs.get("grid", {}).get("min-height"), "0")
 
 
 if __name__ == "__main__":

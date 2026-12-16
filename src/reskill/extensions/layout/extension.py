@@ -147,15 +147,20 @@ async def shell(ctx: Context) -> Accrete:
     except ImportError:
         pass
 
+    centre_parts = [_component(ctx, region) for region in _claimed(ctx) if region.area == "center"]
+    # The page routes take the last track; only reserve auto rows when a centre island actually
+    # exists. Without one, a single auto first row put the routes there and let a scrollable page
+    # (whose intrinsic height is zero) collapse that row to nothing.
+    centre_rows = " ".join(["auto"] * len(centre_parts) + ["minmax(0, 1fr)"])
     center = h.frame(
-        *[_component(ctx, region) for region in _claimed(ctx) if region.area == "center"],
+        *centre_parts,
         h.frame(
             source=ctx.slot(ROUTES_SLOT),
             id=ROUTES_SLOT,
             grid={"grid-template-rows": "minmax(0, 1fr)", "height": "100%", "min-height": "0"},
         ),
         id="layout-center",
-        grid={"grid-template-rows": "auto minmax(0, 1fr)", "gap": "8px", "height": "100%", "min-height": "0"},
+        grid={"grid-template-rows": centre_rows, "gap": "8px", "height": "100%", "min-height": "0"},
     )
     body = h.frame(
         _region(ctx, "left"),

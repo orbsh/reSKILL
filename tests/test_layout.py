@@ -175,6 +175,27 @@ class TestShell(unittest.TestCase):
         self.assertEqual((token.get("source") or {}).get("slot"), TOKEN_SLOT)
         self.assertEqual(token["attrs"]["style"]["display"], "contents")
 
+    def test_routes_own_the_height_left_by_the_centre_island(self) -> None:
+        """With no centre island, the single auto row would swallow the routes and collapse them to 0."""
+        app = fresh_app()
+        try:
+            with mock.patch("reskill.extensions.settings.page.seed", lambda ctx: None):
+                tree = asyncio.run(layout.shell(_ShellCtx(app)))
+            dumped = tree.model_dump(mode="json", by_alias=True, exclude_none=True)
+            centre = _find(dumped, "layout-center")
+            assert centre is not None
+            self.assertEqual(centre["attrs"]["grid"]["grid-template-rows"], "minmax(0, 1fr)")
+
+            regions.claim(app, area="center", key="pin")(_notice)
+            with mock.patch("reskill.extensions.settings.page.seed", lambda ctx: None):
+                tree = asyncio.run(layout.shell(_ShellCtx(app)))
+            dumped = tree.model_dump(mode="json", by_alias=True, exclude_none=True)
+            centre = _find(dumped, "layout-center")
+            assert centre is not None
+            self.assertEqual(centre["attrs"]["grid"]["grid-template-rows"], "auto minmax(0, 1fr)")
+        finally:
+            regions.reset(app)
+
     def test_login_mask_can_be_allowed_to_dismiss(self) -> None:
         layout.CONFIG = layout.LayoutConfig(login_dismiss=True)
         try:
