@@ -88,7 +88,7 @@ def _region(ctx: Context, area: str) -> Accrete:
 def _nav_chat(scope: Any, props: dict[str, Any]) -> Accrete:
     ctx = scope.ctx
     return h.loom(
-        h.button("对话"),
+        h.button("对话", variant="nav"),
         sink=lambda _value: ctx.go("/chat"),
         submit=["button"],
         id="nav-chat",
@@ -98,7 +98,7 @@ def _nav_chat(scope: Any, props: dict[str, Any]) -> Accrete:
 def _nav_settings(scope: Any, props: dict[str, Any]) -> Accrete:
     ctx = scope.ctx
     return h.loom(
-        h.button("设置"),
+        h.button("设置", variant="nav"),
         sink=lambda _value: ctx.go("/settings"),
         submit=["button"],
         id="nav-settings",
@@ -115,6 +115,7 @@ def _header(ctx: Context) -> tuple[Accrete, Accrete | None]:
         _zone(ctx, "profile"),
         id="layout-header",
         grid={"grid-template-columns": "auto 1fr auto", "gap": "12px"},
+        variant="nav-bar",
     )
     if not notifications or in_header:
         return header, None

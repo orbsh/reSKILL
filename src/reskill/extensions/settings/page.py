@@ -21,15 +21,14 @@ chooses by kind, and the browser-side table looks up by kind too. There is thus 
 in three places: the name (the variable name on `:root` after removing `--`) and its kind. Adding a
 token is one row in the table, not three edits.
 
-**The table is `@layer options`**: core places leaves that the host can replace wholesale in that
-layer, thirteen in all — six palette names (three saying "what it is": `accent`/`primary`/
-`secondary`; three saying "what it means": `disabled`/`warn`/`error`), four form values (`round`/
+**The table is the base section of `@layer semantic`**: core places leaves that the host can replace
+wholesale there, twenty in all — thirteen semantic colours (each fillable role carries its `--on-*`
+foreground: `primary`/`on-primary`, `secondary`/`on-secondary`, `accent`/`on-accent`, `disabled`/
+`on-disabled`, `warn`/`on-warn`, `error`/`on-error`, and `border-color`), four form values (`round`/
 `input-round`/`border-width`/`border-style`), and three type values (`focus-width`/`font-size`/
-`font-family`). Paired endpoints and derived values in the `tokens` layer are not in the table;
-they are listed in `DERIVED`: `fg`/`bg` are paired `light-dark(a, b)` values (a member can carry
-only one value, and setting it decides both color schemes), `surface`/`wash`/`ring`/`border-color`
-are mixed from them, and `ink`/`gloss`/`shadow-color`/`shadow-ink` are the two absolute shadow
-colors.
+`font-family`). Paired endpoints and derived values (`--bg`/`--fg`, `surface`, `muted-fg`, `wash`,
+`ring`, `ink`, `gloss`, `shadow-color`, `shadow-ink`, size steps) are not in the table; they are
+listed in `DERIVED`.
 
 **Colors are `oklch` triples**: a member value stores `L C H` (three numbers), and `oklch(...)` is
 composed exactly once, in `reflux.js`; "color space" is therefore one decision, not a string spread
@@ -70,17 +69,24 @@ __all__ = [
 
 CONFIG = "__CONFIG__"  # fluxen's page-options slot; `#main` has no `data-config`, so this is the default name
 
-# core.css's `@layer options` is the authoritative list: **thirteen** leaves the host can replace
-# wholesale — six palette names, four form values, three type values. The order is the control order
-# on the page. Tokens outside the table live in the `tokens` layer (paired endpoints and derived
-# values) and are listed in `DERIVED`.
+# core.css's `@layer semantic` base section is the authoritative list: **twenty** leaves the host can replace
+# wholesale — thirteen semantic colour roles or `--on-*` contrast colours, four form values, three type/focus
+# values. The order is the control order on the page. Tokens outside the table live in the derived section
+# (the `--bg`/`--fg` mode pair plus computed values) and are listed in `DERIVED`.
 TOKENS: dict[str, str] = {
-    "accent": "color",
     "primary": "color",
+    "on-primary": "color",
     "secondary": "color",
+    "on-secondary": "color",
+    "accent": "color",
+    "on-accent": "color",
     "disabled": "color",
+    "on-disabled": "color",
     "warn": "color",
+    "on-warn": "color",
     "error": "color",
+    "on-error": "color",
+    "border-color": "color",
     "round": "length",
     "input-round": "length",
     "border-width": "length",
@@ -90,31 +96,29 @@ TOKENS: dict[str, str] = {
     "font-family": "font",
 }
 
-# The `tokens`-layer entries are not settings items: they are paired endpoints or values derived from
-# options. The settings page only exposes choices a person can make directly. `--border` is absent:
-# it is an assembly of width/style/color, and tests exclude it separately.
 DERIVED: dict[str, str] = {
-    "fg": "light-dark pair: a member carries one value",
-    "bg": "light-dark pair: a member carries one value",
-    "surface": "layer mixed from bg / fg",
-    "border-color": "var(--secondary): border color follows the secondary color",
-    "wash": "12% fg overlay: hover background",
-    "ring": "18% fg overlay: focus-ring color",
-    "ink": "absolute black for shadows",
-    "gloss": "absolute white for glass",
+    "fg": "light-dark 成对值：一个成员只能带一个值",
+    "bg": "light-dark 成对值：一个成员只能带一个值",
+    "surface": "从 bg / fg 混出来的层",
+    "muted-fg": "fg 与 bg 的 55% 混合：弱化文字",
+    "wash": "fg 的 12% 覆盖：指针停留的底色",
+    "ring": "fg 的 18% 覆盖：焦点环的颜色",
+    "ink": "阴影的绝对黑",
+    "gloss": "玻璃的绝对白",
     "shadow-color": "var(--ink)",
-    "shadow-ink": "10% shadow-color overlay",
+    "shadow-ink": "shadow-color 的 10% 覆盖",
+    "size-sm": "类型刻度的固定台阶：设置项只给一个字号，整条 scale 不逐项开放",
+    "size-md": "类型刻度的固定台阶：设置项只给一个字号，整条 scale 不逐项开放",
+    "size-lg": "类型刻度的固定台阶：设置项只给一个字号，整条 scale 不逐项开放",
+    "size-xl": "类型刻度的固定台阶：设置项只给一个字号，整条 scale 不逐项开放",
+    "size-xxl": "类型刻度的固定台阶：设置项只给一个字号，整条 scale 不逐项开放",
 }
 
-# Page groups are only layout; they do not participate in validation. The three groups follow the
- # options layer's own split — identity/meaning, form, type. Order matches `TOKENS` (kind-based lookup
- # is positional); colors form one group, the four form values are listed here, and everything else
- # non-color goes in the third group.
 FORM = ["round", "input-round", "border-width", "border-style"]
 GROUPS: list[tuple[str, str, list[str]]] = [
     (
         "palette",
-        "调色板 · 六个颜色（oklch 三元组 L C H）",
+        "语义色 · 十三个颜色（oklch 三元组 L C H）",
         [n for n, k in TOKENS.items() if k == "color"],
     ),
     (
@@ -130,12 +134,19 @@ GROUPS: list[tuple[str, str, list[str]]] = [
 ]
 
 LABELS: dict[str, str] = {
-    "accent": "强调色",
     "primary": "主色",
+    "on-primary": "主色上的字",
     "secondary": "次色",
+    "on-secondary": "次色上的字",
+    "accent": "强调色",
+    "on-accent": "强调色上的字",
     "disabled": "禁用",
+    "on-disabled": "禁用上的字",
     "warn": "警告",
+    "on-warn": "警告上的字",
     "error": "错误",
+    "on-error": "错误上的字",
+    "border-color": "边框",
     "round": "圆角",
     "input-round": "输入框圆角",
     "border-width": "边框宽",
@@ -145,15 +156,20 @@ LABELS: dict[str, str] = {
     "font-family": "字体栈",
 }
 
-# Defaults from core.css, used only as input placeholders and page notes: the real defaults live in
-# the stylesheet, and this module never writes them.
 CORE: dict[str, str] = {
-    "accent": "0.7 0.12 182.49",
-    "primary": "0.98 0.06 107.14",
+    "primary": "0.7 0.12 182.49",
+    "on-primary": "0.18 0 0",
     "secondary": "0.93 0 0",
+    "on-secondary": "0.18 0 0",
+    "accent": "0.98 0.06 107.14",
+    "on-accent": "0.18 0 0",
     "disabled": "0.6 0 0",
+    "on-disabled": "0.98 0 0",
     "warn": "0.84 0.12 92.82",
+    "on-warn": "0.18 0 0",
     "error": "0.63 0.19 23.03",
+    "on-error": "0.98 0 0",
+    "border-color": "0.93 0 0",
     "round": "10",
     "input-round": "0.35em（≈5.6px）",
     "border-width": "1",
@@ -165,7 +181,7 @@ CORE: dict[str, str] = {
 
 KEYWORDS = ("solid", "dashed", "dotted", "double", "none")
 
-# The six color tokens share one **swatch**: the row shows a block of color and its `oklch()` literal;
+# The thirteen semantic color tokens share one **swatch**: the row shows a block of color and its `oklch()` literal;
 # hovering expands three sliders (one each for L, C, H, each with a number field). The field packs the
 # `L C H` triple, so member values, the validator, and the browser side do not need to know a control
 # exists. Lightness is one of the three; this version has no per-token pinned constant.
@@ -484,7 +500,7 @@ def page(ctx: Context, match) -> Accrete:
     return h.frame(
         h.text("设置", variant="heading-1"),
         h.text(
-            "core.css 的 options 层：调色板是**六个颜色**，每个都是一块方片加可复制的 `oklch()` 字面量——"
+            "core.css 的 semantic 层：语义色是**十三个角色**，每个都是一块方片加可复制的 `oklch()` 字面量——"
             "悬浮展开 L／C／H 三根滑块；形式填数字（圆角、边框宽）与一个线型；字是字号（数字）与字体栈（文本）。"
             "存的是 oklch 三元组 `L C H`（亮度 0–1、彩度 0–0.4、色相 0–360）。值一变本机立刻生效，同时上行到服务端记住（ADR 0001）。",
             variant="muted",

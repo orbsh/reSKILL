@@ -174,7 +174,7 @@ Principles:
 - The event-to-node mapping lives in `reskill/chat/`, not in core.
 - Streaming text is appended with `patch` / `append`; tool calls are independent state nodes and are never spliced into assistant text.
 - A stop request cancels the current `asyncio.Task`, matching the single-flight behavior of the reflux example chat page.
-- The message list is one `tiles` (variant `chat`: `box ac-stretch gap scrolly`), so it is a scrolling stream whose tail stays in view; rows carry `selector` `user` or `assistant`, and the tiles' two item shells draw the person's row as a right-aligned accent-bordered bubble and the assistant's row as a left-aligned white box. Images keep their aspect ratio: product cards do not pin a height, and the stylesheet keeps `object-fit: contain` for images that do.
+- The message list is one `tiles` (variant `chat`: `box ac-stretch gap scrolly`), so it is a scrolling stream whose tail stays in view; rows carry `selector` `user` or `assistant`, and the tiles' two item shells draw the person's row as a right-aligned primary-bordered bubble and the assistant's row as a left-aligned white box. Images keep their aspect ratio: product cards do not pin a height, and the stylesheet keeps `object-fit: contain` for images that do.
 - Errors are shown as an error bubble on the chat page and leave a retryable state; unhandled exceptions are written to structured logs.
 
 ## 6. Authentication

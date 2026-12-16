@@ -77,9 +77,9 @@ class TestChatPage(unittest.TestCase):
         shells = {item["attrs"]["selector"]: item["attrs"]["class"] for item in tiles.get("items") or []}
         self.assertEqual(set(shells), {"user", "assistant"})
         self.assertIn("as-end", shells["user"])
-        self.assertIn("accent", shells["user"])
+        self.assertIn("primary", shells["user"])
         self.assertIn("as-start", shells["assistant"])
-        self.assertNotIn("accent", shells["assistant"])
+        self.assertNotIn("primary", shells["assistant"])
 
     def test_each_message_row_names_its_sender(self) -> None:
         from reflux.sdk import dump  # noqa: PLC0415
