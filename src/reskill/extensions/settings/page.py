@@ -27,8 +27,8 @@ foregrounds: `primary`/`on-primary`, `secondary`/`on-secondary`, `accent`/`on-ac
 `disabled`/`on-disabled`, `warn`/`on-warn`, `error`/`on-error`, `border-color`), typography
 (`fg`/`bg`, `font-size`/`font-family`, `line-height`, `indent`, `pad`), and decoration (`round`/
 `input-round`, `border-width`/`border-style`, `focus-width`, `shadow-opacity`, `blur`). Derived values
-(`surface`, `muted-fg`, `wash`, `ring`, `ink`, `gloss`, `shadow-color`, `shadow-ink`, `pad-sm`/`pad-md`/
-`pad-wide`, size steps) are not in the table; they are listed in `DERIVED`.
+(`surface`, `muted-fg`, `wash`, `ring`, `ink`, `gloss`, `shadow-color`, `shadow-ink`, `pad-sm`/`pad-md`,
+size steps) are not in the table; they are listed in `DERIVED`.
 
 **Colors are `oklch` triples**: a member value stores `L C H` (three numbers), and `oklch(...)` is
 composed exactly once, in `reflux.js`; "color space" is therefore one decision, not a string spread
@@ -114,7 +114,6 @@ DERIVED: dict[str, str] = {
     "shadow-ink": "shadow-color 按 --shadow-opacity 的透明覆盖",
     "pad-sm": "pad 的 20% 留白台阶",
     "pad-md": "pad 的 60% 留白台阶",
-    "pad-wide": "pad 的 2 倍纵向、8 倍横向留白",
     "size-sm": "类型刻度的固定台阶：设置项只给一个字号，整条 scale 不逐项开放",
     "size-md": "类型刻度的固定台阶：设置项只给一个字号，整条 scale 不逐项开放",
     "size-lg": "类型刻度的固定台阶：设置项只给一个字号，整条 scale 不逐项开放",
