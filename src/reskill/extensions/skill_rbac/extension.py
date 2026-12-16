@@ -62,7 +62,7 @@ def _nav(scope: Any, props: dict[str, Any]) -> Accrete:
     """A nav entry so the admin page is reachable from the shell."""
     ctx = scope.ctx
     return h.loom(
-        h.button("权限"),
+        h.button("权限", variant="nav", route=PAGE),
         sink=lambda _value: ctx.go(PAGE),
         submit=["button"],
         id="nav-skill-rbac",

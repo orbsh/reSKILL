@@ -141,7 +141,7 @@ def register(api) -> None:
     def nav(scope: Any, props: dict[str, Any]) -> Accrete:
         ctx = scope.ctx
         return h.loom(
-            h.button("技能"),
+            h.button("技能", variant="nav", route="/skills"),
             sink=lambda _value: ctx.go("/skills"),
             submit=["button"],
             id="nav-skills",

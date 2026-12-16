@@ -88,7 +88,7 @@ def _region(ctx: Context, area: str) -> Accrete:
 def _nav_chat(scope: Any, props: dict[str, Any]) -> Accrete:
     ctx = scope.ctx
     return h.loom(
-        h.button("对话", variant="nav"),
+        h.button("对话", variant="nav", route="/chat"),
         sink=lambda _value: ctx.go("/chat"),
         submit=["button"],
         id="nav-chat",
@@ -98,7 +98,7 @@ def _nav_chat(scope: Any, props: dict[str, Any]) -> Accrete:
 def _nav_settings(scope: Any, props: dict[str, Any]) -> Accrete:
     ctx = scope.ctx
     return h.loom(
-        h.button("设置", variant="nav"),
+        h.button("设置", variant="nav", route="/settings"),
         sink=lambda _value: ctx.go("/settings"),
         submit=["button"],
         id="nav-settings",
