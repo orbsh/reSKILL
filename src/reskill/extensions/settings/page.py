@@ -22,13 +22,13 @@ in three places: the name (the variable name on `:root` after removing `--`) and
 token is one row in the table, not three edits.
 
 **The table is the base section of `@layer semantic`**: core places leaves that the host can replace
-wholesale there, twenty in all — thirteen semantic colours (each fillable role carries its `--on-*`
-foreground: `primary`/`on-primary`, `secondary`/`on-secondary`, `accent`/`on-accent`, `disabled`/
-`on-disabled`, `warn`/`on-warn`, `error`/`on-error`, and `border-color`), four form values (`round`/
-`input-round`/`border-width`/`border-style`), and three type values (`focus-width`/`font-size`/
-`font-family`). Paired endpoints and derived values (`--bg`/`--fg`, `surface`, `muted-fg`, `wash`,
-`ring`, `ink`, `gloss`, `shadow-color`, `shadow-ink`, size steps) are not in the table; they are
-listed in `DERIVED`.
+wholesale there, twenty-two in all — the text/background endpoints (`fg`/`bg`, a `light-dark` pair by default,
+replaced as a single value when set), thirteen semantic colours (each fillable role carries its
+`--on-*` foreground: `primary`/`on-primary`, `secondary`/`on-secondary`, `accent`/`on-accent`,
+`disabled`/`on-disabled`, `warn`/`on-warn`, `error`/`on-error`, and `border-color`), four form values
+(`round`/`input-round`/`border-width`/`border-style`), and three type values (`focus-width`/
+`font-size`/`font-family`). Derived values (`surface`, `muted-fg`, `wash`, `ring`, `ink`, `gloss`,
+`shadow-color`, `shadow-ink`, size steps) are not in the table; they are listed in `DERIVED`.
 
 **Colors are `oklch` triples**: a member value stores `L C H` (three numbers), and `oklch(...)` is
 composed exactly once, in `reflux.js`; "color space" is therefore one decision, not a string spread
@@ -69,11 +69,13 @@ __all__ = [
 
 CONFIG = "__CONFIG__"  # fluxen's page-options slot; `#main` has no `data-config`, so this is the default name
 
-# core.css's `@layer semantic` base section is the authoritative list: **twenty** leaves the host can replace
-# wholesale — thirteen semantic colour roles or `--on-*` contrast colours, four form values, three type/focus
-# values. The order is the control order on the page. Tokens outside the table live in the derived section
-# (the `--bg`/`--fg` mode pair plus computed values) and are listed in `DERIVED`.
+# core.css's `@layer semantic` base section is the authoritative list: **twenty-two** leaves the host can
+# replace wholesale — the text/background endpoints (`fg`/`bg`), thirteen semantic colour roles or `--on-*`
+# contrast colours, four form values, three type/focus values. The order is the control order on the page.
+# Computed values live in the derived section and are listed in `DERIVED`.
 TOKENS: dict[str, str] = {
+    "fg": "color",
+    "bg": "color",
     "primary": "color",
     "on-primary": "color",
     "secondary": "color",
@@ -97,8 +99,6 @@ TOKENS: dict[str, str] = {
 }
 
 DERIVED: dict[str, str] = {
-    "fg": "light-dark 成对值：一个成员只能带一个值",
-    "bg": "light-dark 成对值：一个成员只能带一个值",
     "surface": "从 bg / fg 混出来的层",
     "muted-fg": "fg 与 bg 的 55% 混合：弱化文字",
     "wash": "fg 的 12% 覆盖：指针停留的底色",
@@ -118,7 +118,7 @@ FORM = ["round", "input-round", "border-width", "border-style"]
 GROUPS: list[tuple[str, str, list[str]]] = [
     (
         "palette",
-        "语义色 · 十三个颜色（oklch 三元组 L C H）",
+        "语义色 · 十五个颜色（文字／背景与十三个角色，oklch 三元组 L C H）",
         [n for n, k in TOKENS.items() if k == "color"],
     ),
     (
@@ -134,6 +134,8 @@ GROUPS: list[tuple[str, str, list[str]]] = [
 ]
 
 LABELS: dict[str, str] = {
+    "fg": "文字颜色",
+    "bg": "背景颜色",
     "primary": "主色",
     "on-primary": "主色上的字",
     "secondary": "次色",
@@ -157,6 +159,8 @@ LABELS: dict[str, str] = {
 }
 
 CORE: dict[str, str] = {
+    "fg": "0.18 0 0",
+    "bg": "1 0 0",
     "primary": "0.7 0.12 182.49",
     "on-primary": "0.18 0 0",
     "secondary": "0.93 0 0",
@@ -181,7 +185,7 @@ CORE: dict[str, str] = {
 
 KEYWORDS = ("solid", "dashed", "dotted", "double", "none")
 
-# The thirteen semantic color tokens share one **swatch**: the row shows a block of color and its `oklch()` literal;
+# The fifteen semantic color tokens share one **swatch**: the row shows a block of color and its `oklch()` literal;
 # hovering expands three sliders (one each for L, C, H, each with a number field). The field packs the
 # `L C H` triple, so member values, the validator, and the browser side do not need to know a control
 # exists. Lightness is one of the three; this version has no per-token pinned constant.
@@ -500,7 +504,7 @@ def page(ctx: Context, match) -> Accrete:
     return h.frame(
         h.text("设置", variant="heading-1"),
         h.text(
-            "core.css 的 semantic 层：语义色是**十三个角色**，每个都是一块方片加可复制的 `oklch()` 字面量——"
+            "core.css 的 semantic 层：语义色是**十五个角色**（文字、背景与十三个角色），每个都是一块方片加可复制的 `oklch()` 字面量——"
             "悬浮展开 L／C／H 三根滑块；形式填数字（圆角、边框宽）与一个线型；字是字号（数字）与字体栈（文本）。"
             "存的是 oklch 三元组 `L C H`（亮度 0–1、彩度 0–0.4、色相 0–360）。值一变本机立刻生效，同时上行到服务端记住（ADR 0001）。",
             variant="muted",
