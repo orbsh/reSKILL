@@ -74,6 +74,7 @@ class TestChatPage(unittest.TestCase):
         tiles = find(node, "messages")
         assert tiles is not None
         self.assertEqual(tiles["attrs"]["class"], ["box", "ac-stretch", "gap", "scrolly"])
+        self.assertEqual(tiles["attrs"].get("wrap"), "nowrap", "a vertical chat stream must not wrap into horizontal columns")
         shells = {item["attrs"]["selector"]: item["attrs"]["class"] for item in tiles.get("items") or []}
         self.assertEqual(set(shells), {"user", "assistant"})
         self.assertIn("as-end", shells["user"])

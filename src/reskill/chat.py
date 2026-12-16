@@ -366,7 +366,7 @@ def page(ctx: Context, match: Any) -> Accrete:
     main = h.frame(
         h.text("对话", variant="heading-1"),
         h.text(source=slots / "status", variant="muted", id="status"),
-        h.tiles(source=slots / "messages", id="messages", variant="chat", items=_bubbles()),
+        h.tiles(source=slots / "messages", id="messages", variant="chat", items=_bubbles(), wrap="nowrap"),
         h.island(composer, key="composer"),
         h.text("回答逐块流出，可停止；模型失败显示为一条消息。", variant="muted"),
         id="chat-main" if sidebar is not None else "chat-page",
