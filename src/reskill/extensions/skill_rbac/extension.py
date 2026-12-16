@@ -60,13 +60,7 @@ def _warn_unknown(snapshot: Any, catalog: set[str]) -> None:
 
 def _nav(scope: Any, props: dict[str, Any]) -> Accrete:
     """A nav entry so the admin page is reachable from the shell."""
-    ctx = scope.ctx
-    return h.loom(
-        h.button("权限", variant="nav", route=PAGE),
-        sink=lambda _value: ctx.go(PAGE),
-        submit=["button"],
-        id="nav-skill-rbac",
-    )
+    return h.link("权限", href=PAGE, id="nav-skill-rbac")
 
 
 def register(api) -> None:
