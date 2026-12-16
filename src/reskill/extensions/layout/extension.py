@@ -148,6 +148,7 @@ async def shell(ctx: Context) -> Accrete:
         center,
         _region(ctx, "right"),
         id="layout-body",
+        variant="body",
         grid={
             "grid-template-columns": "auto minmax(0, 1fr) auto",
             "grid-template-rows": "minmax(0, 1fr)",
@@ -182,7 +183,6 @@ async def shell(ctx: Context) -> Accrete:
         *children,
         id="layout-shell",
         grid={"grid-template-rows": "auto minmax(0, 1fr)", "height": "100vh", "gap": "8px"},
-        variant="shell",
     )
     # Region components may use closure sinks. The shell is not a page, so name its landings here
     # under a namespace the page turn will not clear.
