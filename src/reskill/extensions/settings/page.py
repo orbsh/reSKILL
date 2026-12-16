@@ -451,7 +451,7 @@ def field(name: str, kind: str, value: Any) -> Accrete:
         h.frame(
             style={
                 "background": f"var(--{name})",
-                "border": "var(--border)",
+                "border": "var(--border-width) var(--border-style) var(--border-color)",
                 "border-radius": "6px",
                 "min-height": "22px",
             },
