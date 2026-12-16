@@ -258,16 +258,14 @@ def _tool_node(data: dict[str, Any], row_id: str) -> Accrete:
             h.text(f"🔧 {label}", variant="muted"),
             h.text("调用中…", variant="muted"),
             id=row_id,
-            grid={"gap": "2px"},
-            style={"flex": "1 0 100%"},
+            variant="tool-row",
         )
     failed = state == "error"
     return h.frame(
         h.text(f"{'✕' if failed else '✓'} {label}", variant="danger" if failed else None),
         h.text(str(data.get("brief") or ""), variant="muted"),
         id=row_id,
-        grid={"gap": "2px"},
-        style={"flex": "1 0 100%"},
+        variant="tool-row",
     )
 
 

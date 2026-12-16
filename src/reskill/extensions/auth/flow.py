@@ -224,20 +224,6 @@ class AuthFlow:
         return (True, str(user), taken)
 
 
-# 登录面自己是一张卡片：它出现时浮在页面顶上，消失时不该留下一个空盒子。所以样式跟着面走，
-# 不挂在放它的那个槽上——槽里换成凭据标记（`display:none`）之后，槽就真的什么都没有了。
-AUTH_CARD: dict[str, str] = {
-    "min-width": "18rem",
-    "max-width": "26rem",
-    "padding": "1rem 1.25rem",
-    "border": "1px solid var(--border, #2a2a30)",
-    "border-radius": "var(--round, 10px)",
-    "background": "var(--surface)",
-    "box-shadow": "0 8px 24px rgb(0 0 0 / 0.3)",
-    "gap": "0.6rem",
-}
-
-
 def login_view(ctx: Context, state_name: str) -> Accrete:
     """The login surface: one token field, because the verifier's source is the deployment's."""
     lines: list[Accrete] = [h.text("登录", variant="heading-1")]
@@ -252,5 +238,5 @@ def login_view(ctx: Context, state_name: str) -> Accrete:
             submit=["enter", "button"],
             id="auth-form",
         ),
-        style=AUTH_CARD,
+        variant="auth-card",
     )

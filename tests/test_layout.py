@@ -173,7 +173,7 @@ class TestShell(unittest.TestCase):
         token = _find(dumped, "layout-token")
         assert token is not None
         self.assertEqual((token.get("source") or {}).get("slot"), TOKEN_SLOT)
-        self.assertEqual(token["attrs"]["style"]["display"], "contents")
+        self.assertIn("rx-contents", token["attrs"]["class"])
 
     def test_routes_own_the_height_left_by_the_centre_island(self) -> None:
         """With no centre island, the single auto row would swallow the routes and collapse them to 0."""

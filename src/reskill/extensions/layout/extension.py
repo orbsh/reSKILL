@@ -61,7 +61,7 @@ def _component(ctx: Context, region: Any) -> Accrete:
 def _zone(ctx: Context, area: str, extra: tuple[Accrete, ...] = ()) -> Accrete:
     """One header zone: a row of its contributions, side by side.
 
-    `horizontal` says the row; the gap rides on `style`. It cannot ride on `grid`: a frame that
+    `horizontal` says the row; the gap is the `zone` class token. It cannot ride on `grid`: a frame that
     declares `grid` is laid out as a grid and drops the row direction (`fluxen` frame.rs: an
     attribute that asks for a grid and one that asks for a row cannot both be honoured), so a zone
     written as `grid={"gap": ...}` stacks its entries in a single column — a header that grows
@@ -69,7 +69,7 @@ def _zone(ctx: Context, area: str, extra: tuple[Accrete, ...] = ()) -> Accrete:
     """
     nodes = [_component(ctx, region) for region in _claimed(ctx) if region.area == area]
     nodes.extend(extra)
-    return h.frame(*nodes, id=f"layout-{area}", horizontal=True, style={"gap": "8px"})
+    return h.frame(*nodes, id=f"layout-{area}", horizontal=True, variant="zone")
 
 
 def _notification_nodes(ctx: Context) -> list[Accrete]:
@@ -124,14 +124,7 @@ def _header(ctx: Context) -> tuple[Accrete, Accrete | None]:
     overlay = h.frame(
         *notifications,
         id="layout-notifications",
-        style={
-            "position": "fixed",
-            "top": "72px",
-            "right": "16px",
-            "z-index": "40",
-            "display": "grid",
-            "gap": "8px",
-        },
+        variant="notice-layer",
     )
     return header, overlay
 
@@ -193,7 +186,7 @@ async def shell(ctx: Context) -> Accrete:
         shown=ctx.slot(AUTH_SLOT),
         dismiss=CONFIG.login_dismiss,
     )
-    token = h.frame(source=ctx.slot(TOKEN_SLOT), id="layout-token", style={"display": "contents"})
+    token = h.frame(source=ctx.slot(TOKEN_SLOT), id="layout-token", variant="contents")
     children = [header, body, auth, token]
     if overlay is not None:
         children.append(overlay)

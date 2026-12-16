@@ -226,7 +226,7 @@ def register(api) -> None:
             h.frame(
                 h.text(text),
                 id="skill-body",
-                style={"white-space": "pre-wrap", "overflow": "auto"},
+                variant="skill-body",
             ),
             back,
             id="skill-page",
