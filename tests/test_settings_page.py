@@ -39,6 +39,16 @@ class TheFieldKinds(unittest.TestCase):
         self.assertEqual(node["type"], "input")
         self.assertEqual(node["kind"], InputKind.text)
 
+    def test_an_easing_is_a_text_field(self):
+        node = self.control("motion-easing", "easing", "ease")
+        self.assertEqual(node["type"], "input")
+        self.assertEqual(node["kind"], InputKind.text)
+
+    def test_a_duration_is_a_number_field(self):
+        node = self.control("motion-duration", "duration", "180")
+        self.assertEqual(node["type"], "input")
+        self.assertEqual(node["kind"], InputKind.number)
+
     def test_a_length_is_a_number_field(self):
         node = self.control("round", "length", "6px")
         self.assertEqual(node["type"], "input")

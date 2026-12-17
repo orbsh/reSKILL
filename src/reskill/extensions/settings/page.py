@@ -22,13 +22,14 @@ in three places: the name (the variable name on `:root` after removing `--`) and
 token is one row in the table, not three edits.
 
 **The table is the base section of `@layer semantic`**: core places leaves that the host can replace
-wholesale there, in three blocks, twenty-seven in all — theme (thirteen colour roles and their `--on-*`
+wholesale there, in four blocks, twenty-nine in all — theme (thirteen colour roles and their `--on-*`
 foregrounds: `primary`/`on-primary`, `secondary`/`on-secondary`, `accent`/`on-accent`,
 `disabled`/`on-disabled`, `warn`/`on-warn`, `error`/`on-error`, `border-color`), typography
-(`fg`/`bg`, `font-size`/`font-family`, `line-height`, `indent`, `pad`), and decoration (`round`/
-`input-round`, `border-width`/`border-style`, `focus-width`, `shadow-opacity`, `blur`). Derived values
-(`surface`, `muted-fg`, `wash`, `ring`, `ink`, `gloss`, `shadow-color`, `shadow-ink`, `pad-sm`/`pad-md`,
-size steps) are not in the table; they are listed in `DERIVED`.
+(`fg`/`bg`, `font-size`/`font-family`, `line-height`, `indent`, `pad`), decoration (`round`/
+`input-round`, `border-width`/`border-style`, `focus-width`, `shadow-opacity`, `blur`), and motion
+(`motion-duration`/`motion-easing`). Derived values (`surface`, `muted-fg`, `wash`, `ring`, `ink`,
+`gloss`, `shadow-color`, `shadow-ink`, `pad-sm`/`pad-md`, size steps, `motion-fast`/`motion-slow`) are
+not in the table; they are listed in `DERIVED`.
 
 **Colors are `oklch` triples**: a member value stores `L C H` (three numbers), and `oklch(...)` is
 composed exactly once, in `reflux.js`; "color space" is therefore one decision, not a string spread
@@ -69,10 +70,10 @@ __all__ = [
 
 CONFIG = "__CONFIG__"  # fluxen's page-options slot; `#main` has no `data-config`, so this is the default name
 
-# core.css's `@layer semantic` base section is the authoritative list: **twenty-seven** leaves the host can
-# replace wholesale, in three blocks — theme (13 colour roles / on-colours), typography (`fg`/`bg`, type
-# metrics, whitespace), decoration (radii, border, focus, shadow opacity, blur). The order is the control
-# order on the page. Computed values live in the derived section and are listed in `DERIVED`.
+# core.css's `@layer semantic` base section is the authoritative list: **twenty-nine** leaves the host can
+# replace wholesale, in four blocks — theme (13 colour roles / on-colours), typography (`fg`/`bg`, type
+# metrics, whitespace), decoration (radii, border, focus, shadow opacity, blur), motion (duration, easing).
+# The order is the control order on the page. Computed values live in the derived section and are listed in `DERIVED`.
 TOKENS: dict[str, str] = {
     "primary": "color",
     "on-primary": "color",
@@ -101,6 +102,8 @@ TOKENS: dict[str, str] = {
     "focus-width": "length",
     "shadow-opacity": "ratio",
     "blur": "length",
+    "motion-duration": "duration",
+    "motion-easing": "easing",
 }
 
 DERIVED: dict[str, str] = {
@@ -119,6 +122,8 @@ DERIVED: dict[str, str] = {
     "size-lg": "类型刻度的固定台阶：设置项只给一个字号，整条 scale 不逐项开放",
     "size-xl": "类型刻度的固定台阶：设置项只给一个字号，整条 scale 不逐项开放",
     "size-xxl": "类型刻度的固定台阶：设置项只给一个字号，整条 scale 不逐项开放",
+    "motion-fast": "motion-duration 的一半：快档动效",
+    "motion-slow": "motion-duration 的两倍：慢档动效",
 }
 
 THEME = [
@@ -127,10 +132,12 @@ THEME = [
 ]
 TYPOGRAPHY = ["fg", "bg", "font-size", "font-family", "line-height", "indent", "pad"]
 DECORATION = ["round", "input-round", "border-width", "border-style", "focus-width", "shadow-opacity", "blur"]
+MOTION = ["motion-duration", "motion-easing"]
 GROUPS: list[tuple[str, str, list[str]]] = [
     ("theme", "主题 · 配色（十三个角色）", THEME),
     ("typography", "排版 · 文字与留白", TYPOGRAPHY),
     ("decoration", "装饰 · 边框、阴影与模糊", DECORATION),
+    ("motion", "动效 · 时长与缓动", MOTION),
 ]
 
 LABELS: dict[str, str] = {
@@ -161,6 +168,8 @@ LABELS: dict[str, str] = {
     "focus-width": "焦点环宽",
     "shadow-opacity": "阴影浓度",
     "blur": "模糊",
+    "motion-duration": "动效时长（毫秒）",
+    "motion-easing": "缓动曲线",
 }
 
 CORE: dict[str, str] = {
@@ -191,6 +200,8 @@ CORE: dict[str, str] = {
     "focus-width": "max(2px, 0.15em)",
     "shadow-opacity": "0.1",
     "blur": "10",
+    "motion-duration": "180",
+    "motion-easing": "ease",
 }
 
 KEYWORDS = ("solid", "dashed", "dotted", "double", "none")
@@ -299,7 +310,47 @@ def _ratio(value: Any) -> str | None:
     return f"{number:g}"
 
 
-_BY_KIND = {"color": _color, "length": _length, "number": _number, "ratio": _ratio, "keyword": _keyword, "font": _font}
+def _duration(value: Any) -> str | None:
+    """A time in milliseconds (0–5000); the browser appends `ms`. An `ms` suffix is accepted and removed."""
+    if isinstance(value, bool):
+        return None
+    text = value.strip() if isinstance(value, str) else value
+    if isinstance(text, str) and text.lower().endswith("ms"):
+        text = text[:-2]
+    try:
+        number = float(text)
+    except (TypeError, ValueError):
+        return None
+    if not 0.0 <= number <= 5000.0:
+        return None
+    return f"{number:g}"
+
+
+_EASING_WORDS = ("linear", "ease", "ease-in", "ease-out", "ease-in-out", "step-start", "step-end")
+_CUBIC = re.compile(
+    r"cubic-bezier\(\s*([+-]?\d*\.?\d+)\s*,\s*([+-]?\d*\.?\d+)\s*,"
+    r"\s*([+-]?\d*\.?\d+)\s*,\s*([+-]?\d*\.?\d+)\s*\)"
+)
+
+
+def _easing(value: Any) -> str | None:
+    """A CSS easing: a named curve, or cubic-bezier(x1, y1, x2, y2) with x values in range."""
+    text = value.strip() if isinstance(value, str) else ""
+    if not text or len(text) > 80 or any(ch in text for ch in "{};<>") or "\n" in text:
+        return None
+    lowered = text.lower()
+    if lowered in _EASING_WORDS:
+        return lowered
+    match = _CUBIC.fullmatch(lowered)
+    if not match:
+        return None
+    x1, y1, x2, y2 = (float(part) for part in match.groups())
+    if not (0.0 <= x1 <= 1.0 and 0.0 <= x2 <= 1.0 and -10.0 <= y1 <= 10.0 and -10.0 <= y2 <= 10.0):
+        return None
+    return "cubic-bezier(" + ", ".join(f"{part:g}" for part in (x1, y1, x2, y2)) + ")"
+
+
+_BY_KIND = {"color": _color, "length": _length, "number": _number, "ratio": _ratio, "keyword": _keyword, "font": _font, "duration": _duration, "easing": _easing}
 
 MEMBERS: dict[str, Any] = {"sketch": _bool, **{name: _BY_KIND[kind] for name, kind in TOKENS.items()}}
 
@@ -465,9 +516,9 @@ def field(name: str, kind: str, value: Any) -> Accrete:
             source=Source(slot=WORDS_SLOT),
             id=f"cfg-{name}",
         )
-    elif kind == "font":
-        # A font stack is one value, not a vocabulary: a text field, validated once on the server and once
-        # in the browser (it must be a single value).
+    elif kind in ("font", "easing"):
+        # A font stack and an easing are each one value, not a vocabulary: a text field, validated once on
+        # the server and once in the browser.
         control = h.input(
             tag=name,
             kind="text",
@@ -539,8 +590,8 @@ def page(ctx: Context, match) -> Accrete:
     return h.frame(
         h.text("设置", variant="heading-1"),
         h.text(
-            "core.css 的 semantic 层：主题／排版／装饰三块设置（主题十三个颜色角色，排版文字与留白，装饰边框、阴影与模糊）；颜色每个都是一块方片加可复制的 `oklch()` 字面量——"
-            "悬浮展开 L／C／H 三根滑块；其余填数字（字号、行距、缩进、留白、圆角、边框宽、焦点环宽、阴影浓度、模糊）、线型或字体栈。"
+            "core.css 的 semantic 层：主题／排版／装饰／动效四块设置（主题十三个颜色角色，排版文字与留白，装饰边框、阴影与模糊，动效时长与缓动）；颜色每个都是一块方片加可复制的 `oklch()` 字面量——"
+            "悬浮展开 L／C／H 三根滑块；其余填数字（字号、行距、缩进、留白、圆角、边框宽、焦点环宽、阴影浓度、模糊、动效时长）、线型、缓动曲线或字体栈。"
             "存的是 oklch 三元组 `L C H`（亮度 0–1、彩度 0–0.4、色相 0–360）。值一变本机立刻生效，同时上行到服务端记住（ADR 0001）。",
             variant="muted",
         ),

@@ -2,7 +2,7 @@
 """Settings gate — reSKILL's `/settings` in a real browser.
 
 The unit tests own the server's half (unpacking the group, the whitelist, the ranges, the throttled
-write). What only a browser answers is the half the page itself owns: that all twenty-seven tokens
+write). What only a browser answers is the half the page itself owns: that all twenty-nine tokens
 get a row (the colour branch once called a builder reflux had dropped, and the page raised on draw),
 that a colour is a `picker` kind with a face and a three-number panel, and that a change crosses the
 channel and reaches the store.
@@ -78,7 +78,7 @@ def main() -> int:
                 missing = [name for name in settings_page.TOKENS if name not in text]
                 checks.append(
                     (
-                        "every one of the twenty-seven tokens has a row",
+                        "every one of the twenty-nine tokens has a row",
                         bool(drawn and not missing),
                         f"missing={missing}",
                     )
