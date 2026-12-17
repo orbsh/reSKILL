@@ -139,7 +139,7 @@ def register(api) -> None:
         return [spec for spec in specs if spec.name in allowed]
 
     def nav(scope: Any, props: dict[str, Any]) -> Accrete:
-        return h.link("技能", href="/skills", id="nav-skills")
+        return h.link("技能", href="/skills", id="nav-skills", classes="is-hover-wash")
 
     def rows(ctx: Context, specs: list) -> list[Accrete]:
         """Indented rows: a segment with no skill of its own is a muted branch, not a link."""

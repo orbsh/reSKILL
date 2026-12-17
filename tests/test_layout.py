@@ -92,6 +92,12 @@ class TestHeader(unittest.TestCase):
             self.assertNotIn("grid", attrs, f"{zone} is a grid, so its entries stack in one column")
             self.assertIs(attrs.get("horizontal"), True, f"{zone} is not a row")
 
+    def test_header_nav_links_carry_the_hover_wash_trait(self) -> None:
+        for factory, node_id in ((layout._nav_chat, "nav-chat"), (layout._nav_settings, "nav-settings")):
+            node = factory(None, {})
+            attrs = node.model_dump(mode="json", by_alias=True, exclude_none=True)["attrs"]
+            self.assertIn("is-hover-wash", attrs.get("class", []), f"{node_id} lacks the radial hover wash")
+
     def test_a_floating_notification_layer_sits_beside_the_header(self) -> None:
         regions.claim(self.app, area="notification", key="note")(_notice)
         layout.CONFIG = layout.LayoutConfig(notification_position="floating")

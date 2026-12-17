@@ -60,7 +60,7 @@ def _warn_unknown(snapshot: Any, catalog: set[str]) -> None:
 
 def _nav(scope: Any, props: dict[str, Any]) -> Accrete:
     """A nav entry so the admin page is reachable from the shell."""
-    return h.link("权限", href=PAGE, id="nav-skill-rbac")
+    return h.link("权限", href=PAGE, id="nav-skill-rbac", classes="is-hover-wash")
 
 
 def register(api) -> None:

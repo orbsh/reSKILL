@@ -86,11 +86,11 @@ def _region(ctx: Context, area: str) -> Accrete:
 
 
 def _nav_chat(scope: Any, props: dict[str, Any]) -> Accrete:
-    return h.link("对话", href="/chat", id="nav-chat")
+    return h.link("对话", href="/chat", id="nav-chat", classes="is-hover-wash")
 
 
 def _nav_settings(scope: Any, props: dict[str, Any]) -> Accrete:
-    return h.link("设置", href="/settings", id="nav-settings")
+    return h.link("设置", href="/settings", id="nav-settings", classes="is-hover-wash")
 
 
 def _header(ctx: Context) -> tuple[Accrete, Accrete | None]:
