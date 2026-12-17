@@ -138,6 +138,12 @@ values = self.ctx.wait_ui(
 
 `self.ctx` is the `SkillExecution` for this code path. `self.ctx.user` and `self.ctx.access_token` come from the connection facts and `context.metadata` hooks, so an `@island` callback gets the same values as an `@entry` call (ADR 0008). `self.ctx.send_ui`, `self.ctx.wait_ui`, and `self.ctx.available` need a live chat turn: a CLI/direct provider call, a classic subprocess, a CGI skill, or a history-card callback outside any turn has no delivery; the methods raise a clear error instead of hanging and `available` is false. Returning `None` or an empty data value after sending only UI is ignored by the tool loop; the LLM receives no meaningless result.
 
+### Credentials in a Python skill
+
+Read the credential as `self.ctx.access_token` (and the account as `self.ctx.user`) in both `@entry` methods and `@island` callbacks. Both values can be `None` on an anonymous connection, so check before using them.
+
+Do not read `CONTEXT_METADATA_ACCESS_TOKEN` from `os.environ` in a Python skill. Only a classic/CGI subprocess receives `CONTEXT_*` in its child environment, built by `skills/classic.py` from the turn's metadata; a variable in the host process is a deployment-level constant, not the current user's credential. Classic `SKILL.md` scripts keep reading `CONTEXT_METADATA_ACCESS_TOKEN` from their environment. `reskill.utils.config`'s environment context fields are for standalone/classic scripts; a Python skill reads credentials through `self.ctx`.
+
 `self.ctx.wait_ui(view=...)` is available when the skill owns the form markup: pass an `h.frame`/`h.loom` node with a sink; the runtime replaces that sink with its waiter. `fields=` is the common form builder.
 
 ## Parameters and coercion

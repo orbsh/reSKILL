@@ -138,6 +138,12 @@ values = self.ctx.wait_ui(
 
 `self.ctx` 是当前代码路径的 `SkillExecution`。`self.ctx.user` 和 `self.ctx.access_token` 来自连接事实与 `context.metadata` hooks，所以 `@island` 回调和 `@entry` 调用拿到同样的值（ADR 0008）。`self.ctx.send_ui`、`self.ctx.wait_ui`、`self.ctx.available` 需要活跃的 chat turn：CLI/直接 provider 调用、classic 子进程、CGI 技能，以及 turn 之外的历史卡片回调都没有 delivery；这些方法会抛出明确错误，而不是挂起，`available` 为 false。只发送 UI 后返回 `None` 或空 data，tool loop 会忽略，LLM 不会收到无意义的结果。
 
+### Python 技能里的凭据
+
+在 `@entry` 方法和 `@island` 回调里都用 `self.ctx.access_token` 读业务凭据（用 `self.ctx.user` 读账号）。匿名连接下两者都可能为 `None`，使用前要判断。
+
+不要在 Python 技能里从 `os.environ` 读 `CONTEXT_METADATA_ACCESS_TOKEN`。只有 classic/CGI 子进程会在子进程环境里收到 `CONTEXT_*`，由 `skills/classic.py` 从本 turn 的 metadata 生成；宿主进程里的变量只是整个部署共用的一份常量，不是当前用户的凭据。classic `SKILL.md` 脚本继续从环境变量读 `CONTEXT_METADATA_ACCESS_TOKEN`。`reskill.utils.config` 的环境 context 字段是给独立/classic 脚本用的；Python 技能通过 `self.ctx` 读凭据。
+
 `self.ctx.wait_ui(view=...)` 用于技能自己拥有表单 markup 的情况：传一个带 sink 的 `h.frame`/`h.loom` 节点，运行时会替换该 sink 为等待器。`fields=` 是通用表单构建入口。
 
 ## 参数与类型转换
