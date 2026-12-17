@@ -6,7 +6,7 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 
 它不保留 FastAPI，不提供 OpenAI 兼容 API，也不维护第二套前端。浏览器协议、认证、会话入口和 UI 输出都归 reSKILL 自己的 reflux 应用。
 
-当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 认证与移植的 `memory_pg` 扩展已落地；功能已经改为扩展：包内 built-in `chat`（页面、island、uplink）、`channel`（持久化会话侧栏）、`layout`（shell 与导航）、`auth`（login seam）、`cgi`（CGI/PHP 格式）、`skills_tree`（树形技能 provider）、`memory_pg`（可选 PostgreSQL 记忆）、`skill_rbac`（RBAC 策略与 `/skill-rbac` 页面）、`rbac_sql`（SQLite 角色源）和 `settings`（页面选项设置）。扁平的 `skills` provider 仍作为替代保留。channel 默认使用本地 SQLite，PostgreSQL 是显式选择。`tests/test_memory_pg.py` 对着一次性本地 PostgreSQL 集群跑集成测试。本文与 `docs/DESIGN.zh-CN.md`、`docs/PLAN.zh-CN.md`、`docs/adr/` 是后续实现的依据。
+当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 认证与移植的 `memory_pg` 扩展已落地；功能已经改为扩展：包内 built-in `chat`（页面、island、uplink）、`channel`（持久化会话侧栏）、`layout`（shell 与导航）、`auth`（login seam）、`cgi`（CGI/PHP 格式）、`skills_tree`（树形技能 provider）、`filewatch`（可选的开发者文件变化监听）、`memory_pg`（可选 PostgreSQL 记忆）、`skill_rbac`（RBAC 策略与 `/skill-rbac` 页面）、`rbac_sql`（SQLite 角色源）和 `settings`（页面选项设置）。扁平的 `skills` provider 仍作为替代保留。channel 默认使用本地 SQLite，PostgreSQL 是显式选择。`tests/test_memory_pg.py` 对着一次性本地 PostgreSQL 集群跑集成测试。本文与 `docs/DESIGN.zh-CN.md`、`docs/PLAN.zh-CN.md`、`docs/adr/` 是后续实现的依据。
 
 ## 定位
 
@@ -54,7 +54,7 @@ reSKILL（reflux App）
 
 ## 扩展
 
-扩展根目录属于项目；reSKILL 包内自带 `auth`、`channel`、`chat`、`cgi`、`layout`、`memory_pg`（可选）、`skills`、`skills_tree`、`settings`。`config.toml` 的 `[extensions]` 是启用来源：
+扩展根目录属于项目；reSKILL 包内自带 `auth`、`channel`、`chat`、`cgi`、`filewatch`、`layout`、`memory_pg`（可选）、`skills`、`skills_tree`、`settings`。`config.toml` 的 `[extensions]` 是启用来源：
 
 ```toml
 [extensions]
@@ -116,7 +116,21 @@ skills/
         └── SKILL.md
 ```
 
-目录可以放 `SKILL.md`/`skill.md` 或 `skill.py`；有子目录的是枝节点，没有子目录的是叶节点。分组目录可以没有技能文件，仍会出现在树里。层级没有固定上限；隐藏目录和 `prune` 中的目录会跳过。索引在启动时重建，新增或修改技能后需要重启。
+目录可以放 `SKILL.md`/`skill.md` 或 `skill.py`；有子目录的是枝节点，没有子目录的是叶节点。分组目录可以没有技能文件，仍会出现在树里。层级没有固定上限；隐藏目录和 `prune` 中的目录会跳过。索引在启动时构建。开发者模式启用 `filewatch` 扩展并安装可选 extra：
+
+```toml
+[extensions]
+enabled = ["auth", "chat", "channel", "layout", "cgi", "skills_tree", "filewatch", "settings"]
+
+[extension.filewatch]
+roots = ["skills"]
+exclude = ["**/__pycache__/**", "**/*.pyc", ".reskill/**"]
+backend = "auto"          # auto | native | polling
+poll_interval_ms = 500
+debounce_ms = 150
+```
+
+`filewatch` 把一次防抖窗口内的变化合成一批 `file.changed`，路径统一为相对项目根目录的 POSIX 形式；两个技能 provider 都会订阅，只重载变化的技能目录，并原子替换 Python `@island` 注册。原生监听用平台事件（ReadDirectoryChangesW / inotify / FSEvents）；`polling` 用于 WSL、网络盘或未安装 `uv sync --extra devwatch`（watchdog）的部署。扩展代码改动仍需重启。
 
 provider 先做类型检测，再按格式加载；目录只能命中一个格式：
 

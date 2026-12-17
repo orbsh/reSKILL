@@ -6,7 +6,7 @@ reSKILL is an agent application on reflux: pages, routing, devices, connections,
 
 It keeps no FastAPI, exposes no OpenAI-compatible API, and maintains no second frontend. The browser protocol, authentication, session entry, and UI output all belong to reSKILL's own reflux application.
 
-Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2 authentication and the ported `memory_pg` extension have landed; features are now extensions: packaged built-ins `chat` (page, island, uplink), `channel` (persisted conversation sidebar), `layout` (shell and nav), `auth` (login seam), `cgi` (CGI/PHP format), `skills_tree` (hierarchical skill provider), `memory_pg` (optional PostgreSQL memory), `skill_rbac` (RBAC policy and `/skill-rbac` page), `rbac_sql` (SQLite role source), and `settings` (page-options editor). The flat `skills` provider remains available as an alternative. The channel store is local SQLite by default; PostgreSQL is an explicit backend choice. `tests/test_memory_pg.py` runs against a throwaway local PostgreSQL cluster. This document, together with `docs/DESIGN.md`, `docs/PLAN.md`, and `docs/adr/`, is the basis for further implementation.
+Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2 authentication and the ported `memory_pg` extension have landed; features are now extensions: packaged built-ins `chat` (page, island, uplink), `channel` (persisted conversation sidebar), `layout` (shell and nav), `auth` (login seam), `cgi` (CGI/PHP format), `skills_tree` (hierarchical skill provider), `filewatch` (opt-in developer file-change watcher), `memory_pg` (optional PostgreSQL memory), `skill_rbac` (RBAC policy and `/skill-rbac` page), `rbac_sql` (SQLite role source), and `settings` (page-options editor). The flat `skills` provider remains available as an alternative. The channel store is local SQLite by default; PostgreSQL is an explicit backend choice. `tests/test_memory_pg.py` runs against a throwaway local PostgreSQL cluster. This document, together with `docs/DESIGN.md`, `docs/PLAN.md`, and `docs/adr/`, is the basis for further implementation.
 
 ## Position
 
@@ -54,7 +54,7 @@ Classic skill scripts remain subprocesses. `skill.py` is the trusted in-process 
 
 ## Extensions
 
-Extension roots belong to the project; reSKILL ships `auth`, `channel`, `chat`, `cgi`, `layout`, `memory_pg` (optional), `skills`, `skills_tree`, and `settings` in the package. `[extensions]` in `config.toml` is the enablement source:
+Extension roots belong to the project; reSKILL ships `auth`, `channel`, `chat`, `cgi`, `filewatch`, `layout`, `memory_pg` (optional), `skills`, `skills_tree`, and `settings` in the package. `[extensions]` in `config.toml` is the enablement source:
 
 ```toml
 [extensions]
@@ -116,7 +116,21 @@ skills/
         └── SKILL.md
 ```
 
-A directory may contain `SKILL.md`/`skill.md` or `skill.py`. Directories with children are branches; directories without children are leaves. Grouping directories may have no skill file and still appear in the tree. There is no fixed depth limit; hidden and pruned directories are skipped. The index is rebuilt at startup, so adding or changing skills requires a restart.
+A directory may contain `SKILL.md`/`skill.md` or `skill.py`. Directories with children are branches; directories without children are leaves. Grouping directories may have no skill file and still appear in the tree. There is no fixed depth limit; hidden and pruned directories are skipped. The index is built at startup. For developer mode enable the `filewatch` extension and install the optional extra:
+
+```toml
+[extensions]
+enabled = ["auth", "chat", "channel", "layout", "cgi", "skills_tree", "filewatch", "settings"]
+
+[extension.filewatch]
+roots = ["skills"]
+exclude = ["**/__pycache__/**", "**/*.pyc", ".reskill/**"]
+backend = "auto"          # auto | native | polling
+poll_interval_ms = 500
+debounce_ms = 150
+```
+
+`filewatch` emits one debounced `file.changed` batch with project-root-relative POSIX paths; both skill providers subscribe, reload only the changed skill directory, and replace Python `@island` registrations atomically. Native watching uses platform events (ReadDirectoryChangesW / inotify / FSEvents); `polling` is the fallback for WSL, network shares and deployments without `uv sync --extra devwatch` (watchdog). Extension code still requires a restart.
 
 The provider detects the type first, then loads the directory with the matching format. A directory may match only one format:
 

@@ -105,6 +105,8 @@
 - [x] 内置扩展随包发布；项目 `extensions.paths` 先查、built-ins 后查，项目同名覆盖
 - [x] 回滚说明：只回滚 reSKILL，不动数据库记忆 — 2026-12-12：`docs/DEPLOY.md` §备份、恢复、回滚。工作目录就是全部状态，回滚 = 停服务 → 切代码/venv → 起服务；schema 变更只加带默认值的列（`channel_messages.views`），旧构建按显式列名读表，能直接跑在同一个库上；记忆数据在别处，不受影响
 
+- [x] 开发者模式技能重载 — 2026-12-17：通用 `file.changed` 点（`reskill.hooks.FileChange`，相对项目根目录的 POSIX 路径）；可选 `filewatch` 扩展，支持 `roots`/`exclude` glob、防抖、`backend=auto|native|polling`、标准库轮询回退与可选 `devwatch`（watchdog）extra；`skills` 与 `skills_tree` 只重载最近的技能目录（共享 `reskill/skills/reload.py`），树从缓存对象重建 prompt/FTS，加载失败保留旧版本，Python 模块直接编译新源码并原子替换本技能拥有的 `@island` 注册。ADR 0009；`tests/test_filewatch.py`、`tests/test_skill_reload.py`
+
 验收：在生产库副本上完成一次迁移；旧客户端不可用是预期结果，不提供兼容开关。
 
 ## 风险与待定

@@ -105,6 +105,8 @@ Acceptance: reSKILL imports neither FastAPI nor Starlette; all old HTTP entry po
 - [x] Built-in extensions ship with the package; project `extensions.paths` is searched first, built-ins second, and same-name project extensions override
 - [x] Rollback documentation: roll back reSKILL only, without touching database memory — 2026-12-12: `docs/DEPLOY.md` §Backup, restore, rollback. The working directory is the whole state, so rollback is stop → switch the code/venv → start; schema changes add columns with defaults (`channel_messages.views`) and an older build reads explicit column names, so it runs against the same database; memory data lives outside this directory and is not touched
 
+- [x] Developer skill reload — 2026-12-17: generic `file.changed` point (`reskill.hooks.FileChange`, project-root-relative POSIX paths); opt-in `filewatch` extension with `roots`/`exclude` globs, debounce, `backend=auto|native|polling`, stdlib polling fallback and optional `devwatch` (watchdog) extra; both `skills` and `skills_tree` reload only the nearest changed skill directory (shared `reskill/skills/reload.py`), tree rebuilds prompt/FTS from cached loaded objects, failed loads keep the old version, Python module reload compiles fresh source and atomically replaces owned `@island` registrations. ADR 0009; `tests/test_filewatch.py`, `tests/test_skill_reload.py`
+
 Acceptance: run one migration against a copy of the production database; old clients being unusable is expected, and no compatibility switch is provided.
 
 ## Risks and open questions
