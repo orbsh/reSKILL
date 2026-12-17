@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import tempfile
 import threading
 import time
 import unittest
+from pathlib import Path
 from typing import Any
 
 from reflux.sdk import h
@@ -17,7 +19,8 @@ from reskill.skill_runtime import (
     _field_node,
     _normalise_fields,
 )
-from reskill.skills.context import SkillCtx
+from reskill.skills import PythonSkillFormat
+from reskill.skills.context import SkillCtx, SkillExecution
 from tests.fakes import FakeDevice
 
 
@@ -197,17 +200,107 @@ class TestFormFields(unittest.TestCase):
 
 
 class TestSkillCtxToken(unittest.TestCase):
-    """A Python skill reads the turn's business token through `ctx`, not through a cookie name."""
+    """A Python skill reads credentials through `ctx`, independent of the chat turn bridge."""
 
     def test_the_token_rides_with_the_turn(self) -> None:
         runtime = ChatSkillRuntime(ctx=object(), views=None)
         runtime.metadata = {"access_token": "tok-1"}
-        self.assertEqual(SkillCtx(runtime).access_token, "tok-1")
+        execution = SkillExecution(metadata=runtime.metadata, runtime=runtime)
+        self.assertEqual(SkillCtx(execution).access_token, "tok-1")
+        self.assertTrue(SkillCtx(execution).available)
 
     def test_no_token_when_the_turn_has_none(self) -> None:
         runtime = ChatSkillRuntime(ctx=object(), views=None)
-        self.assertIsNone(SkillCtx(runtime).access_token)
-        self.assertIsNone(SkillCtx(None).access_token, "no chat runtime, no turn, no token")
+        execution = SkillExecution(metadata={}, runtime=runtime)
+        self.assertIsNone(SkillCtx(execution).access_token)
+        self.assertIsNone(SkillCtx(None).access_token, "no execution, no token")
+
+    def test_a_connection_token_does_not_need_a_chat_turn(self) -> None:
+        execution = SkillExecution(metadata={"access_token": "conn-2"})
+        ctx = SkillCtx(execution)
+        self.assertEqual(ctx.access_token, "conn-2")
+        self.assertFalse(ctx.available, "no chat turn, so send_ui/wait_ui stay unavailable")
+
+
+class TestIslandCallbackContext(unittest.TestCase):
+    """An island sink runs with the same connection facts as the skill's @entry calls."""
+
+    def test_a_python_skill_island_callback_sees_the_connection_token_and_user(self) -> None:
+        app = build_app(auth=False)
+
+        @app.hooks.context.metadata
+        async def hand_over(ctx, metadata) -> None:
+            if ctx.user:
+                metadata["access_token"] = ctx.cookies.get("sid", "")
+
+        class FakeAPI:
+            def island(self, name=None):
+                return app.island(name)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "cart"
+            root.mkdir()
+            (root / "skill.py").write_text(
+                '''"""Cart skill."""
+
+from reflux.sdk import h
+from reskill.skills import Skill, island
+
+
+class CartSkill(Skill):
+    """Add products to a cart."""
+
+    def __init__(self) -> None:
+        self.seen: list[dict] = []
+
+    @island("product_card")
+    def card(self, scope, props):
+        def click(value):
+            self.seen.append(
+                {
+                    "token": self.ctx.access_token,
+                    "user": self.ctx.user,
+                    "available": self.ctx.available,
+                }
+            )
+            return "clicked"
+
+        return h.frame(
+            h.loom(
+                h.button("加入购物车"),
+                sink=click,
+                submit="button",
+                id="add-cart",
+            ),
+            id="card",
+        )
+''',
+                encoding="utf-8",
+            )
+            loaded = PythonSkillFormat().load(root, api=FakeAPI())
+            device = FakeDevice(path="/chat", app=app, headers={"cookie": "sid=tok-42"})
+            device.data["user"] = "u42"
+            ctx = app.context(device)
+            ctx.island(loaded.islands["product_card"], key="card:1", props={})
+            sink = next((fn for fn, _auth in device.landings.values()), None)
+            self.assertIsNotNone(sink, "the island's closure sink was not named")
+            assert sink is not None
+            asyncio.run(sink({}))
+            self.assertEqual(
+                loaded.instance.seen,
+                [{"token": "tok-42", "user": "u42", "available": False}],
+            )
+
+            anonymous = FakeDevice(path="/chat", app=app)
+            anon_ctx = app.context(anonymous)
+            anon_ctx.island(loaded.islands["product_card"], key="card:2", props={})
+            anon_sink = next((fn for fn, _auth in anonymous.landings.values()), None)
+            assert anon_sink is not None
+            asyncio.run(anon_sink({}))
+            self.assertEqual(
+                loaded.instance.seen[-1],
+                {"token": None, "user": None, "available": False},
+            )
 
 
 if __name__ == "__main__":

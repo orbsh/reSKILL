@@ -9,6 +9,7 @@ default for untrusted/third-party skills.
 from __future__ import annotations
 
 import asyncio
+import functools
 import importlib.util
 import inspect
 import re
@@ -19,9 +20,15 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any, get_args, get_origin, get_type_hints
 
+from reflux.settle import maybe
+
 from reskill.core.ext.skill import SkillNotFound, SkillSpec
-from reskill.skills.context import SkillCtx
-from reskill.skills.runtime import CURRENT_RUNTIME
+from reskill.skills.context import (
+    CURRENT_EXECUTION,
+    SkillCtx,
+    SkillExecution,
+    execution_for_connection,
+)
 
 from .base import SkillFormatError
 
@@ -35,17 +42,29 @@ def entry(obj: Any) -> Any:
 
 
 def _mark_island(fn: Any, name: str) -> Any:
-    """Set both markers: reSKILL discovers the skill method, reflux accepts the view."""
-    setattr(fn, "__reskill_island__", name)
-    setattr(fn, "__reflux_island__", name)
-    return fn
+    """Set both markers: reSKILL discovers the skill method, reflux accepts the view.
+
+    The returned component also binds every callable sink it produces to the island's connection
+    execution, so a callback sees the same `self.ctx` as an @entry call (ADR 0008). `wraps`
+    preserves the signature/docstring and the method identity for the interface scanner.
+    """
+
+    @functools.wraps(fn)
+    def component(*args: Any) -> Any:
+        scope = args[-2] if len(args) >= 2 else None
+        return _bind_island_sinks(fn(*args), getattr(scope, "ctx", None))
+
+    setattr(component, "__reskill_island__", name)
+    setattr(component, "__reflux_island__", name)
+    return component
 
 
 def island(name: str | Callable[..., Any] | None = None):
     """Mark a Python-skill method as a reflux island registration.
 
     Both forms are supported: `@island` uses the function name, and `@island("name")` overrides
-    it. An empty `@island()` also uses the function name. The marker is only honored when the
+    it. An empty `@island()` also uses the function name. It wraps the method so its callable sinks
+    run with the island's connection execution (ADR 0008), and the marker is honored only when the
     Python format is loaded with the host API; classic subprocess skills cannot register reflux
     views. This is a registration marker, not a second MVVM runtime.
     """
@@ -69,8 +88,8 @@ class Skill:
 
     @property
     def ctx(self) -> SkillCtx:
-        """The UI context for the current execution; unavailable outside a chat turn."""
-        return SkillCtx(CURRENT_RUNTIME.get())
+        """The execution context for the current call or island callback."""
+        return SkillCtx(CURRENT_EXECUTION.get())
 
 
 def _type_name(annotation: Any) -> str:
@@ -308,8 +327,66 @@ def _run_coroutine_sync(coro):
     return box["value"]
 
 
+def _bind_island_sink(fn: Callable[..., Any], delivery: Any) -> Callable[..., Any]:
+    """Run one skill-island sink inside the execution built from its connection.
+
+    The sink is a closure the island returned; it runs later from reflux's landing table, outside
+    any tool call. Rebuilding the execution here gives `self.ctx.user` / `self.ctx.access_token`
+    the same values a chat turn sees, without storing credentials in props or node trees.
+    """
+
+    async def bound_sink(*args: Any, **kwargs: Any) -> Any:
+        execution = await execution_for_connection(delivery)
+        token = CURRENT_EXECUTION.set(execution)
+        try:
+            return await maybe(fn, *args, **kwargs)
+        finally:
+            CURRENT_EXECUTION.reset(token)
+
+    bound_sink.__name__ = getattr(fn, "__name__", "sink")
+    return bound_sink
+
+
+def _bind_island_sinks(node: Any, delivery: Any) -> Any:
+    """Wrap every callable sink in a tree returned by a skill island (dicts and built nodes)."""
+    if isinstance(node, list):
+        return [_bind_island_sinks(item, delivery) for item in node]
+    if isinstance(node, tuple):
+        return tuple(_bind_island_sinks(item, delivery) for item in node)
+    if isinstance(node, dict):
+        out = dict(node)
+        sink = out.get("sink")
+        if isinstance(sink, dict) and callable(sink.get("__landing__")):
+            out["sink"] = {**sink, "__landing__": _bind_island_sink(sink["__landing__"], delivery)}
+        for key in ("children", "item", "items"):
+            value = out.get(key)
+            if isinstance(value, (list, tuple, dict)):
+                out[key] = _bind_island_sinks(value, delivery)
+        return out
+
+    sink = getattr(node, "sink", None)
+    updates: dict[str, Any] = {}
+    if isinstance(sink, dict) and callable(sink.get("__landing__")):
+        updates["sink"] = {
+            **sink,
+            "__landing__": _bind_island_sink(sink["__landing__"], delivery),
+        }
+    for key in ("children", "item", "items"):
+        value = getattr(node, key, None)
+        if isinstance(value, (list, tuple, dict)):
+            updates[key] = _bind_island_sinks(value, delivery)
+    if not updates:
+        return node
+    if hasattr(node, "model_copy"):
+        return node.model_copy(update=updates)
+    for key, value in updates.items():
+        setattr(node, key, value)
+    return node
+
+
 def _island_view(name: str, bound):
     """Reflux marks the component object; a bound method has no writable __dict__."""
+
     def view(scope, props):
         return bound(scope, props)
 
@@ -320,13 +397,13 @@ def _island_view(name: str, bound):
 def _install_ctx_property(cls: type) -> None:
     """Expose the per-execution skill context as `self.ctx` on the skill instance.
 
-    The runtime is already ambient in a ContextVar. A property keeps `ctx` out of every method
-    signature and gives each access the runtime for the current execution, without storing a shared
-    mutable context on the long-lived skill instance.
+    The execution is already ambient in a ContextVar. A property keeps `ctx` out of every method
+    signature and gives each access the execution for the current call or island callback, without
+    storing a shared mutable context on the long-lived skill instance.
     """
     if hasattr(cls, "ctx"):
         return
-    setattr(cls, "ctx", property(lambda _instance: SkillCtx(CURRENT_RUNTIME.get())))
+    setattr(cls, "ctx", property(lambda _instance: SkillCtx(CURRENT_EXECUTION.get())))
 
 
 class PythonSkill:
@@ -400,6 +477,20 @@ class PythonSkill:
             return (self.directory / "skill.py").read_text(encoding="utf-8", errors="replace")
         raise ValueError(f"unknown skill load kind: {kind!r}")
 
+    def _execution(self, context: Any, runtime: Any) -> SkillExecution:
+        """The one context object both the tool call and its callbacks read."""
+        metadata: dict[str, Any] = {}
+        runtime_metadata = getattr(runtime, "metadata", None) if runtime is not None else None
+        if isinstance(runtime_metadata, dict):
+            metadata.update(runtime_metadata)
+        raw = getattr(context, "metadata", None)
+        if not isinstance(raw, dict) and isinstance(context, dict):
+            raw = context.get("metadata")
+        if isinstance(raw, dict):
+            metadata.update({key: value for key, value in raw.items() if key != "skill_runtime"})
+        delivery = getattr(runtime, "ctx", None) if runtime is not None else None
+        return SkillExecution(metadata=metadata, delivery=delivery, runtime=runtime)
+
     async def execute(
         self,
         *,
@@ -427,11 +518,11 @@ class PythonSkill:
                 context=context,
             )
         try:
-            token = CURRENT_RUNTIME.set(runtime)
+            token = CURRENT_EXECUTION.set(self._execution(context, runtime))
             try:
                 result = await method(*call_args, **call_params)
             finally:
-                CURRENT_RUNTIME.reset(token)
+                CURRENT_EXECUTION.reset(token)
         except Exception as exc:  # noqa: BLE001 - method errors are part of the result
             return {"data": None, "error": str(exc), "code": -1}
         return _envelope(result)
@@ -449,14 +540,14 @@ class PythonSkill:
             return resolved
         method, call_args, call_params, runtime = resolved
         try:
-            token = CURRENT_RUNTIME.set(runtime)
+            token = CURRENT_EXECUTION.set(self._execution(context, runtime))
             try:
                 if inspect.iscoroutinefunction(method):
                     result = _run_coroutine_sync(method(*call_args, **call_params))
                 else:
                     result = method(*call_args, **call_params)
             finally:
-                CURRENT_RUNTIME.reset(token)
+                CURRENT_EXECUTION.reset(token)
         except Exception as exc:  # noqa: BLE001 - method errors are part of the result
             return {"data": None, "error": str(exc), "code": -1}
         return _envelope(result)

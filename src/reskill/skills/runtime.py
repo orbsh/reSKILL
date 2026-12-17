@@ -7,16 +7,16 @@ form from a different turn.
 
 from __future__ import annotations
 
-from contextvars import ContextVar
 from typing import Any
 
-__all__ = ["CURRENT_RUNTIME", "ask", "show_chart", "show_image", "show_table"]
+from .context import CURRENT_EXECUTION
 
-CURRENT_RUNTIME: ContextVar[Any] = ContextVar("reskill_skill_runtime", default=None)
+__all__ = ["ask", "show_chart", "show_image", "show_table"]
 
 
 def _runtime(caller: str) -> Any:
-    runtime = CURRENT_RUNTIME.get()
+    execution = CURRENT_EXECUTION.get()
+    runtime = execution.runtime if execution is not None else None
     if runtime is None:
         raise RuntimeError(
             f"{caller}() needs a chat skill runtime; this skill is not executing inside a chat turn"
@@ -52,9 +52,4 @@ def ask(
     classic skill, or a page that calls the provider directly has no delivery to attach the form to;
     the error says so instead of hanging.
     """
-    runtime = CURRENT_RUNTIME.get()
-    if runtime is None:
-        raise RuntimeError(
-            "ask() needs a chat skill runtime; this skill is not executing inside a chat turn"
-        )
-    return runtime.ask(fields, title=title, submit=submit, timeout=timeout)
+    return _runtime("ask").ask(fields, title=title, submit=submit, timeout=timeout)

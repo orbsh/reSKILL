@@ -136,7 +136,7 @@ values = self.ctx.wait_ui(
 
 `wait_ui` 把技能 worker 线程停在表单 sink 解析的 future 上；它不轮询，也不阻塞 reflux 连接循环。超时后抛 `UISubmitTimeoutError`，消息可以直接给 LLM，例如 `用户没有操作，填写收件信息超时（300 秒），本次技能执行已中断`。同步方法可以阻塞自己的 worker；异步方法运行在独立事件循环线程里，chat 连接仍能服务其他请求。
 
-`self.ctx`、`self.ctx.send_ui`、`self.ctx.wait_ui` 需要活跃的 chat turn。CLI/直接 provider 调用、classic 子进程、CGI 技能没有 delivery；这些方法会抛出明确错误，而不是挂起；`self.ctx.available` 为 false。只发送 UI 后返回 `None` 或空 data，tool loop 会忽略，LLM 不会收到无意义的结果。
+`self.ctx` 是当前代码路径的 `SkillExecution`。`self.ctx.user` 和 `self.ctx.access_token` 来自连接事实与 `context.metadata` hooks，所以 `@island` 回调和 `@entry` 调用拿到同样的值（ADR 0008）。`self.ctx.send_ui`、`self.ctx.wait_ui`、`self.ctx.available` 需要活跃的 chat turn：CLI/直接 provider 调用、classic 子进程、CGI 技能，以及 turn 之外的历史卡片回调都没有 delivery；这些方法会抛出明确错误，而不是挂起，`available` 为 false。只发送 UI 后返回 `None` 或空 data，tool loop 会忽略，LLM 不会收到无意义的结果。
 
 `self.ctx.wait_ui(view=...)` 用于技能自己拥有表单 markup 的情况：传一个带 sink 的 `h.frame`/`h.loom` 节点，运行时会替换该 sink 为等待器。`fields=` 是通用表单构建入口。
 
@@ -277,6 +277,8 @@ class GreetingSkill(Skill):
 
 方法必须返回 `Accrete` 节点；返回 `None` 是错误。`sink` 可以是普通 callable 或 slot；组件在进程内，所以闭包 callback 可以使用。
 
+回调闭包稍后在 reflux 连接上运行，不在任何 LLM 工具调用里。`@island` 装饰器会包装组件返回的可调用 sink，每次点击都通过和 turn 相同的 `context.metadata` hooks，从 `scope.ctx`（当前连接）重建一个 `SkillExecution`。因此回调里的 `self.ctx.user`、`self.ctx.access_token` 与 `@entry` 路径一致；`send_ui` / `wait_ui` 仍不可用，因为没有打开的 chat turn。不要把凭据放进 `props` 或节点树——`props` 会下发到浏览器并持久化进历史。
+
 ### 在页面绘制期间放置
 
 ```python
@@ -320,7 +322,7 @@ results.remove(row_id)            # 按 id 删除列表行
 
 ### 注册是两阶段的
 
-只有宿主传入 `api` 时 island 方法才会被收集。装饰器本身只是标记：`PythonSkill` 发现带标记的方法，在技能加载时调用 `api.island(...)`。标记同时设置 reSKILL 标记和 reflux 标记，这样 `h.island` 才能接受这个组件。
+只有宿主传入 `api` 时 island 方法才会被收集。`@island` 会包装方法，使它产生的可调用 sink 绑定到 island 所在连接的执行上下文（ADR 0008），并同时设置 reSKILL 标记和 reflux 标记，这样 `h.island` 才能接受这个组件；`PythonSkill` 发现带标记的方法，在技能加载时调用 `api.island(...)`。
 
 `api.island` 不会立刻挂载任何东西；它把一条 `Island` 声明追加到宿主 contributions。`build_app` 创建 reflux app 后，`Contributions.apply(app)` 才调用 `app.island(...)`，所以真正的挂载延迟到 app 存在之后。
 

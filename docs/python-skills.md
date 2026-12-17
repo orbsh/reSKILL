@@ -136,7 +136,7 @@ values = self.ctx.wait_ui(
 
 `wait_ui` parks the skill's worker thread on a future resolved by the form's sink; it does not poll and does not block the reflux connection loop. When the timeout expires it raises `UISubmitTimeoutError` with a message suitable for the LLM, for example `用户没有操作，填写收件信息超时（300 秒），本次技能执行已中断`. A sync method can block its worker; an async method runs on its own event loop thread, so the chat connection still serves other requests.
 
-`self.ctx`, `self.ctx.send_ui`, and `self.ctx.wait_ui` need a live chat turn. A CLI/direct provider call, a classic subprocess, or a CGI skill has no delivery; the methods raise a clear error instead of hanging. `self.ctx.available` is false when no delivery is attached. Returning `None` or an empty data value after sending only UI is ignored by the tool loop; the LLM receives no meaningless result.
+`self.ctx` is the `SkillExecution` for this code path. `self.ctx.user` and `self.ctx.access_token` come from the connection facts and `context.metadata` hooks, so an `@island` callback gets the same values as an `@entry` call (ADR 0008). `self.ctx.send_ui`, `self.ctx.wait_ui`, and `self.ctx.available` need a live chat turn: a CLI/direct provider call, a classic subprocess, a CGI skill, or a history-card callback outside any turn has no delivery; the methods raise a clear error instead of hanging and `available` is false. Returning `None` or an empty data value after sending only UI is ignored by the tool loop; the LLM receives no meaningless result.
 
 `self.ctx.wait_ui(view=...)` is available when the skill owns the form markup: pass an `h.frame`/`h.loom` node with a sink; the runtime replaces that sink with its waiter. `fields=` is the common form builder.
 
@@ -277,6 +277,8 @@ The component signature is `(scope, props)`:
 
 The method must return an `Accrete` node. Returning `None` is an error. A `sink` may be a plain callable or a slot; a callback closure is allowed because the component is in-process.
 
+A callback closure runs later on the reflux connection, outside any LLM tool call. The `@island` decorator wraps the callable sinks the component returns, and each click rebuilds a `SkillExecution` from `scope.ctx` (the current connection) through the same `context.metadata` hooks a turn uses. Inside the callback `self.ctx.user` and `self.ctx.access_token` therefore match the `@entry` path; `send_ui` / `wait_ui` stay unavailable because there is no open chat turn. Do not put credentials in `props` or in the node tree — `props` travels to the browser and is persisted in history.
+
 ### Place during a page draw
 
 ```python
@@ -320,7 +322,7 @@ A direct write does not create a widget: the page tree must already reference th
 
 ### Registration is two-stage
 
-An island method is collected only when a host `api` is available. The decorator itself is only a marker: `PythonSkill` discovers the marked method and calls `api.island(...)` during skill loading. The marker sets both the reSKILL marker and the reflux marker so `h.island` accepts the component.
+An island method is collected only when a host `api` is available. `@island` wraps the method so its callable sinks are bound to the island's connection execution (ADR 0008) and sets both the reSKILL marker and the reflux marker so `h.island` accepts the component; `PythonSkill` discovers the marked method and calls `api.island(...)` during skill loading.
 
 `api.island` does not mount anything immediately; it appends an `Island` declaration to the host contributions. `Contributions.apply(app)` later calls `app.island(...)` after `build_app` creates the reflux app, so the actual mount is deferred until the app exists.
 
