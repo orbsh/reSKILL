@@ -43,16 +43,46 @@ class ChannelConfig(BaseModel):
     title_max_chars: int = Field(default=40, ge=1, le=200)
 
 
+def _has_messages(ctx: Context, channel_id: str) -> bool:
+    """Whether an owned channel has at least one message; a store error is treated as yes."""
+    if store is None or not ctx.user:
+        return False
+    try:
+        return bool(store.messages(channel_id, ctx.user, 1))
+    except Exception:
+        return True
+
+
 def _open(ctx: Context, channel_id: str) -> None:
-    """Select a channel and let the chat page rebuild its state and history."""
+    """Select a channel and let the chat page rebuild its state and history.
+
+    An empty draft is discarded when the user switches away; otherwise every click on another
+    conversation would leave another `新对话` row behind.
+    """
+    current = ctx.data.get("channel_id")
+    if (
+        isinstance(current, str)
+        and current
+        and current != channel_id
+        and store is not None
+        and ctx.user
+        and not _has_messages(ctx, current)
+    ):
+        try:
+            store.delete(current, ctx.user)
+        except ValueError:
+            pass
     ctx.data["channel_id"] = channel_id
     ctx.data.pop("chat", None)
     ctx.go("/chat")
 
 
 def _new(ctx: Context) -> None:
-    """Create a channel, select it, and redraw the empty conversation."""
+    """Create a channel, or keep the current empty draft when there already is one."""
     if store is None or not ctx.user:
+        return
+    current = ctx.data.get("channel_id")
+    if isinstance(current, str) and current and not _has_messages(ctx, current):
         return
     channel = store.create(ctx.user)
     _open(ctx, channel.id)
@@ -91,16 +121,23 @@ def _save_title(ctx: Context, channel_id: str, value: Any) -> None:
 
 
 def _delete_channel(ctx: Context, channel_id: str) -> None:
-    """Delete a channel, then let the page fall back to `ensure`'s most recent channel."""
+    """Delete a channel, then select the next playable conversation immediately."""
     if store is None or not ctx.user:
         return
+    selected = ctx.data.get("channel_id") == channel_id
     try:
         store.delete(channel_id, ctx.user)
     except ValueError:
         pass
-    if ctx.data.get("channel_id") == channel_id:
+    if selected:
         ctx.data.pop("channel_id", None)
         ctx.data.pop("chat", None)
+        try:
+            fallback = store.ensure(ctx.user)
+        except Exception:
+            fallback = None
+        if fallback is not None:
+            ctx.data["channel_id"] = fallback.id
     _cancel_edit(ctx)
 
 
@@ -204,6 +241,10 @@ def _entries(ctx: Context, selected: str) -> list[tuple[str, tuple[str, str, boo
     rows: list[tuple[str, tuple[str, str, bool, str]]] = []
     for channel in store.list(ctx.user):
         is_selected = channel.id == selected
+        # The history list only lists conversations that have something in them; the selected
+        # empty draft is the one exception, so clicking 新对话 still shows its row.
+        if not is_selected and not _has_messages(ctx, channel.id):
+            continue
         mode = edit[0] if edit is not None and edit[1] == channel.id else ""
         # The keyed list adds/moves/removes; it does not rewrite a row in place. Every displayed
         # field therefore belongs in the key, so a title, a marker or an edit state is a fresh row.
@@ -244,7 +285,8 @@ def sidebar(scope: Any) -> Accrete:
 
     current = store.ensure(ctx.user)
     selected = ctx.data.get("channel_id")
-    if not isinstance(selected, str) or not selected:
+    known = {channel.id for channel in store.list(ctx.user)}
+    if not isinstance(selected, str) or not selected or selected not in known:
         selected = current.id
         ctx.data["channel_id"] = selected
 

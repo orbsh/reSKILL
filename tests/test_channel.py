@@ -41,6 +41,16 @@ class TestChannelStore(unittest.TestCase):
             )
             self.assertEqual(store.ensure("u1").id, second.id)
 
+    def test_ensure_prefers_an_occupied_channel_over_a_newer_empty_draft(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            store = SQLiteChannelStore(Path(tmp) / "channels.sqlite3")
+            active = store.ensure("u1")
+            store.append(active.id, "u1", "user", "real question")
+            empty = store.create("u1")
+            # A newer empty draft must not steal the default selection on refresh.
+            self.assertNotEqual(active.id, empty.id)
+            self.assertEqual(store.ensure("u1").id, active.id)
+
     def test_rename_retitles_only_an_owned_channel(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             store = SQLiteChannelStore(Path(tmp) / "channels.sqlite3")
@@ -166,7 +176,8 @@ class TestChannelPage(unittest.TestCase):
 
         second = self.store.create("u1")
         channel._refresh(ctx)
-        self.assertEqual(len(signal.value), 2)
+        # An unselected empty draft is not history; the selected conversation still lists alone.
+        self.assertEqual([item[1][1] for item in signal.value], ["hello"])
         actions = [
             op.get("action")
             for frame in device.frames
@@ -352,6 +363,46 @@ class TestChannelPage(unittest.TestCase):
         # what matters is that the deleted id is gone and its messages with it.
         self.assertNotIn(first.session_id, [item.id for item in self.store.list("u1")])
         self.assertEqual(self.store.messages(first.session_id, "u1", 10), [])
+        fallback = ctx.data.get("channel_id")
+        self.assertEqual(fallback, self.store.ensure("u1").id)
+
+    def test_new_channel_does_not_duplicate_an_empty_draft_and_switching_discards_it(self) -> None:
+        device = self._draw()
+        ctx = self.app.context(device)
+        draft = chat.state(ctx).session_id
+        self.assertEqual(len(self.store.list("u1")), 1)
+
+        channel._new(ctx)
+        self.assertEqual([item.id for item in self.store.list("u1")], [draft])
+
+        self.store.append(draft, "u1", "user", "first")
+        channel._new(ctx)
+        channels = self.store.list("u1")
+        self.assertEqual(len(channels), 2)
+        selected = ctx.data.get("channel_id")
+        self.assertNotEqual(selected, draft)
+        self.assertTrue(self.store.messages(selected, "u1", 1) == [])
+
+        # Switching back to the real conversation removes the empty draft.
+        channel._open(ctx, draft)
+        self.assertEqual([item.id for item in self.store.list("u1")], [draft])
+
+    def test_deleting_the_selected_channel_selects_a_fallback_in_the_list(self) -> None:
+        device = self._draw()
+        ctx = self.app.context(device)
+        first = chat.state(ctx).session_id
+        self.store.append(first, "u1", "user", "first")
+        second = self.store.create("u1")
+        self.store.append(second.id, "u1", "user", "second")
+        ctx.data["channel_id"] = first
+        channel._refresh(ctx)
+        channel._delete_channel(ctx, first)
+        channel._refresh(ctx)
+        self.assertEqual(ctx.data.get("channel_id"), second.id)
+        signal = device.data["channel_list_signal"]
+        rows = signal.value
+        self.assertEqual([item[1][0] for item in rows], [second.id])
+        self.assertTrue(rows[0][1][2])
 
 
 if __name__ == "__main__":

@@ -112,10 +112,12 @@ class SQLiteChannelStore:
         return Channel(id=channel_id, title=title[: self.title_max_chars])
 
     def ensure(self, user_id: str) -> Channel:
+        """The most recently active channel; a channel with messages wins over a newer empty draft."""
         with self._connection() as conn:
             row = conn.execute(
                 "SELECT id, title FROM channels WHERE user_id = ? "
-                "ORDER BY COALESCE(last_message_at, created_at) DESC, id DESC LIMIT 1",
+                "ORDER BY (last_message_at IS NULL), "
+                "COALESCE(last_message_at, created_at) DESC, id DESC LIMIT 1",
                 (user_id,),
             ).fetchone()
         return self._row(row) if row is not None else self.create(user_id)
@@ -264,7 +266,8 @@ class PostgresChannelStore:
     def ensure(self, user_id: str) -> Channel:
         rows = self._execute(
             "SELECT id, title FROM channels WHERE user_id = %s "
-            "ORDER BY COALESCE(last_message_at, created_at) DESC, id DESC LIMIT 1",
+            "ORDER BY (last_message_at IS NULL), "
+            "COALESCE(last_message_at, created_at) DESC, id DESC LIMIT 1",
             (user_id,),
             fetch=True,
         )
