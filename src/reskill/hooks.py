@@ -19,10 +19,21 @@ an empty list forever.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from typing import Any
+
 from reflux.application import Seams
 from reflux.points import Group, Point
 
-__all__ = ["AppHook"]
+__all__ = ["AppHook", "FileChange"]
+
+
+@dataclass(frozen=True)
+class FileChange:
+    """One changed path, relative to the project root and POSIX-shaped."""
+
+    path: str
+    kind: str  # created | modified | deleted
 
 
 class SkillCatalog(Point):
@@ -153,6 +164,24 @@ class MemoryHook(Group):
     task: TaskHook
 
 
+class FileChanged(Point):
+    """`(changes: tuple[FileChange, ...]) -> None` — one debounced batch of filesystem changes."""
+
+    def __getitem__(self, args: Any) -> Any:
+        # This point always takes one argument: the batch. Wrap it so `point[changes]` is one
+        # positional argument even though `changes` is itself a tuple (reflux's normal `[a, b]`
+        # syntax would otherwise unpack it into several handler arguments).
+        if not isinstance(args, tuple):
+            args = (args,)
+        return super().__getitem__((args,))
+
+
+class FileHook(Group):
+    """Filesystem moments any extension may produce (e.g. the `filewatch` extension)."""
+
+    changed: FileChanged
+
+
 class RbacHook(Group):
     """Where `skill_rbac` reads roles from. Required *by that extension*, not by the app."""
 
@@ -167,3 +196,4 @@ class AppHook(Seams):
     llm: LLMHook
     memory: MemoryHook
     rbac: RbacHook
+    file: FileHook

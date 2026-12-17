@@ -18,7 +18,9 @@ import json
 import os
 import re
 import sqlite3
+import threading
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -27,6 +29,7 @@ import structlog
 
 from reskill.core.ext.skill import SkillNotFound, SkillSpec
 from reskill.core.ext.tools import ToolSpec
+from reskill.hooks import FileChange
 from reskill.skills import (
     ClassicSkillFormat,
     PythonSkillFormat,
@@ -34,6 +37,7 @@ from reskill.skills import (
     detect_format,
 )
 from reskill.skills.base import SkillFormatConflictError
+from reskill.skills.reload import absolute_change, load_skill, nearest_skill_dir, owned_root
 
 logger = structlog.get_logger(__name__)
 
@@ -136,12 +140,20 @@ class SkillsTreeProvider:
         self._index_file: Path | None = None
         self._index_ready = False
         self._loaded_state = False
+        self._dir_cache: dict[Path, Any] = {}
+        self._lock = threading.RLock()
         self.errors: list[str] = []
 
     # ── build ─────────────────────────────────────────────────
     def build(self) -> None:
-        if self._loaded_state:
-            return
+        with self._lock:
+            if self._loaded_state:
+                return
+            self._rebuild(reset_cache=True)
+
+    def _rebuild(self, *, reset_cache: bool) -> None:
+        if reset_cache:
+            self._dir_cache.clear()
         started = time.perf_counter()
         self._nodes.clear()
         self._loaded.clear()
@@ -180,6 +192,76 @@ class SkillsTreeProvider:
             leaves=len(self._leaf_nodes),
             duration_ms=round((time.perf_counter() - started) * 1000, 1),
         )
+
+    def reload_changes(
+        self,
+        changes: Iterable[FileChange],
+        *,
+        project_root: Path | None = None,
+    ) -> list[str]:
+        """Reload only the affected skills, then rebuild the tree and index from the cache."""
+        with self._lock:
+            if not self._loaded_state:
+                self.build()
+            formats = self.formats if self.formats is not None else self._available_formats()
+            known = {
+                node.path.resolve(): node.name
+                for node in self._nodes.values()
+                if node.has_skill and node.name
+            }
+            affected: set[Path] = set()
+            for change in changes:
+                path = absolute_change(change, project_root)
+                root = owned_root(path, self.paths)
+                if root is None:
+                    continue
+                directory = nearest_skill_dir(path, root, set(known), formats)
+                if directory is not None:
+                    affected.add(directory.resolve())
+            if not affected:
+                return []
+            reloaded: list[str] = []
+            for directory in sorted(affected):
+                old_name = known.get(directory)
+                old_loaded = self._dir_cache.get(directory)
+                fmt = None
+                if directory.is_dir():
+                    try:
+                        fmt = detect_format(directory, formats)
+                    except SkillFormatConflictError as exc:
+                        self.errors.append(str(exc))
+                        logger.warning(
+                            "skills-tree-reload-failed",
+                            directory=str(directory),
+                            error=str(exc),
+                        )
+                        continue
+                if fmt is None:
+                    self._dir_cache.pop(directory, None)
+                    if old_name:
+                        reloaded.append(old_name)
+                    continue
+                try:
+                    loaded = load_skill(directory, fmt, api=self.api, previous=old_loaded)
+                except Exception as exc:  # noqa: BLE001 - keep the previous version available
+                    self.errors.append(str(exc))
+                    logger.warning(
+                        "skills-tree-reload-failed",
+                        directory=str(directory),
+                        error=str(exc),
+                    )
+                    continue
+                self._dir_cache[directory] = loaded
+                reloaded.append(old_name or loaded.spec.name)
+                logger.info(
+                    "skills-tree-reloaded",
+                    name=old_name or loaded.spec.name,
+                    directory=str(directory),
+                )
+            if reloaded:
+                self._loaded_state = False
+                self._rebuild(reset_cache=False)
+            return reloaded
 
     def _available_formats(self) -> tuple[Any, ...]:
         formats = available_formats()
@@ -268,6 +350,13 @@ class SkillsTreeProvider:
                 yield current
 
     def _read_skill(self, directory: Path, formats: tuple[Any, ...]) -> tuple[str, Any | None]:
+        key = directory.resolve()
+        if key in self._dir_cache:
+            loaded = self._dir_cache[key]
+            description = (loaded.spec.description or "").strip() if loaded is not None else ""
+            if not description:
+                description = self._body_description(directory)
+            return description, loaded
         try:
             fmt = detect_format(directory, formats)
             if fmt is None:
@@ -277,6 +366,7 @@ class SkillsTreeProvider:
             self.errors.append(f"{directory}: {exc}")
             logger.exception("skills-tree-load-error", directory=str(directory), error=str(exc))
             return "", None
+        self._dir_cache[key] = loaded
         description = (loaded.spec.description or "").strip()
         if not description:
             description = self._body_description(directory)
@@ -318,8 +408,9 @@ class SkillsTreeProvider:
 
     # ── catalog / resolve ─────────────────────────────────────
     def _ensure(self) -> None:
-        if not self._loaded_state:
-            self.build()
+        with self._lock:
+            if not self._loaded_state:
+                self.build()
 
     def catalog(self) -> list[SkillSpec]:
         self._ensure()

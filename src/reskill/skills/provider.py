@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import threading
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -10,9 +12,11 @@ import structlog
 
 from reskill.core.ext.skill import SkillNotFound, SkillSpec
 from reskill.core.ext.tools import ToolSpec
+from reskill.hooks import FileChange
 
 from .base import SkillFormat, SkillFormatConflictError, SkillFormatError
 from .registry import available_formats, detect_format
+from .reload import absolute_change, load_skill, nearest_skill_dir, owned_root
 
 logger = structlog.get_logger(__name__)
 
@@ -52,15 +56,82 @@ class SkillsProvider:
         self._skills: dict[str, Any] = {}
         self.errors: list[str] = []
         self._loaded = False
+        self._lock = threading.RLock()
 
     # ── catalog ──────────────────────────────────────────────
     def build(self) -> None:
-        self._skills.clear()
-        self.errors.clear()
-        formats = self.formats if self.formats is not None else available_formats()
-        for root in self.roots:
-            self._scan_root(Path(root), formats)
-        self._loaded = True
+        with self._lock:
+            self._skills.clear()
+            self.errors.clear()
+            formats = self.formats if self.formats is not None else available_formats()
+            for root in self.roots:
+                self._scan_root(Path(root), formats)
+            self._loaded = True
+
+    def reload_changes(
+        self,
+        changes: Iterable[FileChange],
+        *,
+        project_root: Path | None = None,
+    ) -> list[str]:
+        """Reload only the skills whose directories own the changed paths."""
+        with self._lock:
+            if not self._loaded:
+                self.build()
+            formats = self.formats if self.formats is not None else available_formats()
+            known = {
+                loaded.directory.resolve(): name
+                for name, loaded in self._skills.items()
+            }
+            affected: set[Path] = set()
+            for change in changes:
+                path = absolute_change(change, project_root)
+                root = owned_root(path, self.roots)
+                if root is None:
+                    continue
+                directory = nearest_skill_dir(path, root, set(known), formats)
+                if directory is not None:
+                    affected.add(directory.resolve())
+            reloaded: list[str] = []
+            for directory in sorted(affected):
+                old_name = known.get(directory)
+                old_loaded = self._skills.get(old_name) if old_name else None
+                fmt = None
+                if directory.is_dir():
+                    try:
+                        fmt = detect_format(directory, formats)
+                    except SkillFormatConflictError as exc:
+                        self.errors.append(str(exc))
+                        logger.warning("skill-reload-failed", directory=str(directory), error=str(exc))
+                        continue
+                if fmt is None:
+                    if old_name is not None:
+                        self._skills.pop(old_name, None)
+                        reloaded.append(old_name)
+                        logger.info("skill-removed", name=old_name, directory=str(directory))
+                    continue
+                try:
+                    loaded = load_skill(directory, fmt, api=self.api, previous=old_loaded)
+                except Exception as exc:  # noqa: BLE001 - keep the previous version available
+                    self.errors.append(str(exc))
+                    logger.warning("skill-reload-failed", directory=str(directory), error=str(exc))
+                    continue
+                for name, item in list(self._skills.items()):
+                    if item.directory.resolve() == directory and name != loaded.spec.name:
+                        self._skills.pop(name, None)
+                if (
+                    loaded.spec.name in self._skills
+                    and self._skills[loaded.spec.name].directory.resolve() != directory
+                ):
+                    logger.warning(
+                        "skill-name-duplicate",
+                        name=loaded.spec.name,
+                        directory=str(directory),
+                    )
+                self._skills[loaded.spec.name] = loaded
+                reloaded.append(loaded.spec.name)
+                logger.info("skill-reloaded", name=loaded.spec.name, directory=str(directory))
+            return reloaded
 
     def _scan_root(self, root: Path, formats: tuple[SkillFormat, ...]) -> None:
         if not root.is_dir():
@@ -108,14 +179,16 @@ class SkillsProvider:
         self._skills[loaded.spec.name] = loaded
 
     def catalog(self) -> list[SkillSpec]:
-        if not self._loaded:
-            self.build()
-        return [loaded.spec for loaded in self._skills.values()]
+        with self._lock:
+            if not self._loaded:
+                self.build()
+            return [loaded.spec for loaded in self._skills.values()]
 
     def get(self, name: str, allowed: set[str] | None = None) -> Any:
-        if not self._loaded:
-            self.build()
-        loaded = self._skills.get(name)
+        with self._lock:
+            if not self._loaded:
+                self.build()
+            loaded = self._skills.get(name)
         if loaded is None or (allowed is not None and name not in allowed):
             raise SkillNotFound(name)
         return loaded

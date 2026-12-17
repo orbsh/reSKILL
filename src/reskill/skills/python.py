@@ -614,10 +614,19 @@ class PythonSkillFormat:
         if spec is None or spec.loader is None:
             raise SkillFormatError(f"{path}: cannot load module")
         module = importlib.util.module_from_spec(spec)
+        previous_module = sys.modules.get(module_name)
         sys.modules[module_name] = module
         try:
-            spec.loader.exec_module(module)
+            # Compile the source directly: a developer-mode reload must not reuse a stale .pyc
+            # when an edit keeps the same byte size inside the same timestamp second.
+            source = path.read_text(encoding="utf-8")
+            module.__file__ = str(path)
+            exec(compile(source, str(path), "exec"), module.__dict__)
         except Exception as exc:
+            if previous_module is not None:
+                sys.modules[module_name] = previous_module
+            else:
+                sys.modules.pop(module_name, None)
             raise SkillFormatError(f"{path}: {exc}") from exc
 
         classes = [

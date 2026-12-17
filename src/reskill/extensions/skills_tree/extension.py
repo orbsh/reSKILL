@@ -130,6 +130,10 @@ def register(api) -> None:
         allowed = await visible_names(ctx, specs, hooks=api.app.hooks)
         return provider.tool_specs(agent, allowed)
 
+    @api.hooks.file.changed
+    async def file_changed(changes) -> None:
+        await asyncio.to_thread(provider.reload_changes, changes)
+
     # ── the read-only pages: the catalog as a tree, one skill's body behind a click ──────────
     def visible(ctx: Context) -> list:
         """The catalog this request may see. Page handlers run off the loop, so the filter is the

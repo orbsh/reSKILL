@@ -1,0 +1,10 @@
+name = "filewatch"
+namespace = "filewatch"
+api = 1
+entry = "extension.py"
+
+[setting]
+roots = ["skills"]
+debounce_ms = 150
+backend = "auto"
+poll_interval_ms = 500

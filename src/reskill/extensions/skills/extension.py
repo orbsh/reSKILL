@@ -109,3 +109,7 @@ def register(api) -> None:
         specs = await asyncio.to_thread(provider.catalog)
         allowed = await visible_names(ctx, specs, hooks=api.app.hooks)
         return provider.tool_specs(agent, allowed)
+
+    @api.hooks.file.changed
+    async def file_changed(changes) -> None:
+        await asyncio.to_thread(provider.reload_changes, changes)
