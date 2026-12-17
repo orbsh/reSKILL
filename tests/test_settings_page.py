@@ -44,6 +44,13 @@ class TheFieldKinds(unittest.TestCase):
         self.assertEqual(node["type"], "input")
         self.assertEqual(node["kind"], InputKind.number)
 
+    def test_a_colour_preview_uses_classes_not_inline_style(self):
+        row = field("accent", "color", "0.7 0.12 200").model_dump(exclude_none=True, by_alias=True)
+        preview = row["children"][2]
+        self.assertEqual(preview["type"], "frame")
+        self.assertEqual(preview["attrs"]["class"], ["rx-swatch", "rx-swatch-accent"])
+        self.assertNotIn("style", preview["attrs"])
+
 
 class TheWholePage(unittest.TestCase):
     """The page draws with fake slots — the regression was in the builder call, one level down."""

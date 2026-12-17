@@ -79,8 +79,9 @@ def wait_for(predicate, timeout: float = 8.0):
 
 
 def click_label(cdp, label: str) -> None:
+    # Nav entries are links now (reflux ADR 0072), while the login form's confirm is a button.
     cdp.click_js(
-        "[...document.querySelectorAll('.button')]"
+        "[...document.querySelectorAll('.button, .link, a')]"
         f".filter(el => (el.innerText || '').trim() === {json.dumps(label)})[0]"
     )
 

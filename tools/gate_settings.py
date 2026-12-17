@@ -2,10 +2,10 @@
 """Settings gate — reSKILL's `/settings` in a real browser.
 
 The unit tests own the server's half (unpacking the group, the whitelist, the ranges, the throttled
-write). What only a browser answers is the half the page itself owns: that all thirteen tokens get a
-row (the colour branch once called a builder reflux had dropped, and the page raised on draw), that a
-colour is a `picker` kind with a face and a three-number panel, and that a change crosses the channel
-and reaches the store.
+write). What only a browser answers is the half the page itself owns: that all twenty-seven tokens
+get a row (the colour branch once called a builder reflux had dropped, and the page raised on draw),
+that a colour is a `picker` kind with a face and a three-number panel, and that a change crosses the
+channel and reaches the store.
 
 The whole run happens in a scratch directory: the settings extension points its store at
 `.reskill-settings.json` from its own config when it registers, so the working directory is the honest
@@ -78,7 +78,7 @@ def main() -> int:
                 missing = [name for name in settings_page.TOKENS if name not in text]
                 checks.append(
                     (
-                        "every one of the thirteen tokens has a row",
+                        "every one of the twenty-seven tokens has a row",
                         bool(drawn and not missing),
                         f"missing={missing}",
                     )
@@ -88,15 +88,17 @@ def main() -> int:
                 pickers = cdp.eval("document.querySelectorAll('#settings-page .picker').length") or 0
                 checks.append(
                     (
-                        "six colour fields, one folded picker",
-                        colours == 6 and pickers == 1,
+                        "fifteen colour fields, one folded picker",
+                        colours == 15 and pickers == 1,
                         f"colour={colours} picker={pickers}",
                     )
                 )
 
                 # A colour is a `picker` kind (ADR 0052): a face, and behind it three numbers. Clicking is
                 # how a person opens it; a real mouse event, not a synthetic `.click()` on the node.
-                cdp.click_js("document.querySelectorAll('#settings-page .color')[0]")
+                # The row is addressed by its token: the first colour is `primary`, while the check below
+                # writes `accent` and reads the stored key back.
+                cdp.click_js("document.querySelector('#setting-accent .color')")
                 panel = wait_for(
                     lambda: bool(cdp.eval("!!document.querySelector('#settings-page .color-panel')"))
                 )
@@ -125,11 +127,28 @@ def main() -> int:
                 )
                 packed = wait_for(lambda: norm(attr(cdp, "accent")) == TRIPLE)
                 value = custom(cdp, "accent")
+                swatch = cdp.eval(
+                    "(() => {"
+                    " const el = document.getElementById('here-accent');"
+                    " if (!el) return null;"
+                    " const ref = document.createElement('div');"
+                    " ref.style.backgroundColor = 'var(--accent)';"
+                    " document.getElementById('main').appendChild(ref);"
+                    " const out = {bg: getComputedStyle(el).backgroundColor,"
+                    "  want: getComputedStyle(ref).backgroundColor,"
+                    "  cls: el.className, style: el.getAttribute('style') || ''};"
+                    " ref.remove(); return out;"
+                    "})()"
+                ) or {}
                 checks.append(
                     (
-                        "the panel packs the triple and the region turns oklch",
-                        bool(typed and packed) and value.startswith("oklch("),
-                        f"data-accent={attr(cdp, 'accent')!r} --accent={value!r}",
+                        "the panel packs the triple, the region turns oklch, the swatch follows by class",
+                        bool(typed and packed)
+                        and value.startswith("oklch(")
+                        and swatch.get("bg") == swatch.get("want")
+                        and "rx-swatch-accent" in swatch.get("cls", "")
+                        and not swatch.get("style"),
+                        f"data-accent={attr(cdp, 'accent')!r} --accent={value!r} swatch={swatch}",
                     )
                 )
 

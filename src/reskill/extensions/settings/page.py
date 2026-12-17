@@ -435,9 +435,9 @@ def seed(ctx: Context) -> None:
 def field(name: str, kind: str, value: Any) -> Accrete:
     """One token per row: label, control, and (for colors) a live swatch.
 
-    The swatch reads the variable itself (`background: var(--accent)`, assembled by name), so it shows
-    the color in effect right now without a second state copy. A field's `tag` is the member name; the
-    group's outlet packs it.
+    The swatch shows the color in effect right now through the `rx-swatch-<token>` class (the
+    `rx-swatch` preset gives it its box), so it reads the variable without a second state copy.
+    A field's `tag` is the member name; the group's outlet packs it.
 
     Colours are a swatch plus a copyable literal; hovering expands three sliders (L, C, H). The
     rest are number fields (sizes, line-height, indent, whitespace, radii, border/focus widths,
@@ -490,9 +490,10 @@ def field(name: str, kind: str, value: Any) -> Accrete:
         )
     preview = (
         h.frame(
-            # Only the dynamic token name is bound; the swatch's shape is the class.
-            style={"background": f"var(--{name})"},
+            # The dynamic token name is a class, not an inline style: `rx-swatch` is the box, and
+            # `rx-swatch-<token>` binds the colour. Inline style is host-owned in reflux (ADR 0010).
             variant="swatch",
+            classes=[f"rx-swatch-{name}"],
             id=f"here-{name}",
         )
         if kind == "color"
