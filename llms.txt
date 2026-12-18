@@ -1,0 +1,338 @@
+# reSKILL guide for AI authors
+
+This file is for whoever (human or model) WRITES a reSKILL skill or extension — the producer side of reSKILL. reSKILL is an agent application on reflux: the stack is reSKILL → reflux → fluxen. **The layers below are NOT repeated here: the node vocabulary, component behaviour, loom and tiles mechanisms, the style vocabulary and action semantics belong to Fluxen — read `../fluxen/llms.txt` (English) / `../fluxen/llms.zh-CN.md` (Chinese) first; pages and routes, slots, handlers and `Context`, signals, islands, auth and the wire belong to Reflux — read `../reflux/llms.txt` / `../reflux/llms.zh-CN.md` next.** This file is the reSKILL layer on top: what the application is, the three skill formats, skill UI delivery, the extension API and its hook points, configuration, skill visibility and RBAC, the agent turn, and the tools.
+
+Runnable reference: `examples/demo/` is a complete library-plus-project example (its own `config.toml`, `extensions/`, `skills/`). Design rationale and decisions live in `docs/DESIGN.md`, `docs/PLAN.md`, `docs/adr/`, and the skill authoring references `docs/python-skills.md` and `docs/php-skills.md` (Chinese twins beside each). `README.md` is the English front door.
+
+## 1. What reSKILL is
+
+| layer | where | does |
+|:--|:--|:--|
+| renderer | Fluxen | nodes, components, drawing, loom/tiles style and actions |
+| host framework | reflux (`../reflux`) | `App`, pages/routes, devices/connections, slots, frames, login seam, extension loader |
+| agent | `reskill.core` (`src/reskill/core/`) | LLM tool loop, event stream, session binding; imports no reflux and no HTTP framework |
+| extension surface | `src/reskill/ext/`, `src/reskill/hooks.py` | `ReskillAPI`, loader policy, regions, reSKILL points (`AppHook`) |
+| built-in features | `src/reskill/extensions/` | `chat`, `channel`, `layout`, `auth`, `auth_sso`, `cgi`, `filewatch`, `skills`, `skills_tree`, `skill_rbac`, `rbac_sql`, `memory_pg`, `settings` |
+| skills | `src/reskill/skills/` | format detection, providers, execution context (`SkillCtx`), cards, RBAC policy, export |
+| utilities | `src/reskill/utils/` | helpers a skill may import: components, errors, HTTP, config, logging, optional analytics |
+
+Rules that shape every change:
+
+- **One Python process** (Python >= 3.12): the reflux App, `reskill.core`, and the enabled extensions. There is no FastAPI server, no SSE, no `/ext/call`, no `/admin/push`, no OpenAI-compatible route, no second frontend, and no compatibility layer for old SkillForge shapes. Do not add one as a convenience.
+- **Features are extensions.** `build_app(auth=True)` creates the reflux App with `hooks_cls=AppHook`, mounts `POST /internal/views`, then loads the names in `[extensions] enabled` in order: project `paths` first, packaged built-ins last. A project extension with the same name overrides a built-in; two extensions with the same name in one project root are an error. The core knows no concrete page or auth implementation.
+- **One UI output**: reflux nodes/frames everywhere — pages, login, chat, and skill-produced cards. Old structured blocks exist only inside `reskill-migrate`.
+- **Data, not nodes, is persisted.** Messages carry a JSON `views` envelope; history rebuilds nodes from the data. Skill cards are captured as data (`table`/`chart`/`image`/`island` rows).
+
+## 2. Running, layout, configuration
+
+```bash
+cd ~/world/reSKILL
+uv sync
+env -u PYTHONPATH uv run python -m unittest discover -s tests -t .
+env -u PYTHONPATH uv run reskill --port 8000        # --host defaults to 127.0.0.1
+```
+
+`PYTHONPATH` in an agent shell may point at Hermes' own venv; unset it for the project venv or pydantic resolves to the wrong site-packages. Run the whole `discover` suite, never a single module: each `build_app()` re-registers process-level state (skill formats), so an order-dependent failure passes alone and fails after another test.
+
+A deployment's boot log is the first assertion: `reskill-extensions failed=[] loaded=[...]` and, for the tree provider, `skills-tree-scanned leaves=N`. A config file is read relative to the process CWD, so start from the project root.
+
+```toml
+[extensions]
+paths = ["extensions"]
+enabled = ["auth_sso", "auth", "chat", "channel", "layout", "cgi", "skills_tree", "skill_rbac", "rbac_sql", "settings"]
+
+[skills]
+path = ["skills"]
+```
+
+- `config.toml` (also `.kdl`/`.yaml` via `SKILLFORGE_CONFIG`) holds `[extensions]` (`paths`, `enabled`, `disabled`, `required`, `strict`), `[skills]` (`path`, `base_url`), `[llm]`, `[agent]`, `[auth]`, `[memory]`, `[postgres]`, `[logging]`, and per-extension `[extension.<name>]` tables. `reskill` and `reskill-skill`/`reskill-migrate` are the entry points.
+- Environment variables use prefix `SKILLFORGE__` and nested `__`: `SKILLFORGE__LLM__API_KEY`, `SKILLFORGE__AUTH__MODE`. An extension setting is overridable the same way because `settings.model_dump()` feeds the loader's `[extension.<name>]` table: `SKILLFORGE__EXTENSION__AUTH__MODE='dev'` parses into `extension.auth.mode`.
+- **A key and its door are one decision.** `[llm] base_url` and the key belong together; overriding one without the other moves a deployment onto a door its key does not open.
+- Order matters inside `enabled`: a format extension (`cgi`) must precede the provider (`skills_tree`/`skills`) because the catalog is built during loading; `["auth_sso", "auth", ...]` lets the credential a person just presented beat the ambient cookie (later wins on the auth chain).
+
+Built-in extensions (each has an `ext.toml`; override in `[extension.<name>]`):
+
+| extension | claims / provides | key defaults |
+|:--|:--|:--|
+| `layout` | reflux shell seam + `nav`/`profile` entries; regions `left`/`center`/`right` | `notification_position = "floating"`, `login_dismiss = false` |
+| `channel` | `layout.left` sidebar; persisted conversations (`ChannelStore`) | `backend = "sqlite"`, `path = ".reskill/channels.sqlite3"`, `dsn = ""` |
+| `chat` | `/chat` page, composer island, uplinks `chat.send` / `chat.stop` / `disconnect` | — |
+| `auth` | `api.login` seam + login view; `mode = token \| static \| dev` | `[extension.auth]` |
+| `auth_sso` | reflux chain method from the handshake cookie; `context.metadata` — copies cookie to `access_token` only while `ctx.user` is set | `[extension.auth_sso]` (`api_url`, `verify_as`, `path`) |
+| `cgi` | `CGISkillFormat` for `skill.php` only | `entry = "skill.php"` |
+| `skills` | flat skill provider (one directory level); conflicts with `skills_tree` | `paths = []` (falls back to `[skills] path`) |
+| `skills_tree` | hierarchical skill provider + `/skills` and `/skills/{name:path}` pages | `index_path = ".reskill/skills_tree.sqlite3"`, `top_k = 8`, `max_depth = None` |
+| `filewatch` | fires `file.changed` for developer skill reload | `roots = ["skills"]`, `backend = "auto"`, `debounce_ms = 150` |
+| `skill_rbac` | policy behind `skill.filter` + `/skill-rbac` admin page | `admin_users = []` (empty denies everything), `ttl = 5.0` |
+| `rbac_sql` | SQLite `rbac.source` | `path = ".reskill/rbac.sqlite3"` |
+| `memory_pg` | optional PostgreSQL memory (`memory.open`, `memory.task.gate`, `llm.tools`) | `dsn = ""`; enable with `[memory] enabled = true`, install `uv sync --extra memory-pg` |
+| `settings` | `/settings` page for semantic tokens | `path = ".reskill-settings.json"`, `delay = 0.35` |
+
+Optional extras: `analytics` (duckdb/polars/deltalake), `iceberg` (pyiceberg), `channel-postgres`, `memory-pg` (psycopg), `devwatch` (watchdog).
+
+## 3. Skills: three formats, two providers
+
+A skill is one directory; its directory name is the skill name (unique in the provider catalog).
+
+| directory has | format | execution | notes |
+|:--|:--|:--|:--|
+| `skill.py` | Python class (`format = "python"`) | **trusted, in-process** (`importlib`, methods via `asyncio.to_thread`) | `@entry` operations, `@island` views, `self.ctx` |
+| `SKILL.md` / `skill.md` | classic, language-neutral (`format = "classic"`) | subprocess (`[sys.executable, script, ...]`) | `scripts/`, `references/`, declarative `view` form |
+| `skill.php` | CGI/PHP (`cgi` extension) | subprocess (`php-cgi ...`) | `SKILL.md` may coexist as metadata; entry configured by `[extension.cgi] entry` |
+
+Detection is exclusive: a directory with both `skill.py` and `SKILL.md` is a **conflict** and is refused — never add `SKILL.md` beside `skill.py`, and do not guess a precedence. `skill.php` + `SKILL.md` is legal: the CGI entrypoint wins and `SKILL.md` supplies description/instructions.
+
+Providers (enable exactly one):
+
+- `skills_tree` (default): the directory hierarchy is the catalog; branch descriptions enter the system prompt, leaf names enter without descriptions, leaf descriptions are indexed in SQLite FTS5 for BM25 discovery. Grouping directories without a skill file still appear as branches; no fixed depth limit; hidden/pruned directories skipped.
+- `skills`: flat provider; every skill directory is a sibling, all descriptions enter the prompt, no discovery step. `skills_tree` rejects a config that also enables `skills`.
+
+- The provider exposes four tools: `discover_skills(query)` (BM25 over leaf descriptions), `get_skill_instructions(skill_name)`, `get_skill_reference(skill_name, reference_path)`, `run_skill_script(skill_name, script_path, args=[...])`. `script_path` is the operation (`skill.php` for PHP, a `@entry` method name for Python, a `scripts/` file for classic). Formats are two-stage plugins (`detect(directory)`, `load(directory)`) registered with `api.skill_format(...)` — a new format is its own extension; do not edit the providers.
+
+Skill index and catalog are built at startup; editing skill files needs a restart unless the opt-in `filewatch` extension is enabled (it fires one debounced `file.changed` batch; both providers reload only the nearest changed skill directory through `reskill/skills/reload.py`, a failed load keeps the previous version, and Python `@island` registrations are replaced atomically). Extension code always requires a restart.
+
+## 4. Python skill — `skill.py`
+
+```python
+from __future__ import annotations
+
+from reskill.skills import Skill, entry, island
+
+
+class OrderLookup(Skill):
+    """Look up orders by their public order id."""
+
+    @entry
+    def lookup(self, order_id: str, limit: int = 1) -> dict:
+        """Return the matching order rows."""
+        return {"data": [{"id": order_id, "status": "paid"}][:limit], "error": "", "code": 0}
+```
+
+- Exactly one subclass of `Skill` per module; the class name is free. The **class docstring** is the skill description (first line = catalog/discovery text; full docstring = instructions). Only methods marked `@entry` become `scripts`/operations — unmarked public methods are helpers, and names starting with `_` or `execute` are never operations.
+- Parameters carry type annotations (used for coercion and the generated interface) and descriptions as inline `#` comments (cleanest on disk), `Annotated[T, "desc"]`, or Google-style `Args:`/`Returns:` docstrings. `self.ctx` is injected per execution — it is never a parameter and never appears in the schema.
+- The tool interface passes positional `args` as strings; `_resolve` coerces by annotation (`int`/`bool`/`float`/`str`) but positional `args` are not coerced by older paths — coerce defensively (`limit = int(limit)`). Give optional parameters defaults; `params["argv"]` replaces `args` in direct calls. Keep a `run` method when a skill has several operations; otherwise the runtime picks the only marked method.
+- Return protocol: a plain value is wrapped as `{"data": value, "error": "", "code": 0}`. Return a dict containing any of `data`/`error`/`code` to control the envelope. A raised exception becomes `{"data": null, "error": "<message>", "code": -1}`.
+- Keep config lazy (read at first execution, not at module import) so provider startup needs neither database nor deployment env. Direct files under `references/` are listed as `spec.references` and read with `get_skill_reference`; subdirectories are not exposed. An optional module-level `SKILL_METADATA = {...}` dict is merged into the metadata.
+- `PythonSkillFormat.load` does not put the skill directory on `sys.path`: do not import sibling helper modules across skills; keep helpers in `skill.py` or uniquely named modules.
+- Export a Python skill as a classic package (one-way): `uv run reskill-skill export skills/orders --output dist/orders` (`--force` replaces an existing target). `skill.py` stays the source of truth.
+
+## 5. Skill UI delivery — `self.ctx`, forms, cards, islands
+
+`self.ctx` is the per-execution `SkillCtx` (a property, never a schema parameter). It exposes `available` (True only inside a live chat turn), `user`, `access_token`, `send_ui(...)`, `wait_ui(...)`.
+
+- **`self.ctx.send_ui(view=None, *, key=None, props=None)`** sends one view now and may be called repeatedly. `view` may be an `@island` component, a raw reflux node/list, or a view reference `{"island": "name", "key": ..., "props": {...}}`. `self.ctx.wait_ui(view=None, *, fields=None, title="", submit="提交", timeout=None, key=None, props=None)` is the blocking form and returns the submitted values dict; a timeout raises `UISubmitTimeoutError` with an LLM-facing message. Both work only inside a chat turn; elsewhere they raise cleanly (`available` is False).
+- A plain sync method runs on a worker thread (`asyncio.to_thread`) and may block in `wait_ui`; an `async` method is awaited on the caller's loop (it holds no thread while waiting). `wait_ui` raises on a loop thread by design — the async twin is `ChatSkillRuntime.wait_ui_async` (`reskill/skill_runtime.py`); never remove the loop-thread check.
+- The **return value is LLM data only**. Never return nodes or a `views` variant from the same call. After `send_ui` delivered cards, return a short acknowledgement that names what was sent (e.g. `商品卡片已经发给用户，不要再复述商品内容`), not the payload; a UI-only method may return `None`/empty and the tool loop sends no tool content.
+- **Form fields** (`wait_ui(fields=...)`): each field is a name or a dict `{name, label, kind, ...}`. `kind` is `text` (default), `password`, `number`, `bool` (takes `labels`), `color`, or `picker` (takes `options`). An unknown kind is refused with the list of supported kinds, never drawn as a text box. Pass `view=<h.frame/h.loom node>` when the skill owns the form markup; the runtime attaches the waiter to its sink.
+
+**Cards.** `from reskill.skills import show_table, show_chart, show_image` (module-level helpers using the ambient execution; `ask` is the compatibility alias for a blocking form):
+
+```python
+from reskill.skills import Skill, entry, show_chart, show_image, show_table
+
+
+class ReportSkill(Skill):
+    """Show a small sales table and its chart."""
+
+    @entry
+    def sales(self, region: str = "全部") -> dict:
+        rows = [("华东", 120), ("华南", 95)]
+        show_table(
+            [{"key": "地区", "title": "地区", "width": "6rem"},
+             {"key": "销量", "title": "销量", "width": "4rem", "align": "end"}],
+            [[name, str(value)] for name, value in rows],
+            title=f"销量（{region}）",
+        )
+        show_chart({"type": "interval",
+                    "data": [{"地区": n, "销量": v} for n, v in rows],
+                    "encode": {"x": "地区", "y": "销量"}},
+                   title="销量对比")
+        return {"region": region, "total": sum(v for _, v in rows)}
+```
+
+A card is stored as **data** in the message's `views` envelope — `{"kind": "table", "fields", "rows"}`, `{"kind": "chart", "spec"}`, `{"kind": "image", "src", "alt"}`, or `{"kind": "island", "name", "key", "props"}` — and history rebuilds it with `reskill/cards.py` (a table is a `tiles` whose children are the rows; a chart is the g2chart addon with the G2 spec as data; an image is `h.image`; an island is looked up in the running app and redrawn with its stored key/props so its buttons keep their landings). Unknown kinds are skipped so old messages meet new builds. Named `@island` views survive reload; a **raw node** sent through `send_ui` is live-only and cannot be replayed.
+
+```python
+from reflux.sdk import h
+from reskill.skills import Skill, entry, island
+
+
+class GreetingSkill(Skill):
+    """A skill with a greeting island."""
+
+    @island("greeting")
+    def greeting(self, scope, props):
+        note = scope.signal("note", h.text(""))
+
+        def submit(value):
+            note.value = h.text(f"Hello, {value.get('name', 'world')}!")
+
+        return h.frame(
+            h.loom(h.input(tag="name", id="greeting-name"), h.button("Greet"),
+                   sink=submit, submit=["enter", "button"], id="greeting-form"),
+            h.text(source=note, id="greeting-note"), id="greeting-island",
+        )
+```
+
+- `@island` accepts bare (`@island`), empty (`@island()`), or a string name. The component signature is `(scope, props)`; `scope` is the `IslandScope`, `scope.ctx` the connection delivery, `scope.signal("name", value, render=...)` per-instance state; return an accrete node (never `None`).
+- `@island` is a deferred host registration: `PythonSkill` discovers marked methods and calls `api.island(...)`; the island is mounted when the app exists. Island methods are excluded from `scripts`.
+- An `@island` callback shares the skill execution context with `@entry`: the decorator wraps callable sinks and each click rebuilds `SkillExecution` from `scope.ctx` through the same `context.metadata` hooks, so `self.ctx.user` / `self.ctx.access_token` match; `send_ui`/`wait_ui` stay unavailable because no chat turn is open. **Never put credentials in `props` or the node tree** — `props` reaches the browser and is persisted in history.
+- `key` is business identity (`product:<id>`, `turn:<id>`), never a counter; the same key shares one scope on purpose. Call `scope.dispose()` when the card/row leaves the tree. Write later state through `scope.signal(...)`, not `ctx.slot` (which is page-level, not island-level).
+
+## 6. Classic `SKILL.md` and PHP `skill.php` (subprocess skills)
+
+Classic layout: `SKILL.md` (+ optional `scripts/`, `references/`). `SKILL.md` YAML frontmatter carries `description` and optional `interface`; the body is the instructions text. Scripts default to `scripts/run.py`: `sys.executable <script> <args...> [--key value ...]`, timeout 300 s. `stdout` becomes `data` (a JSON object body is parsed); `stderr` → `error`; exit code → `code`. Environment gets flattened context `CONTEXT_JSON` and `CONTEXT_<PATH>` (e.g. `CONTEXT_USER_ID`, `CONTEXT_METADATA_ACCESS_TOKEN`), plus `RESKILL_BASE_URL` / `RESKILL_INGRESS_URL` built from `skills.base_url` or the handshake `Host`/`X-Forwarded-Proto`. Classic/CGI skills cannot use `self.ctx`, `@island`, or closures, and cannot bind a `sink`.
+
+A subprocess skill that must add UI while its tool call is open either returns the declarative form below or POSTs nodes to `/internal/views` (`reskill/ingress.py`): body `{"user", "session", "turn", "nodes": [...]}`; only live turns accept (400 otherwise); every node is validated with `reflux.sdk.parse`; the route is internal and answers only peers on an address allow list (`RESKILL_INGRESS_ALLOW`, default loopback `127.0.0.1/32` + `::1/128`), checked on the socket peer (`Request.peer`) so a forwarded header cannot buy access. The check is synchronous — the reply says how many nodes were written.
+
+**Declarative form view** (classic/CGI): return `{"view": {"kind": "form", "id": "shipping", "title": "寄件", "fields": [{"name": "receiver", "label": "收件人"}], "submit": {"argv": ["save-shipping"], "label": "提交"}}}`. `reskill/view_adapter.py` validates the shape (unknown keys/kinds rejected; `sink`/`url`/`callback_*`/`action` forbidden), renders a server-owned form island through the same field builders, strips the `view` from the tool result, and on submit re-executes the skill with the declared `argv` plus the submitted values. It requires a live chat runtime.
+
+**PHP** (`cgi` extension, entry configured by `[extension.cgi] entry`, only `skill.php` is claimed by default): thin adapter that may `require` existing project code. Metadata comes from `skill.json` (`description`, `interpreter`; default `php-cgi`) > `SKILL.md` > first paragraph of `README.md`. Input: CGI env + JSON stdin `{"skill", "args", "params", "context"}`. Output: CGI headers, blank line, body; JSON object/array body → `data`, other body → string; `stderr` → `error`; exit code → `code`; `Status:` header → integer `status`. Env provides `RESKILL_PROJECT_ROOT`, `RESKILL_SKILL_DIR`, `RESKILL_SKILL`, `RESKILL_CONTEXT_JSON`, `CONTEXT_*`. No autoloader, one process per invocation, same OS user (not a sandbox). See `docs/php-skills.md`.
+
+## 7. Extensions
+
+An extension is a directory with `ext.toml` + `extension.py` (+ optional `config.kdl|toml|yaml`):
+
+```toml
+# extensions/hello/ext.toml
+name = "hello"
+namespace = "hello"
+api = 1
+entry = "extension.py"
+
+[setting]
+```
+
+```python
+# extensions/hello/extension.py
+from reflux.sdk import h
+
+
+def register(api) -> None:
+    @api.island()
+    def greeting(scope, props):
+        name = scope.signal("name", "")
+
+        def submit(value):
+            name.value = str(value.get("name") or "")
+
+        return h.frame(
+            h.text("Hello", variant="heading-1"),
+            h.loom(h.input(tag="name", placeholder="Your name", id="hello-name"),
+                   h.button("Greet"), sink=submit, submit=["enter", "button"], id="hello-form"),
+            h.text(source=name.view(lambda value: h.text(str(value))), id="hello-output"),
+            variant="card", id="hello-island",
+        )
+
+    @api.page("/hello", title="Hello")
+    def page(ctx, match):
+        return h.frame(h.island(greeting, key="greeting", props={"source": "hello"}),
+                       id="hello-page")
+```
+
+`register(api)` runs once at load time, against the live app: what an extension declares is mounted while it declares it (there is no `Contributions`/`apply` step). The `ReskillAPI` surface:
+
+| call | does |
+|:--|:--|
+| `api.page(path, *, title=None, auth=False)` | declare a page (delegates to `app.page`; `auth=True` gates when app auth is on) |
+| `api.island(name=None)` | declare an island (`@api.island`, `()`, or `("name")`) |
+| `api.uplink(name, *, auth=False, slot=True)` | answer an uplink (`app.slot / name`); `slot=False` for reflux host events (`disconnect`) — handlers take `(ctx, frame)` |
+| `api.region(area, *, key=None)` | declare the island AND claim a layout area (both in one decorator) |
+| `api.shell(fn)` | claim reflux's shell seam (exclusive; `layout` is the built-in owner — do not claim it elsewhere) |
+| `api.login(verify=None, *, view=None)` | install reflux's login seam and its surface; the auth extension owns the flow |
+| `api.skill_format(fmt)` | register a skill format plugin (`detect` + `load`) in the process registry — load before providers |
+| `api.require(name)` | assert a point must be satisfied by load time (checked once in `build_app`) |
+| `api.hooks.<group>.<point>` | decorator registration into the app's point tree (e.g. `@api.hooks.skill.filter`) |
+| `api.config(Model)` / `api.raw_config` | validate the merged config (`ext.toml [setting]` → own config file → `[extension.<name>]`) |
+| `api.hook(name, fn=None, *, priority=100, exclusive=False, ...)` | register a handler by name (records this extension's name) |
+| `api.dispatch(name, event, **kwargs)`, `api.log(event, **fields)` | fire a round; log through the host with the extension name |
+| `api.app` | the live reflux App (`api.app.startup(fn)`, `api.app.shutdown(fn)`, `app.mount(...)`, `app.hooks`); `api.settings` is the deployment settings |
+
+- **Regions** are a reSKILL table, not reflux's: `AREAS = ("nav", "status", "profile", "notification", "left", "center", "right")`. The `layout` extension owns the shell (three-zone header over `left`/`center`/`right`) and never writes another extension's slot; a feature appends a second body island with `ctx.slot("layout.left").append(...)` (never `set`). Components take `(scope, props)`.
+- Extension config merges in three layers: `ext.toml [setting]` defaults → the extension's own `config.kdl|toml|yaml` → `[extension.<name>]` in the main config; `api.config(Model)` validates the result. Put deployment defaults in `[setting]`, schema/business defaults in the Pydantic model.
+- The loader rolls back a failed extension's hooks and continues (non-strict); `required` and `strict` turn a failure into a startup error. `build_app()` then calls `app.hooks.check()` and raises if a declared requirement is unmet. Import siblings inside an extension package relatively (`from .page import PAGE`). Extension modules are imported as `reflux_ext_<name>`.
+- Cross-extension communication is a hook point, never another extension's object or module state. Do not create a process-wide app pointer; the hook table travels by construction (`app.hooks`).
+
+## 8. Hook points — the reSKILL table
+
+ReSKILL's points live on the same tree as reflux's (`src/reskill/hooks.py`, class `AppHook`); reflux's own points keep the `reflux.` prefix. A point is a class: `mode` is `all` (a round; results are collected), `first` (first non-None/non-false answer wins), or `read` (call the one implementation); `uniq = True` allows at most one handler. Handlers receive the caller's positional arguments — a wrong argument is a `TypeError` at the call site.
+
+| point | handler signature | mode | purpose |
+|:--|:--|:--|:--|
+| `skill.catalog` | `(ctx) -> list[SkillSpec]` | uniq | every visible skill spec (provider) |
+| `skill.select` | `(ctx, message) -> list[str]` | uniq | which skills this turn should load |
+| `skill.load` | `(ctx, name, kind, path) -> str` | uniq | read instructions / reference / source |
+| `skill.execute` | `(ctx, name, agent, script, args, params, task_id) -> dict` | uniq | run one skill; page direct calls pass `agent=None` (no `memory.task.gate`), agent tool calls keep the gate |
+| `skill.filter` | `(ctx, skills) -> set[str] \| None` | round | visibility policy; every opinion narrows (intersection); `None` = no opinion; a raise fails closed |
+| `llm.system_prompt` | `(ctx, agent, message) -> list[str]` | round | prompt fragments the engine joins |
+| `llm.tools` | `(ctx, agent, message) -> list[ToolSpec]` | round | tools this turn may call |
+| `llm.context.build` | `(ctx, messages) -> None` | round | mutate the message list before the request |
+| `context.metadata` | `(connection_ctx, metadata) -> None` | round | what rides into the turn's `AgentContext.metadata`; mutates the dict in place |
+| `turn.complete` / `turn.error` | `(ctx, turn)` / `(ctx, turn, error)` | round | observe the end of a turn |
+| `memory.open` | `(ctx, session) -> MemoryHandle \| None` | first | one memory implementation, optional |
+| `memory.task.gate` | `(ctx, task) -> bool \| dict \| None` | first | task gate before skill execution |
+| `rbac.source` | `(ctx) -> RoleSource \| None` | uniq, read | role data source for `skill_rbac` (do not dispatch per request) |
+| `file.changed` | `(changes: tuple[FileChange, ...]) -> None` | round | debounced filesystem batch; `FileChange(path, kind)` where `path` is project-root-relative POSIX and `kind` is created/modified/deleted |
+| reflux seams | `reflux.shell`, `reflux.login`, `reflux.login_request`, `reflux.auth` | — | framework-owned (see reflux guide §8) |
+
+An extension that brings its own points adds a subtree with `api.hooks.extend("pay", PayHook)` (declare `Group`/`Point` subclasses from `reflux.points`). `app.hooks.audit()` reports a name dispatched but never declared, so an engine typo fails CI instead of returning an empty list. Registration happens in `register(api)`; never register from a request handler (the table has no unregister).
+
+## 9. The agent turn, memory, and auth
+
+- `reskill/model.py` `ReskillModel.reply(context)` is the one seam to the agent engine: it builds the prompt (adds the running transcript only when no memory handle owns history), dispatches `context.metadata` with the **connection** ctx into a fresh dict, computes `base_url` for subprocess skills, builds `AgentContext`, and consumes `LLMAgent.arun()` — a coroutine that returns the event generator, so it must be `await`ed before `async for`. `RunContentEvent` chunks become assistant text; `ToolCallStartedEvent`/`ToolCallCompletedEvent` become tool status rows; a failure ends the row with an error card and writes one `chat.turn.failed` log record; a manual stop writes `chat.turn.stopped`.
+- `memory_pg` is an optional extension behind `memory.open`, `memory.task.gate`, and `llm.tools`; its code lives in `src/reskill/extensions/memory_pg/`; enable with `memory_pg` + `[memory] enabled = true` and `uv sync --extra memory-pg`. Without it a conversation is plain history.
+- **Auth is three modes, two of which may be enabled together** (`auth` = form → external verifier → browser token; `auth_sso` = the cookie the embedding site already set, read at the handshake and verified against the same account service via `TokenConfig`; `mode="dev"` = the connection is a static identity at the handshake, no gate). The login seam belongs to the auth extension; only `api.login(...)` installs it. Order in `[extensions] enabled` decides the winner (later overrides earlier). A connection-time method answers an identity; the credential a skill may see is the **projection** written each turn by `context.metadata` (`access_token`), read by a Python skill as `self.ctx.access_token` and by a classic skill as `CONTEXT_METADATA_ACCESS_TOKEN`. An unverified cookie is not a credential: `auth_sso` copies only when `ctx.user` is set. Anonymous connections: `ctx.user` is None and the shipped policy hides every skill.
+
+## 10. Visibility and RBAC
+
+The seam is `skill.filter` (an additive hook; the policy is an extension). The built-in policy is `skill_rbac`, its data source `rbac_sql` (`rbac.source`, exclusive):
+
+- The catalog is scanned once at startup and never mutated; every provider entry point projects it per request: system prompt, `discover_skills` search rows, `get_skill_instructions`, `get_skill_reference`, `run_skill_script`, `skill.load`/`skill.execute`, and the `/skills` pages. Prompt-only filtering is not access control.
+- Policy answers with skill names; the provider intersects handler results (`visible_names`). No handler = all visible (no permission extension installed); an empty set hides everything; an exception fails closed (`propagate=(Exception,)`). The blocking bridge for page handlers is `visible_names_blocking` — a page handler runs off the loop thread.
+- RBAC model: principals hold roles directly and through groups; a group is a node of a forest, inheritance runs upward within one tree (a group sees what its descendants hold); a role only grants (no deny table), un-granted skills are invisible, anonymous gets the empty set. Every write bumps `meta.version`; the policy reloads on a TTL tick (`ttl = 5.0`) without a restart.
+- Editing is gated by `[extension.skill_rbac] admin_users` (empty by default → a fresh deployment denies everything until an admin is named), never by page ownership. The page is `/skill-rbac`; a source that raises is a deny, not a retry storm. `skill_rbac` registers `skill.filter` first and starts unloaded (denying), resolves `rbac.source` lazily and warms it at startup (`api.app.startup(warm)`).
+- `reskill/masks.py` is a generic vocabulary/mask library (bit masks per distinct name) and an implementation detail of the policy: no mask crosses the extension boundary or is persisted. Depth: `docs/skill-permissions.md`, `docs/skill-rbac.md`.
+
+## 11. Pitfalls
+
+- Do not add `SKILL.md` beside `skill.py`: format conflict, refused. Do not add a filename-priority fallback.
+- `skill.py` is trusted in-process code (a worker thread, not a child process); classic/CGI are subprocesses but run as the same OS user with the same env/filesystem/network — neither is a sandbox.
+- Credentials: Python skills read `self.ctx.access_token` / `self.ctx.user` in both `@entry` methods and `@island` callbacks. Never read `CONTEXT_METADATA_ACCESS_TOKEN` from `os.environ` in a Python skill (that is a deployment constant built for subprocesses), never put tokens in `props` or islands, never put a header credential in a query string.
+- `@entry` alone makes an operation; unmarked methods are helpers. Do not pass `ctx` as a parameter — `self.ctx` is a property.
+- `send_ui`/`wait_ui` need a live chat turn (CLI/direct provider call, classic/CGI, history-card callback outside a turn has none). On a loop thread `wait_ui` raises; use `await ...wait_ui_async(...)`.
+- Return value is LLM data only; after `send_ui`, return an acknowledgement naming what was sent, not the payload. An empty/None result after UI is ignored by the tool loop.
+- A page handler must be `def`, not `async def` (Match.resolve calls it synchronously); a handler that needs an awaitable uses the blocking bridge (`visible_names_blocking`), and the bridge must carry `propagate=(Exception,)`.
+- `ctx.slot` is page-level; inside an island use `scope.signal(...)`. A slot needs a `source=` reference in the page tree before a direct write has a target; a slot with no view accepts nodes only; a list slot seeds with `append` and clears via tracking row ids + `remove` (no empty-list `set`).
+- `h.island` is only valid during a page draw; from a handler use `ctx.island(...)`. Island components are synchronous and return a node.
+- A keyed row is add/move/remove, never rewritten in place (put edit flags in the key); `ctx.go(...)` redraws the page, not a layout island — also refresh the region's signal.
+- The catalog and index are built at startup: restart after editing skills unless `filewatch` is enabled; extension code always needs a restart. A failed hot reload keeps the previous skill version.
+- Enable exactly one provider (`skills_tree` or `skills`); `cgi` must be enabled before the provider. Format extension only registers the format, never edits a provider.
+- A permission extension that fails to load leaves the catalog open ("no handler = all visible") — register `skill.filter` first, deny while unloaded, and use `api.require(...)` for the source; never let a broken store remove the handler.
+- A lazily-resolved dependency that a page reads must be warmed in `api.app.startup(...)`; otherwise the first draw shows "not loaded".
+- Extension modules are imported as `reflux_ext_<name>`; import siblings relatively. Do not add a process-wide app pointer or module-level cross-extension state.
+- `App` / `build_app` has no compatibility layer for FastAPI, SSE, `/ext/call`, or `/admin/push`. Old blocks are migrated once by `reskill-migrate`, never rendered forever.
+- Edits to `README.md`/`README.zh-CN.md`, `docs/*.md`/`docs/*.zh-CN.md`, `docs/PLAN.md`/`docs/PLAN.zh-CN.md`, and ADRs are paired: update both languages in the same change; `docs/PLAN.md` and `docs/PLAN.zh-CN.md` are a checked ledger (every checkbox and count matches).
+- Never hand-edit generated SDKs or depend on reflux internals: reSKILL consumes reflux as an editable path source, so an upstream API change arrives without a version bump; if the suite goes red in an untouched file, check upstream first and record the port in `docs/PLAN.md`.
+- A fresh deployment with `[extension.skill_rbac] admin_users = []` denies every skill; that is intentional. A test app can use `build_app(auth=False)` or `tests/harness.py` (`fresh_app()` + `register(app, name, config=...)`).
+
+## 12. Tools, tests and docs
+
+```
+cd ~/world/reSKILL && uv sync
+env -u PYTHONPATH uv run python -m unittest discover -s tests -t .   # whole suite; no browser
+env -u PYTHONPATH uv run reskill --port 8000                          # serve the app
+cd examples/demo && uv run reskill --port 8000                       # examples/demo (library + project)
+uv run reskill-skill export skills/orders --output dist/orders      # export Python skill as classic
+uv run reskill-migrate --dsn postgresql:///skillforge --sqlite .reskill/channels.sqlite3 --dry-run
+python3 tools/gate_cards.py        # skill table/chart/image cards, real browser
+python3 tools/gate_chat_error.py   # failed turn error bubble and log record
+python3 tools/gate_live_model.py   # real engine through the page (fake OpenAI SSE server, 5 checks)
+python3 tools/gate_login_modal.py  # login modal layer: geometry, mask, dismiss, token marker
+python3 tools/gate_settings.py     # /settings page: fields, colour panel, uplink, no console errors
+```
+
+Tests worth knowing: `tests/test_skills.py`, `tests/test_skills_tree.py`, `tests/test_skills_cgi.py`, `tests/test_skill_runtime.py`, `tests/test_skill_reload.py`, `tests/test_filewatch.py`, `tests/test_views.py`, `tests/test_cards.py`, `tests/test_extensions.py`, `tests/test_layout.py`, `tests/test_channel.py`, `tests/test_auth.py`, `tests/test_auth_sso.py`, `tests/test_rbac.py`, `tests/test_rbac_sql.py`, `tests/test_skill_rbac.py`, `tests/test_memory_pg.py`, `tests/test_migration*.py`. Browser gates use reflux's `reflux.testing.cdp`.
+
+Files worth knowing: `src/reskill/app.py` (`build_app`), `src/reskill/ext/api.py` (`ReskillAPI`), `src/reskill/ext/loader.py` (roots + policy), `src/reskill/ext/regions.py` (`AREAS`), `src/reskill/hooks.py` (`AppHook`, `FileChange`), `src/reskill/skills/` (`python.py`, `classic.py`, `provider.py`, `context.py`, `runtime.py`, `access.py`, `rbac.py`, `reload.py`, `export.py`), `src/reskill/extensions/` (built-ins), `src/reskill/chat.py`, `src/reskill/model.py`, `src/reskill/channel.py`, `src/reskill/cards.py`, `src/reskill/view_adapter.py`, `src/reskill/ingress.py`, `src/reskill/masks.py`, `src/reskill/migrate.py`, `src/reskill/core/` (agent engine, config, ext contracts), `examples/demo/`, `tools/`, `docs/python-skills.md`, `docs/php-skills.md`, `docs/DESIGN.md`, `docs/PLAN.md`, `docs/DEPLOY.md`, `docs/skill-permissions.md`, `docs/skill-rbac.md`, `docs/adr/`.
+
+Read next: `../reflux/llms.txt` for pages, slots, `Context`, signals, islands, auth, wire builders; `../fluxen/llms.txt` for nodes, components, looms, tiles, panels, pickers and style.

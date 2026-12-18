@@ -6,6 +6,8 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 
 它不保留 FastAPI，不提供 OpenAI 兼容 API，也不维护第二套前端。浏览器协议、认证、会话入口和 UI 输出都归 reSKILL 自己的 reflux 应用。
 
+给 AI 编写者的技能与扩展说明：[llms.txt](llms.txt)（English）/ [llms.zh-CN.md](llms.zh-CN.md)（中文）。
+
 当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 认证与移植的 `memory_pg` 扩展已落地；功能已经改为扩展：包内 built-in `chat`（页面、island、uplink）、`channel`（持久化会话侧栏）、`layout`（shell 与导航）、`auth`（login seam）、`cgi`（CGI/PHP 格式）、`skills_tree`（树形技能 provider）、`filewatch`（可选的开发者文件变化监听）、`memory_pg`（可选 PostgreSQL 记忆）、`skill_rbac`（RBAC 策略与 `/skill-rbac` 页面）、`rbac_sql`（SQLite 角色源）和 `settings`（页面选项设置）。扁平的 `skills` provider 仍作为替代保留。channel 默认使用本地 SQLite，PostgreSQL 是显式选择。`tests/test_memory_pg.py` 对着一次性本地 PostgreSQL 集群跑集成测试。本文与 `docs/DESIGN.zh-CN.md`、`docs/PLAN.zh-CN.md`、`docs/adr/` 是后续实现的依据。
 
 ## 定位

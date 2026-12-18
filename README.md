@@ -6,6 +6,8 @@ reSKILL is an agent application on reflux: pages, routing, devices, connections,
 
 It keeps no FastAPI, exposes no OpenAI-compatible API, and maintains no second frontend. The browser protocol, authentication, session entry, and UI output all belong to reSKILL's own reflux application.
 
+Skill and extension guide for AI authors: [llms.txt](llms.txt) (English) / [llms.zh-CN.md](llms.zh-CN.md) (Chinese).
+
 Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2 authentication and the ported `memory_pg` extension have landed; features are now extensions: packaged built-ins `chat` (page, island, uplink), `channel` (persisted conversation sidebar), `layout` (shell and nav), `auth` (login seam), `cgi` (CGI/PHP format), `skills_tree` (hierarchical skill provider), `filewatch` (opt-in developer file-change watcher), `memory_pg` (optional PostgreSQL memory), `skill_rbac` (RBAC policy and `/skill-rbac` page), `rbac_sql` (SQLite role source), and `settings` (page-options editor). The flat `skills` provider remains available as an alternative. The channel store is local SQLite by default; PostgreSQL is an explicit backend choice. `tests/test_memory_pg.py` runs against a throwaway local PostgreSQL cluster. This document, together with `docs/DESIGN.md`, `docs/PLAN.md`, and `docs/adr/`, is the basis for further implementation.
 
 ## Position
