@@ -52,13 +52,12 @@ def table_node(card: dict[str, Any], *, id: str | None = None) -> Any:
     return h.frame(h.text(str(title)), table, grid={"gap": "4px"}, id=id)
 
 
-def chart_node(card: dict[str, Any], *, id: str | None = None) -> Any:
-    """The g2chart addon with the card's spec as its data."""
+def chart_node(card: dict[str, Any]) -> Any:
+    """The g2chart addon with the card's spec as its data (`addon` has no `id` field on the wire)."""
     return h.addon(
         url=CHART_URL,
         data=card.get("spec") or {},
         options={"height": str(card.get("height") or "260px")},
-        id=id,
     )
 
 
@@ -108,7 +107,7 @@ def card_node(card: dict[str, Any], *, id: str | None = None, ctx: Any = None) -
     if kind == "table":
         return table_node(card, id=id)
     if kind == "chart":
-        return chart_node(card, id=id)
+        return chart_node(card)
     if kind == "image":
         return image_node(card, id=id)
     if kind == "form":
