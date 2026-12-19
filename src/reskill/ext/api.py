@@ -71,9 +71,17 @@ class ReskillAPI(ExtensionAPI):
         *,
         title: str | None = None,
         auth: bool = False,
+        pure: bool | dict[str, Any] | None = None,
     ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-        """Declare a page at `path`; `auth` gates it when this app has authentication on."""
-        return self.app.page(path, title=title, auth=self.auth and auth)
+        """Declare a page at `path`; `auth` gates it, `pure` marks its structure frame cacheable.
+
+        `pure` is passed through verbatim to reflux's route meta (`True` or a policy dict such as
+        `{"query": True, "mod": 100}`); see `docs/ideas/static-materializer.md` for the contract.
+        """
+        meta: dict[str, Any] = {"title": title, "auth": self.auth and auth}
+        if pure is not None:
+            meta["pure"] = pure
+        return self.app.page(path, **meta)
 
     def island(self, name: Any = None) -> Any:
         """Declare an island — `@api.island`, `@api.island()` or `@api.island("name")`."""

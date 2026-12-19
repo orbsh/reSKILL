@@ -11,7 +11,7 @@ from reskill.chat import composer, on_disconnect, on_send, on_stop, page
 
 def register(api) -> None:
     api.island()(composer)
-    api.page("/chat", title="对话", auth=True)(page)
+    api.page("/chat", title="对话", auth=True, pure=True)(page)
     api.uplink("chat.send", auth=True)(on_send)
     api.uplink("chat.stop", auth=True)(on_stop)
     api.uplink("disconnect", slot=False)(on_disconnect)

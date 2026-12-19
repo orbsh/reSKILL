@@ -256,15 +256,6 @@ def _entries(ctx: Context, selected: str) -> list[tuple[str, tuple[str, str, boo
     return rows
 
 
-def _anonymous(ctx: Context) -> Accrete:
-    return h.frame(
-        h.text("历史对话", variant="heading-2"),
-        h.text("登录后查看历史", variant="muted"),
-        id="channel-sidebar",
-        grid={"gap": "8px", "height": "100%"},
-    )
-
-
 def _refresh(ctx: Context) -> None:
     """Refresh the shell's channel signal after a store change."""
     signal = ctx.data.get("channel_list_signal")
@@ -275,20 +266,20 @@ def _refresh(ctx: Context) -> None:
 def sidebar(scope: Any) -> Accrete:
     """The left history list, bound to a keyed signal in the island's scope.
 
-    The signal is the list; `h.tiles(source=scope / "channels")` renders it. A click updates the
-    selected id and then writes the new list to the signal, so the server sends the row diff instead
-    of rebuilding the shell. The value lives on the server for this connection (in `ctx.data`).
+    The tree is the same for anonymous and signed-in users: the action button, hint and list are
+    slots, and their per-connection seeds (button, hint, rows) are written during the shell draw.
+    Reflux buffers those shell writes and emits them as a seed frame after the structure frame, so
+    the cached `pure` structure frame stays identical across users. `h.tiles(source=scope /
+    "channels")` renders the rows; the value lives on the server for this connection (in `ctx.data`).
     """
     ctx = scope.ctx
-    if store is None or not ctx.user:
-        return _anonymous(ctx)
-
-    current = store.ensure(ctx.user)
-    selected = ctx.data.get("channel_id")
-    known = {channel.id for channel in store.list(ctx.user)}
-    if not isinstance(selected, str) or not selected or selected not in known:
-        selected = current.id
-        ctx.data["channel_id"] = selected
+    if store is not None and ctx.user:
+        current = store.ensure(ctx.user)
+        selected = ctx.data.get("channel_id")
+        known = {channel.id for channel in store.list(ctx.user)}
+        if not isinstance(selected, str) or not selected or selected not in known:
+            selected = current.id
+            ctx.data["channel_id"] = selected
 
     channels = signals.Signal([])
     ctx.data["channel_list_signal"] = channels
@@ -304,27 +295,35 @@ def sidebar(scope: Any) -> Accrete:
         _new(ctx)
         refresh()
 
+    actions_name = (scope / "channel-actions").name
+    hint_name = (scope / "channel-hint").name
     channels.keyed(
         lambda item, row_id: ctx.name_landings(
             _row(ctx, item, row_id, open_channel, refresh), path="layout"
         )
     ).bind(scope / "channels")
 
-    rows = _entries(ctx, selected)
-    if channels.value != rows:
-        channels.value = rows
-
-    return h.frame(
-        h.text("历史对话", variant="heading-2"),
-        h.loom(
+    if store is not None and ctx.user:
+        actions = h.loom(
             h.button("＋ 新对话"),
             sink=lambda _value: new_channel(),
             submit=["button"],
             id="channel-new",
-        ),
+        )
+        ctx.slot(actions_name).set(ctx.name_landings(actions, path="layout"))
+        rows = _entries(ctx, str(ctx.data.get("channel_id") or ""))
+        if channels.value != rows:
+            channels.value = rows
+    else:
+        ctx.slot(hint_name).set(h.text("登录后查看历史", variant="muted"))
+
+    return h.frame(
+        h.text("历史对话", variant="heading-2"),
+        h.frame(source=scope / "channel-actions", id="channel-actions"),
+        h.text(source=scope / "channel-hint", variant="muted", id="channel-hint"),
         h.tiles(source=scope / "channels", id="channel-list"),
         id="channel-sidebar",
-        grid={"grid-template-rows": "auto auto 1fr", "gap": "6px", "height": "100%"},
+        grid={"grid-template-rows": "auto auto auto 1fr", "gap": "6px", "height": "100%"},
     )
 
 

@@ -118,9 +118,14 @@ def _header(ctx: Context) -> tuple[Accrete, Accrete | None]:
 
 
 async def shell(ctx: Context) -> Accrete:
-    """The frame around every page: a three-zone header, three body columns, empty regions collapsed."""
-    # Settings owns the page-options slot, not the shell. Seed it before the shell frame is built so
-    # its members reach the client before the tree that reads them.
+    """The frame around every page: a three-zone header, three body columns, empty regions collapsed.
+
+    The shell is drawn with the same tree for every user. Shell-buffered slot writes (page options,
+    the channel list) are emitted by reflux as seed frames after the structure frame, so they never
+    make a `pure` structure frame differ between users.
+    """
+    # Settings owns the page-options slot, not the shell. Seed it here so its first write is
+    # buffered with the shell draw and reflux emits it as a seed frame right after the structure.
     try:
         from reskill.extensions.settings.page import seed
 
