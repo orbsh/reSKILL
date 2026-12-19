@@ -13,6 +13,7 @@ from typing import Any
 import structlog
 from reflux.application import create_app
 
+from .core.config import settings as default_settings
 from .ext.loader import load_extensions
 from .hooks import AppHook
 from .ingress import ingress
@@ -22,13 +23,22 @@ __all__ = ["build_app"]
 log = structlog.get_logger(__name__)
 
 
-def build_app(*, auth: bool = True, auth_flow: Any = None):
+def build_app(*, auth: bool = True, auth_flow: Any = None, settings: Any = None):
     """A fresh app; the deployment holds one, tests ask for as many as they need.
 
     `auth=False` is the test/anonymous switch: pages and uplinks lose their gate and no login seam is
-    registered. A real deployment keeps it true.
+    registered. A real deployment keeps it true. `[reflux]` in the deployment config selects the
+    reflux deployment mode (`dynamic` or `hybrid`).
     """
-    app = create_app(hooks_cls=AppHook)
+    settings = default_settings if settings is None else settings
+    reflux = settings.reflux
+    app = create_app(
+        hooks_cls=AppHook,
+        mode=reflux.mode,
+        cache_dir=reflux.cache_dir,
+        audit_interval=reflux.audit_interval,
+        audit_disable_after=reflux.audit_disable_after,
+    )
     # The one route reSKILL owns itself: a subprocess skill's node writes (DESIGN §8). It is not a
     # public surface — the token is generated per app, and only a runner that was handed it can write.
     app.mount("/internal/views", ingress.route)

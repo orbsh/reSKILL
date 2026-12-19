@@ -133,8 +133,22 @@ class PostgresConfig(BaseModel):
         )
 
 
+class RefluxConfig(BaseModel):
+    """reflux 部署配置（快照缓存模式与审计）"""
+
+    model_config = SettingsConfigDict(extra="ignore")
+
+    # dynamic = 纯 WebSocket；hybrid = 可缓存路由先走 HTTP 结构帧再 WebSocket 接上。
+    # static 需要无认证且所有路由 pure，reSKILL 有登录链，故不在可选范围内。
+    mode: Literal["dynamic", "hybrid"] = "dynamic"
+    cache_dir: str | None = None
+    audit_interval: float = 300.0
+    audit_disable_after: int = 3
+
+
 class ServerConfig(BaseModel):
     """服务器配置"""
+
     host: str = "0.0.0.0"
     port: int = 8000
     push_url: str | None = None  # 推送接口地址，用于注入到脚本进程
@@ -227,6 +241,7 @@ class Settings(BaseSettings):
     auth: AuthConfig = Field(default_factory=AuthConfig)
     memory: MemoryConfig = Field(default_factory=MemoryConfig)
     extensions: ExtensionsConfig = Field(default_factory=ExtensionsConfig)
+    reflux: RefluxConfig = Field(default_factory=RefluxConfig)
     extension: dict[str, dict[str, Any]] = Field(default_factory=dict)
     """Per-extension settings: ``[extension.<name>]`` in the main config."""
 
