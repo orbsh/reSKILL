@@ -7,6 +7,7 @@ import unittest
 from types import SimpleNamespace
 
 from reskill.core.events import (
+    ReasoningContentDeltaEvent,
     RunCompletedEvent,
     RunContentEvent,
     ToolCallCompletedEvent,
@@ -74,6 +75,14 @@ class TestReskillModel(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(items[0], "先")
         self.assertEqual(items[-1], "后")
+
+    async def test_reasoning_deltas_are_forwarded_apart_from_the_answer(self) -> None:
+        think = ReasoningContentDeltaEvent("想")
+        agent = FakeAgent(think, RunContentEvent("答"))
+        model = ReskillModel(factory=lambda **kwargs: agent, include_history=False)
+        items = [item async for item in model.reply([Turn("user", "hi")])]
+        self.assertIs(items[0], think)
+        self.assertEqual(items[1], "答")
 
     async def test_context_metadata_reaches_the_agent_and_the_runtime(self) -> None:
         """`context.metadata` is a round: what it adds goes to the agent and to `ctx.access_token`."""

@@ -21,7 +21,7 @@ from reflux.slots import Slot
 
 from .cards import card_node
 from .channel import ChannelMessage, ChannelStore
-from .core.events import ToolCallCompletedEvent, ToolCallStartedEvent
+from .core.events import ReasoningContentDeltaEvent, ToolCallCompletedEvent, ToolCallStartedEvent
 from .ingress import ingress
 from .model import ReskillModel, Turn
 from .skill_runtime import ChatSkillRuntime
@@ -90,6 +90,8 @@ class Chat:
     # Cards this turn's skill drew (`show_table`/`show_chart`): their data rides into the message so
     # history redraws them; the nodes themselves are never stored.
     cards: list[dict[str, Any]] = field(default_factory=list)
+    # The model's thinking for the current turn, kept out of the answer text and stored as a views row.
+    thinking: str = ""
 
     def record(self, role: str, text: str, views: str = "") -> Turn:
         turn = Turn(role, text, views)
@@ -249,6 +251,15 @@ def _tool_row(seq: int, index: int) -> str:
     return f"tool-{seq}-{index}"
 
 
+def _thinking_row(seq: int) -> str:
+    return f"thinking-{seq}"
+
+
+def _thinking_node(source: Any, *, id: str | None = None) -> Accrete:
+    """The model's thinking: explanatory text in the small muted face (`text-sm`, grey)."""
+    return h.text(source=source, format="md", variant="muted", classes="text-sm", id=id)
+
+
 def _tool_node(data: dict[str, Any], row_id: str) -> Accrete:
     """One status row from the stored shape: `running`, `ok`, or `error`."""
     state = str(data.get("state") or "running")
@@ -278,12 +289,13 @@ def _tool_data(tool: Any, state: str) -> dict[str, Any]:
 
 
 def _views_json(chat: Chat, calls: list[dict[str, Any]]) -> str:
-    """What the message keeps: finished tool calls, then the cards the skill drew.
+    """What the message keeps: the model's thinking, finished tool calls, then the cards the skill drew.
 
     A card is data (`kind` plus what that kind needs), so history redraws it with the running build.
     """
     finished = [call for call in calls if call.get("state") != "running"]
-    rows = finished + list(chat.cards)
+    thinking = [{"kind": "thinking", "text": chat.thinking}] if chat.thinking else []
+    rows = thinking + finished + list(chat.cards)
     return json.dumps(rows, ensure_ascii=False) if rows else ""
 
 
@@ -301,7 +313,9 @@ def _history_views(item: Any, row_id: str, *, ctx: Any = None) -> Accrete | None
     for index, row in enumerate(rows):
         if not isinstance(row, dict):
             continue
-        if row.get("kind"):
+        if row.get("kind") == "thinking":
+            nodes.append(_thinking_node(str(row.get("text") or ""), id=f"{row_id}-thinking-{index}"))
+        elif row.get("kind"):
             card = card_node(row, id=f"{row_id}-card-{index}", ctx=ctx)
             if card is not None:
                 nodes.append(card)
@@ -422,6 +436,7 @@ async def send(ctx: Context, chat: Chat, text: str) -> None:
     chat.seq += 1
     seq = chat.seq
     chat.cards = []
+    chat.thinking = ""
     chat.record("user", text)
     _save(ctx, chat, "user", text)
     context = list(chat.turns)
@@ -486,10 +501,24 @@ async def stream(
     failure: Exception | None = None
     views = ctx.slot(f"reply.{seq}.views")
     calls: list[dict[str, Any]] = []
+    thinking: list[str] = []
+    thinking_slot = ctx.slot(f"reply.{seq}.thinking")
+    thinking_started = False
     try:
         async for item in chat.model.reply(context):
             if chat.stop.is_set():
                 break
+            if isinstance(item, ReasoningContentDeltaEvent):
+                piece = item.reasoning_content
+                if not piece:
+                    continue
+                if not thinking_started:
+                    thinking_started = True
+                    thinking_slot.set(h.text(""))
+                    views.append(_thinking_node(thinking_slot, id=_thinking_row(seq)))
+                thinking.append(piece)
+                thinking_slot.patch(TEXT_VALUE, piece, op="append")
+                continue
             if isinstance(item, ToolCallStartedEvent):
                 calls.append(_tool_data(item.tool, "running"))
                 views.append(_tool_node(calls[-1], _tool_row(seq, len(calls) - 1)))
@@ -516,6 +545,7 @@ async def stream(
         failure = exc
     finally:
         chat.busy = False
+        chat.thinking = "".join(thinking)
         ingress.unbind(ctx.user or "", session_id_for(ctx), seq)
 
     slots = ctx.slot

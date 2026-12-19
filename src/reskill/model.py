@@ -16,7 +16,12 @@ from .core.config import AgentConfig, LLMConfig
 from .core.config import settings as core_settings
 from .core.context import AgentContext
 from .core.engine import create_agent
-from .core.events import RunContentEvent, ToolCallCompletedEvent, ToolCallStartedEvent
+from .core.events import (
+    ReasoningContentDeltaEvent,
+    RunContentEvent,
+    ToolCallCompletedEvent,
+    ToolCallStartedEvent,
+)
 
 __all__ = ["ReskillModel", "Turn"]
 
@@ -90,11 +95,13 @@ class ReskillModel:
         self.runtime = runtime
 
     async def reply(self, context: list[Turn]) -> AsyncIterator[Any]:
-        """Yield assistant text chunks, and tool-call events between them.
+        """Yield assistant text chunks, thinking deltas, and tool-call events between them.
 
         The tool events carry the same objects the engine built (`tool_name`, `tool_args`, `result`,
-        `is_error`); the chat page renders them as status rows. Handing them over as objects rather
-        than pre-made nodes keeps this layer ignorant of the UI.
+        `is_error`); the chat page renders them as status rows. A `ReasoningContentDeltaEvent` is the
+        model's own thinking, kept apart from the answer text so the page can style and store it on
+        its own. Handing the events over as objects rather than pre-made nodes keeps this layer
+        ignorant of the UI.
         """
         if not context or context[-1].role != "user":
             return
@@ -143,5 +150,7 @@ class ReskillModel:
         async for event in stream:
             if isinstance(event, RunContentEvent) and event.content:
                 yield event.content
+            elif isinstance(event, ReasoningContentDeltaEvent) and event.reasoning_content:
+                yield event
             elif isinstance(event, (ToolCallStartedEvent, ToolCallCompletedEvent)):
                 yield event

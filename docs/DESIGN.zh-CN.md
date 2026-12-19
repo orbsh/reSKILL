@@ -173,7 +173,7 @@ async def reply(ctx, chat, text):
 
 - agent 不知道 reflux，也不 import 任何 `reskill` 模块。
 - 事件到节点的映射在 `reskill/chat/`，不在 core。
-- 流式文本用 `patch` / `append` 追加；工具调用作为独立状态节点，不拼进 assistant 文本。
+- 流式文本用 `patch` / `append` 追加；模型的思考（`ReasoningContentDeltaEvent`）和工具调用都是独立的 views 行——思考画成小号灰字——都不拼进 assistant 文本。
 - 停止请求取消当前 `asyncio.Task`，与 reflux 示例聊天页的单飞机制一致。
 - 消息列表是一个 `tiles`（变体 `chat`：`box ac-stretch gap scrolly`），所以它是可滚动、跟随尾部的流；行带 `selector` `user` 或 `assistant`，tiles 的两个 item 壳把发送方画成靠右的 primary 绿色边框气泡、接收方画成靠左的白色卡片。图片保住宽高比：商品卡片不写死高度，样式表对写了高度的图片也加 `object-fit: contain`。
 - 错误在聊天页显示为错误气泡，并保留可重试状态；未处理异常写结构化日志。
@@ -234,7 +234,7 @@ async def login(ctx, credentials, mode):
 
 - 会话：沿用已搬入的 session 表与 `SessionBinding`。
 - 消息：user/assistant 文本与 turn 元数据。
-- 视图：每条 channel 消息带一个 `views` 信封（JSON 行：工具调用状态或卡片数据）；历史从这份数据重建节点，不存节点。
+- 视图：每条 channel 消息带一个 `views` 信封（JSON 行：模型的思考、工具调用状态或卡片数据）；历史从这份数据重建节点，不存节点。
 - 旧 block：由 `reskill-migrate` 一次性转换；旧列保留只读，迁移后不再写。
 - 记忆：`memory_pg` 位于 `reskill/extensions/memory_pg`（原样搬入的存储代码，加上 `memory.open`、`memory.task.gate` 与 `llm.tools` hook）；配置默认取 `[memory]`/`[postgres]`，`[extension.memory_pg]` 可覆盖，含 `dsn`。
 - 历史：`history` 扩展的 create/list/rename/delete 等在页面 handler 内直接派发，不经过 `/ext/call`。

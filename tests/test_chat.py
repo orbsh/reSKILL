@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import unittest
+
+from reflux.sdk import dump
 
 from reskill import chat
 from reskill.app import build_app
-from reskill.model import ReskillModel
+from reskill.core.events import ReasoningContentDeltaEvent
+from reskill.model import ReskillModel, Turn
 from tests.fakes import FakeDevice, all_ids, all_texts, run_sync
 
 
@@ -112,6 +116,50 @@ class TestChatPage(unittest.TestCase):
         self.assertFalse(state.busy)
         self.assertEqual(model.contexts[0][-1].text, "hi")
         self.assertIn("2 轮", state.status())
+
+    def test_the_thinking_part_is_small_muted_text_and_not_answer_text(self) -> None:
+        """The model's thinking rides the views envelope as `kind: thinking`, styled small + muted."""
+        model = FakeModel([ReasoningContentDeltaEvent("先想"), ReasoningContentDeltaEvent("一下"), "hel", "lo"])
+        chat.settings.model_factory = lambda ctx: model
+        app = build_app(auth=False)
+        device = FakeDevice(path="/chat", app=app)
+        run_sync(app._draw(device))
+        ctx = app.context(device)
+        state = chat.state(ctx)
+
+        async def scenario() -> None:
+            await chat.send(ctx, state, "hi")
+            await state.task
+
+        run_sync(scenario())
+        self.assertEqual(state.turns[-1].text, "hello")
+        rows = json.loads(state.turns[-1].views)
+        self.assertEqual(rows[0], {"kind": "thinking", "text": "先想一下"})
+
+        ops = [op for frame in device.frames for op in frame]
+        node = next(
+            op["data"]
+            for op in ops
+            if op.get("action") == "append"
+            and op.get("slot") == "reply.1.views"
+            and isinstance(op.get("data"), dict)
+            and op["data"].get("id") == "thinking-1"
+        )
+        self.assertEqual(node["attrs"]["class"], ["rx-muted", "text-sm"])
+        self.assertEqual(node["source"]["slot"], "reply.1.thinking")
+        chunks = [
+            op["value"]
+            for op in ops
+            if op.get("action") == "patch" and op.get("slot") == "reply.1.thinking"
+        ]
+        self.assertEqual("".join(chunks), "先想一下")
+
+        # History rebuilds the same small muted text from the stored row.
+        stored = chat._message_node(Turn("assistant", "hello", state.turns[-1].views), "a-1")
+        text = json.dumps(dump(stored), ensure_ascii=False)
+        self.assertIn("先想一下", text)
+        self.assertIn("rx-muted", text)
+        self.assertIn("text-sm", text)
 
     def test_an_empty_message_is_refused(self) -> None:
         app = build_app(auth=False)

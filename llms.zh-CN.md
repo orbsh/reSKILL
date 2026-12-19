@@ -279,7 +279,7 @@ reSKILL 的点与 reflux 的同一棵树（`src/reskill/hooks.py`，类 `AppHook
 
 ## 9. agent 回合、记忆与认证
 
-- `reskill/model.py` 的 `ReskillModel.reply(context)` 是通向 agent 引擎的唯一缝：构造提示（仅在没有记忆处理器拥有历史时附上滚动转录），用**连接**的 ctx 把 `context.metadata` 派发进一个新 dict，为子进程技能算出 `base_url`，构造 `AgentContext`，并消费 `LLMAgent.arun()`——它是返回事件生成器的协程，必须先 `await` 再 `async for`。`RunContentEvent` 块变成助手文本；`ToolCallStartedEvent`/`ToolCallCompletedEvent` 变成工具状态行；失败以错误卡片收尾并写一条 `chat.turn.failed` 日志；手动停止写 `chat.turn.stopped`。
+- `reskill/model.py` 的 `ReskillModel.reply(context)` 是通向 agent 引擎的唯一缝：构造提示（仅在没有记忆处理器拥有历史时附上滚动转录），用**连接**的 ctx 把 `context.metadata` 派发进一个新 dict，为子进程技能算出 `base_url`，构造 `AgentContext`，并消费 `LLMAgent.arun()`——它是返回事件生成器的协程，必须先 `await` 再 `async for`。`RunContentEvent` 块变成助手文本；`ReasoningContentDeltaEvent` 在 views 槽里变成一行小号灰字的思考文本（不混进答案文本，按 `{"kind":"thinking","text":…}` 存储）；`ToolCallStartedEvent`/`ToolCallCompletedEvent` 变成工具状态行；失败以错误卡片收尾并写一条 `chat.turn.failed` 日志；手动停止写 `chat.turn.stopped`。
 - `memory_pg` 是挂在 `memory.open`、`memory.task.gate`、`llm.tools` 后的可选扩展，代码在 `src/reskill/extensions/memory_pg/`；启用需 `memory_pg` + `[memory] enabled = true` 并 `uv sync --extra memory-pg`。没有它对话就是普通历史。
 - **认证有三种模式，前两种可同时启用**（`auth` = 表单 → 外部验证器 → 浏览器保管的 token；`auth_sso` = 嵌入站点已设置的 cookie，握手时读取并按同一账号服务经 `TokenConfig` 验证；`mode="dev"` = 这条连接在握手时就是某个静态身份，没有门）。登录缝归 auth 扩展；只有 `api.login(...)` 会安装它。`[extensions] enabled` 里的顺序决定胜者（后来者覆盖前者）。连接期方法回答的是身份；技能能看到的凭证是**投影**，每回合由 `context.metadata` 写入（`access_token`），Python 技能读 `self.ctx.access_token`，classic 技能读 `CONTEXT_METADATA_ACCESS_TOKEN`。未验证的 cookie 不是凭证：`auth_sso` 只在 `ctx.user` 有值时复制。匿名连接：`ctx.user` 为 None，内置策略会把所有技能都藏起来。
 

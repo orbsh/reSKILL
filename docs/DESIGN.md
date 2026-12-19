@@ -173,7 +173,7 @@ Principles:
 
 - The agent knows nothing about reflux and imports no `reskill` module.
 - The event-to-node mapping lives in `reskill/chat/`, not in core.
-- Streaming text is appended with `patch` / `append`; tool calls are independent state nodes and are never spliced into assistant text.
+- Streaming text is appended with `patch` / `append`; the model's thinking (`ReasoningContentDeltaEvent`) and tool calls are independent views rows — thinking draws as small muted text — and none of them is spliced into assistant text.
 - A stop request cancels the current `asyncio.Task`, matching the single-flight behavior of the reflux example chat page.
 - The message list is one `tiles` (variant `chat`: `box ac-stretch gap scrolly`), so it is a scrolling stream whose tail stays in view; rows carry `selector` `user` or `assistant`, and the tiles' two item shells draw the person's row as a right-aligned primary-bordered bubble and the assistant's row as a left-aligned white box. Images keep their aspect ratio: product cards do not pin a height, and the stylesheet keeps `object-fit: contain` for images that do.
 - Errors are shown as an error bubble on the chat page and leave a retryable state; unhandled exceptions are written to structured logs.
@@ -234,7 +234,7 @@ Cards are the views worth keeping. A skill draws one with `show_table(fields, ro
 
 - Sessions: reuse the migrated session tables and `SessionBinding`.
 - Messages: user/assistant text and turn metadata.
-- Views: each channel message carries a `views` envelope (JSON rows: tool-call status or card data); history rebuilds nodes from that data instead of storing nodes.
+- Views: each channel message carries a `views` envelope (JSON rows: the model's thinking, tool-call status, or card data); history rebuilds nodes from that data instead of storing nodes.
 - Old blocks: converted once by `reskill-migrate`; the old columns stay read-only and are not written after migration.
 - Memory: `memory_pg` lives in `reskill/extensions/memory_pg` (ported storage code plus `memory.open`, `memory.task.gate`, and `llm.tools` hooks); configuration defaults to `[memory]`/`[postgres]` and `[extension.memory_pg]` overrides it, including `dsn`.
 - History: the `history` extension's create/list/rename/delete operations dispatch directly inside page handlers, not through `/ext/call`.
