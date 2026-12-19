@@ -161,6 +161,17 @@ class TestChatPage(unittest.TestCase):
         self.assertIn("rx-muted", text)
         self.assertIn("text-sm", text)
 
+    def test_tool_rows_draw_small_and_muted(self) -> None:
+        cases = [
+            ({"label": "search · rust", "state": "running"}, [["rx-muted", "text-sm"], ["rx-muted", "text-sm"]]),
+            ({"label": "search · rust", "state": "ok", "brief": "三条"}, [["rx-muted", "text-sm"], ["rx-muted", "text-sm"]]),
+            ({"label": "search · rust", "state": "error", "brief": "boom"}, [["rx-danger", "text-sm"], ["rx-muted", "text-sm"]]),
+        ]
+        for data, expected in cases:
+            node = dump(chat._tool_node(data, "tool-1"))
+            classes = [child["attrs"]["class"] for child in node["children"]]
+            self.assertEqual(classes, expected, data)
+
     def test_an_empty_message_is_refused(self) -> None:
         app = build_app(auth=False)
         device = FakeDevice(path="/chat", app=app)

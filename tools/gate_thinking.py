@@ -18,6 +18,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "src"))
@@ -27,16 +28,25 @@ from reflux.testing.cdp import console_errors, open_page, report  # noqa: E402
 
 from reskill import chat  # noqa: E402
 from reskill.app import build_app  # noqa: E402
-from reskill.core.events import ReasoningContentDeltaEvent  # noqa: E402
+from reskill.core.events import (  # noqa: E402
+    ReasoningContentDeltaEvent,
+    ToolCallCompletedEvent,
+    ToolCallStartedEvent,
+)
 
 
 class Thinker:
-    """A model that thinks first, then answers."""
+    """A model that thinks, calls a skill, and then answers."""
 
     name = "thinker"
 
     async def reply(self, context):
         yield ReasoningContentDeltaEvent("先想一下再回答")
+        tool = SimpleNamespace(tool_name="search", tool_args={"q": "rust"})
+        yield ToolCallStartedEvent(tool=tool)
+        yield ToolCallCompletedEvent(
+            tool=SimpleNamespace(tool_name="search", tool_args={"q": "rust"}, result="三条结果", is_error=False)
+        )
         yield "这是答案"
 
 
@@ -86,6 +96,21 @@ def main() -> int:
                 checks.append(("the thinking node carries text-sm + rx-muted", bool(info) and "rx-muted" in info["cls"] and "text-sm" in info["cls"], repr(info)))
                 checks.append(("it draws smaller than the answer", bool(info) and info["size"] != info["ansSize"], repr(info)))
                 checks.append(("it draws muted against the answer", bool(info) and info["color"] != info["ansColor"], repr(info)))
+
+                row = cdp.eval(
+                    "(() => {"
+                    " const el = [...document.querySelectorAll('.text')].find(d => d.textContent.trim() === '✓ search · rust');"
+                    " const answer = document.querySelector('.text.col.markdown:not(.text-sm)');"
+                    " if (!el || !answer) return null;"
+                    " const cs = getComputedStyle(el);"
+                    " const acs = getComputedStyle(answer);"
+                    " return {cls: el.className, size: cs.fontSize, color: cs.color,"
+                    "   ansSize: acs.fontSize, ansColor: acs.color};"
+                    "})()"
+                )
+                checks.append(("the skill action row carries text-sm + rx-muted", bool(row) and "rx-muted" in row["cls"] and "text-sm" in row["cls"], repr(row)))
+                checks.append(("the action row draws smaller than the answer", bool(row) and row["size"] != row["ansSize"], repr(row)))
+                checks.append(("the action row draws muted against the answer", bool(row) and row["color"] != row["ansColor"], repr(row)))
 
                 noise = "<svg> attribute viewBox: Unexpected end of attribute"
                 errors = [error for error in console_errors(cdp) if noise not in error]

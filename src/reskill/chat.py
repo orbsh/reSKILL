@@ -261,20 +261,28 @@ def _thinking_node(source: Any, *, id: str | None = None) -> Accrete:
 
 
 def _tool_node(data: dict[str, Any], row_id: str) -> Accrete:
-    """One status row from the stored shape: `running`, `ok`, or `error`."""
+    """One status row from the stored shape: `running`, `ok`, or `error`.
+
+    The action rows draw in the small muted face (`text-sm`, grey) like the model's thinking; a
+    failed call keeps the danger tone so the error still stands out.
+    """
     state = str(data.get("state") or "running")
     label = str(data.get("label") or "tool")
     if state == "running":
         return h.frame(
-            h.text(f"🔧 {label}", variant="muted"),
-            h.text("调用中…", variant="muted"),
+            h.text(f"🔧 {label}", variant="muted", classes="text-sm"),
+            h.text("调用中…", variant="muted", classes="text-sm"),
             id=row_id,
             variant="tool-row",
         )
     failed = state == "error"
     return h.frame(
-        h.text(f"{'✕' if failed else '✓'} {label}", variant="danger" if failed else None),
-        h.text(str(data.get("brief") or ""), variant="muted"),
+        h.text(
+            f"{'✕' if failed else '✓'} {label}",
+            variant="danger" if failed else "muted",
+            classes="text-sm",
+        ),
+        h.text(str(data.get("brief") or ""), variant="muted", classes="text-sm"),
         id=row_id,
         variant="tool-row",
     )

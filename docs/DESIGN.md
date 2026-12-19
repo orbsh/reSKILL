@@ -173,7 +173,7 @@ Principles:
 
 - The agent knows nothing about reflux and imports no `reskill` module.
 - The event-to-node mapping lives in `reskill/chat/`, not in core.
-- Streaming text is appended with `patch` / `append`; the model's thinking (`ReasoningContentDeltaEvent`) and tool calls are independent views rows — thinking draws as small muted text — and none of them is spliced into assistant text.
+- Streaming text is appended with `patch` / `append`; the model's thinking (`ReasoningContentDeltaEvent`) and tool calls are independent views rows — both draw as small muted text (a failed call keeps `danger`) — and none of them is spliced into assistant text.
 - A stop request cancels the current `asyncio.Task`, matching the single-flight behavior of the reflux example chat page.
 - The message list is one `tiles` (variant `chat`: `box ac-stretch gap scrolly`), so it is a scrolling stream whose tail stays in view; rows carry `selector` `user` or `assistant`, and the tiles' two item shells draw the person's row as a right-aligned primary-bordered bubble and the assistant's row as a left-aligned white box. Images keep their aspect ratio: product cards do not pin a height, and the stylesheet keeps `object-fit: contain` for images that do.
 - Errors are shown as an error bubble on the chat page and leave a retryable state; unhandled exceptions are written to structured logs.
