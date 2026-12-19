@@ -36,6 +36,7 @@ def build_app(*, auth: bool = True, auth_flow: Any = None, settings: Any = None)
         hooks_cls=AppHook,
         mode=reflux.mode,
         cache_dir=reflux.cache_dir,
+        cache_codec=reflux.cache_codec,
         audit_interval=reflux.audit_interval,
         audit_disable_after=reflux.audit_disable_after,
     )

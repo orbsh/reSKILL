@@ -142,6 +142,7 @@ class RefluxConfig(BaseModel):
     # static 需要无认证且所有路由 pure，reSKILL 有登录链，故不在可选范围内。
     mode: Literal["dynamic", "hybrid"] = "dynamic"
     cache_dir: str | None = None
+    cache_codec: Literal["acc", "json"] = "acc"
     audit_interval: float = 300.0
     audit_disable_after: int = 3
 
