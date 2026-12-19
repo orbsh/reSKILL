@@ -45,7 +45,7 @@ def build_app(*, auth: bool = True, auth_flow: Any = None, settings: Any = None)
     app.mount("/internal/views", ingress.route)
     # The app exists first, and the loader hands each extension that same app (ADR 0008 §2.4): what
     # an extension mounts is mounted on the thing that will serve it.
-    infos = load_extensions(app, auth=auth, auth_flow=auth_flow)
+    infos = load_extensions(app, settings=settings, auth=auth, auth_flow=auth_flow)
     log.info(
         "reskill-extensions",
         loaded=[info.name for info in infos if info.status == "loaded"],
