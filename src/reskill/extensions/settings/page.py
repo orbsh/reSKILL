@@ -22,12 +22,13 @@ in three places: the name (the variable name on `:root` after removing `--`) and
 token is one row in the table, not three edits.
 
 **The table is the base section of `@layer semantic`**: core places leaves that the host can replace
-wholesale there, in four blocks, twenty-nine in all — theme (thirteen colour roles and their `--on-*`
+wholesale there, in four blocks, thirty-one in all — theme (thirteen colour roles and their `--on-*`
 foregrounds: `primary`/`on-primary`, `secondary`/`on-secondary`, `accent`/`on-accent`,
 `disabled`/`on-disabled`, `warn`/`on-warn`, `error`/`on-error`, `border-color`), typography
 (`fg`/`bg`, `font-size`/`font-family`, `line-height`, `indent`, `pad`), decoration (`round`/
 `input-round`, `border-width`/`border-style`, `focus-width`, `shadow-opacity`, `blur`), and motion
-(`motion-duration`/`motion-easing`). Derived values (`surface`, `muted-fg`, `wash`, `ring`, `ink`,
+(`motion-duration`/`motion-easing`, plus `frame-fade-duration`/`frame-fade-easing` for the frame
+mount flash). Derived values (`surface`, `muted-fg`, `wash`, `ring`, `ink`,
 `gloss`, `shadow-color`, `shadow-ink`, `pad-sm`/`pad-md`, size steps, `motion-fast`/`motion-slow`) are
 not in the table; they are listed in `DERIVED`.
 
@@ -70,9 +71,10 @@ __all__ = [
 
 CONFIG = "__CONFIG__"  # fluxen's page-options slot; `#main` has no `data-config`, so this is the default name
 
-# core.css's `@layer semantic` base section is the authoritative list: **twenty-nine** leaves the host can
+# core.css's `@layer semantic` base section is the authoritative list: **thirty-one** leaves the host can
 # replace wholesale, in four blocks — theme (13 colour roles / on-colours), typography (`fg`/`bg`, type
-# metrics, whitespace), decoration (radii, border, focus, shadow opacity, blur), motion (duration, easing).
+# metrics, whitespace), decoration (radii, border, focus, shadow opacity, blur), motion (duration, easing,
+# frame mount fade duration and easing).
 # The order is the control order on the page. Computed values live in the derived section and are listed in `DERIVED`.
 TOKENS: dict[str, str] = {
     "primary": "color",
@@ -104,6 +106,8 @@ TOKENS: dict[str, str] = {
     "blur": "length",
     "motion-duration": "duration",
     "motion-easing": "easing",
+    "frame-fade-duration": "duration",
+    "frame-fade-easing": "easing",
 }
 
 DERIVED: dict[str, str] = {
@@ -132,12 +136,12 @@ THEME = [
 ]
 TYPOGRAPHY = ["fg", "bg", "font-size", "font-family", "line-height", "indent", "pad"]
 DECORATION = ["round", "input-round", "border-width", "border-style", "focus-width", "shadow-opacity", "blur"]
-MOTION = ["motion-duration", "motion-easing"]
+MOTION = ["motion-duration", "motion-easing", "frame-fade-duration", "frame-fade-easing"]
 GROUPS: list[tuple[str, str, list[str]]] = [
     ("theme", "主题 · 配色（十三个角色）", THEME),
     ("typography", "排版 · 文字与留白", TYPOGRAPHY),
     ("decoration", "装饰 · 边框、阴影与模糊", DECORATION),
-    ("motion", "动效 · 时长与缓动", MOTION),
+    ("motion", "动效 · 时长、缓动与 frame 挂载闪烁", MOTION),
 ]
 
 LABELS: dict[str, str] = {
@@ -170,6 +174,8 @@ LABELS: dict[str, str] = {
     "blur": "模糊",
     "motion-duration": "动效时长（毫秒）",
     "motion-easing": "缓动曲线",
+    "frame-fade-duration": "frame 挂载闪烁时长（毫秒）",
+    "frame-fade-easing": "frame 挂载闪烁缓动",
 }
 
 CORE: dict[str, str] = {
@@ -202,6 +208,8 @@ CORE: dict[str, str] = {
     "blur": "10",
     "motion-duration": "180",
     "motion-easing": "ease",
+    "frame-fade-duration": "600",
+    "frame-fade-easing": "ease",
 }
 
 KEYWORDS = ("solid", "dashed", "dotted", "double", "none")
@@ -590,8 +598,8 @@ def page(ctx: Context, match) -> Accrete:
     return h.frame(
         h.text("设置", variant="heading-1"),
         h.text(
-            "core.css 的 semantic 层：主题／排版／装饰／动效四块设置（主题十三个颜色角色，排版文字与留白，装饰边框、阴影与模糊，动效时长与缓动）；颜色每个都是一块方片加可复制的 `oklch()` 字面量——"
-            "悬浮展开 L／C／H 三根滑块；其余填数字（字号、行距、缩进、留白、圆角、边框宽、焦点环宽、阴影浓度、模糊、动效时长）、线型、缓动曲线或字体栈。"
+            "core.css 的 semantic 层：主题／排版／装饰／动效四块设置（主题十三个颜色角色，排版文字与留白，装饰边框、阴影与模糊，动效时长与缓动、frame 挂载闪烁时长与缓动）；颜色每个都是一块方片加可复制的 `oklch()` 字面量——"
+            "悬浮展开 L／C／H 三根滑块；其余填数字（字号、行距、缩进、留白、圆角、边框宽、焦点环宽、阴影浓度、模糊、动效时长、frame 挂载闪烁时长）、线型、缓动曲线或字体栈。"
             "存的是 oklch 三元组 `L C H`（亮度 0–1、彩度 0–0.4、色相 0–360）。值一变本机立刻生效，同时上行到服务端记住（ADR 0001）。",
             variant="muted",
         ),

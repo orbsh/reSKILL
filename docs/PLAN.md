@@ -110,6 +110,10 @@ Acceptance: reSKILL imports neither FastAPI nor Starlette; all old HTTP entry po
 
 Acceptance: run one migration against a copy of the production database; old clients being unusable is expected, and no compatibility switch is provided.
 
+## Settings token table follows frame mount fade — 2026-12-19
+
+- [x] reSKILL's settings extension (`extensions/settings/page.py`) follows fluxen `1c187ff`: semantic base 31 leaves, motion group gains `frame-fade-duration` (duration, default 600ms) and `frame-fade-easing` (easing, default ease) with labels/placeholders; `tests/test_settings_page.py` pins both field shapes (28 tests green)
+
 ## Risks and open questions
 
 - If reflux island lifecycles cannot be released reliably, long chat sessions will accumulate cells/views; P0 must prove release first.

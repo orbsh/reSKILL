@@ -110,6 +110,10 @@
 
 验收：在生产库副本上完成一次迁移；旧客户端不可用是预期结果，不提供兼容开关。
 
+## 设置令牌表跟随 frame 挂载闪烁 — 2026-12-19
+
+- [x] reSKILL 设置扩展（`extensions/settings/page.py`）跟随 fluxen `1c187ff`：语义基础 31 叶，动效组新增 `frame-fade-duration`（duration，缺省 600ms）与 `frame-fade-easing`（easing，缺省 ease）及标签/占位；`tests/test_settings_page.py` 钉住两种字段形态（28 例通过）
+
 ## 风险与待定
 
 - reflux island 生命周期若不能可靠释放，聊天长会话会累积 cells/views；P0 必须先证明释放。
