@@ -1,14 +1,18 @@
-"""The chat page: one conversation per connection, streamed from the agent core.
+"""The chat page: conversations per connection, streamed from the agent core.
 
 The page owns layout and slots; the composer is an island so the same form can later be placed in
 a message row without a second state system. Messages are rows in a list slot, appended and patched
-as the agent streams — the same shape reflux's reference chat uses.
+as the agent streams — the same shape reflux's reference chat uses. A connection may hold several
+conversations at once: each channel has its own `Chat`, its own per-turn slots and its own live
+row, so an in-flight turn in one conversation never paints over another's page.
 """
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -26,7 +30,19 @@ from .ingress import ingress
 from .model import ReskillModel, Turn
 from .skill_runtime import ChatSkillRuntime
 
-__all__ = ["Chat", "ChatSettings", "composer", "on_disconnect", "on_send", "on_stop", "page", "settings", "state"]
+__all__ = [
+    "Chat",
+    "ChatSettings",
+    "composer",
+    "discard",
+    "on_disconnect",
+    "on_send",
+    "on_stop",
+    "page",
+    "settings",
+    "slot_key_for",
+    "state",
+]
 
 TEXT_VALUE = "/source/default"
 MAX_CHARS = 4096
@@ -64,6 +80,11 @@ def session_id_for(ctx: Context) -> str:
     return session_id
 
 
+def slot_key_for(session_id: str) -> str:
+    """A short, stable namespace for one conversation's per-turn slots and row ids."""
+    return hashlib.sha1(session_id.encode("utf-8")).hexdigest()[:8]
+
+
 def default_model(ctx: Context) -> ReskillModel:
     """The real model for this connection; tests replace `settings.model_factory`."""
     return ReskillModel(
@@ -77,6 +98,7 @@ class Chat:
     window: int = WINDOW
     delay: float = 0.0
     session_id: str = ""
+    slot_key: str = ""
     user_id: str | None = None
     turns: list[Turn] = field(default_factory=list)
     trimmed: int = 0
@@ -87,6 +109,8 @@ class Chat:
     task: Any = None
     messages: Any = None
     live: Live | None = None
+    # This conversation's status line; only the selected chat writes it to the shared `status` slot.
+    status_text: str = "就绪"
     # Cards this turn's skill drew (`show_table`/`show_chart`): their data rides into the message so
     # history redraws them; the nodes themselves are never stored.
     cards: list[dict[str, Any]] = field(default_factory=list)
@@ -114,8 +138,34 @@ class Live:
     views: Slot
 
 
+_LOCKS_GUARD = threading.Lock()
+
+
+def _connection_lock(ctx: Context, name: str) -> Any:
+    """One reentrant lock per connection and purpose; the guard makes lazy creation atomic."""
+    with _LOCKS_GUARD:
+        lock = ctx.data.get(name)
+        if lock is None:
+            lock = threading.RLock()
+            ctx.data[name] = lock
+        return lock
+
+
+def _chats_lock(ctx: Context) -> Any:
+    return _connection_lock(ctx, "chats_lock")
+
+
+def _chats(ctx: Context) -> dict[str, Chat]:
+    """The conversations this connection has opened, keyed by session id."""
+    chats = ctx.data.get("chats")
+    if not isinstance(chats, dict):
+        chats = {}
+        ctx.data["chats"] = chats
+    return chats
+
+
 def state(ctx: Context) -> Chat:
-    chat = ctx.data.get("chat")
+    """The selected conversation, kept across channel switches until the connection ends."""
     channel_id = ctx.data.get("channel_id")
     if settings.channel_store is not None and ctx.user and not channel_id:
         try:
@@ -125,24 +175,61 @@ def state(ctx: Context) -> Chat:
         except Exception:  # a broken backend must not make the chat unusable
             channel_id = None
     session_id = channel_id if isinstance(channel_id, str) and channel_id else session_id_for(ctx)
-    if chat is None or chat.session_id != session_id:
-        chat = Chat(
-            model=settings.model_factory(ctx),
-            window=settings.window,
-            delay=settings.delay,
-            session_id=session_id,
-            user_id=ctx.user,
-        )
-        if settings.channel_store is not None and ctx.user:
-            try:
-                for message in settings.channel_store.messages(session_id, ctx.user, settings.window):
-                    chat.record(message.role, message.content, message.views)
-            except Exception:
-                chat.turns.clear()
-                chat.total = 0
-            chat.seq = len(chat.turns)
-        ctx.data["chat"] = chat
+    chats = _chats(ctx)
+    with _chats_lock(ctx):
+        chat = chats.get(session_id)
+        if chat is None:
+            chat = Chat(
+                model=settings.model_factory(ctx),
+                window=settings.window,
+                delay=settings.delay,
+                session_id=session_id,
+                slot_key=slot_key_for(session_id),
+                user_id=ctx.user,
+            )
+            if settings.channel_store is not None and ctx.user:
+                try:
+                    for message in settings.channel_store.messages(session_id, ctx.user, settings.window):
+                        chat.record(message.role, message.content, message.views)
+                except Exception:
+                    chat.turns.clear()
+                    chat.total = 0
+                chat.seq = len(chat.turns)
+            chats[session_id] = chat
+    ctx.data["chat"] = chat
     return chat
+
+
+def discard(ctx: Context, session_id: str) -> None:
+    """Forget one conversation's live state and cancel its stream (channel deleted/discarded)."""
+    with _chats_lock(ctx):
+        chats = ctx.data.get("chats")
+        chat = chats.pop(session_id, None) if isinstance(chats, dict) else None
+        if chat is None:
+            legacy = ctx.data.get("chat")
+            if isinstance(legacy, Chat) and legacy.session_id == session_id:
+                chat = legacy
+        if ctx.data.get("chat") is chat:
+            ctx.data.pop("chat", None)
+        if ctx.data.get("messages_chat") == session_id:
+            ctx.data.pop("messages_chat", None)
+    task = getattr(chat, "task", None)
+    if task is not None and not task.done():
+        task.cancel()
+
+
+def _reply_slot(ctx: Context, chat: Chat, seq: int, leaf: str = "") -> Slot:
+    """One per-turn slot of a conversation; the session key keeps two conversations' turns apart."""
+    name = f"reply.{chat.slot_key}.{seq}" + (f".{leaf}" if leaf else "")
+    return ctx.slot(name)
+
+
+def _set_status(ctx: Context, chat: Chat, text: str) -> None:
+    """Remember this conversation's status and show it only while that conversation is selected."""
+    chat.status_text = text
+    if ctx.data.get("chat") is chat:
+        ctx.data["status_shown"] = chat.session_id
+        (ctx.slot / "status").set(h.text(text))
 
 
 def row(*children: Accrete, id: str, selector: str | None = None) -> Accrete:
@@ -182,7 +269,7 @@ def _message_rows(ctx: Context, chat: Chat) -> list[tuple[str, Any]]:
     else:
         rows = _fallback_rows(chat)
     if chat.live is not None:
-        rows.append((f"live-{chat.seq}", chat.live))
+        rows.append((f"live-{chat.slot_key or chat.session_id}-{chat.seq}", chat.live))
     return rows
 
 
@@ -333,22 +420,38 @@ def _history_views(item: Any, row_id: str, *, ctx: Any = None) -> Accrete | None
     return _views(nodes, id=f"{row_id}-views") if nodes else None
 
 
+def _messages_lock(ctx: Context) -> Any:
+    """Serialize writes to the shared message slot; a background turn may finish on another thread."""
+    return _connection_lock(ctx, "messages_lock")
+
+
 def _bind_messages(ctx: Context, chat: Chat) -> Any:
-    """Bind the message list to its backend; a channel switch refreshes the existing slot owner."""
-    signal = VirtualSignal(
-        load=lambda: _message_rows(ctx, chat),
-        render=lambda item, row_id: _message_node(item, row_id, ctx=ctx),
-    )
-    bound = signal.bind(ctx.slot / "messages")
-    chat.messages = bound
-    return bound
+    """Bind the message list to its backend; a channel switch refreshes the existing slot owner.
+
+    `VirtualSignal.bind` replaces the closures of the object already holding the slot name, so the
+    selected conversation must be recorded beside the slot — another Chat's handle is not evidence
+    that the slot draws that Chat's rows.
+    """
+    with _messages_lock(ctx):
+        signal = VirtualSignal(
+            load=lambda: _message_rows(ctx, chat),
+            render=lambda item, row_id: _message_node(item, row_id, ctx=ctx),
+        )
+        bound = signal.bind(ctx.slot / "messages")
+        chat.messages = bound
+        ctx.data["messages_chat"] = chat.session_id
+        return bound
 
 
 def _refresh_messages(ctx: Context, chat: Chat) -> None:
-    if chat.messages is None:
-        _bind_messages(ctx, chat)
-    else:
-        chat.messages.refresh()
+    """Bring the visible list up to date, only while this conversation is still the selected one."""
+    if ctx.data.get("chat") is not chat:
+        return
+    with _messages_lock(ctx):
+        if chat.messages is None or ctx.data.get("messages_chat") != chat.session_id:
+            _bind_messages(ctx, chat)
+        else:
+            chat.messages.refresh()
 
 
 def composer(scope: Any, props: dict[str, Any]) -> Accrete:
@@ -379,9 +482,9 @@ def page(ctx: Context, match: Any) -> Accrete:
     slots = ctx.slot
     chat = state(ctx)
     _bind_messages(ctx, chat)
-    if not ctx.data.get("status_seeded"):
-        ctx.data["status_seeded"] = True
-        (slots / "status").set(h.text("就绪"))
+    if ctx.data.get("status_shown") != chat.session_id:
+        ctx.data["status_shown"] = chat.session_id
+        (slots / "status").set(h.text(chat.status_text or "就绪"))
     sidebar = settings.channel_view(ctx) if settings.channel_view is not None else None
     main = h.frame(
         h.text("对话", variant="heading-1"),
@@ -428,15 +531,14 @@ def _save(ctx: Context, chat: Chat, role: str, text: str, *, views: str = "") ->
 
 
 async def send(ctx: Context, chat: Chat, text: str) -> None:
-    slots = ctx.slot
     if not text.strip():
-        (slots / "status").set(h.text("空消息没有发出去"))
+        _set_status(ctx, chat, "空消息没有发出去")
         return
     if len(text) > settings.max_chars:
-        (slots / "status").set(h.text(f"太长：{len(text)} 字 > {settings.max_chars} 字上限"))
+        _set_status(ctx, chat, f"太长：{len(text)} 字 > {settings.max_chars} 字上限")
         return
     if chat.busy:
-        (slots / "status").set(h.text("上一条还在流：按「停止」或等它结束"))
+        _set_status(ctx, chat, "上一条还在流：按「停止」或等它结束")
         return
 
     chat.busy = True
@@ -448,18 +550,18 @@ async def send(ctx: Context, chat: Chat, text: str) -> None:
     chat.record("user", text)
     _save(ctx, chat, "user", text)
     context = list(chat.turns)
-    reply = ctx.slot(f"reply.{seq}")
-    views = ctx.slot(f"reply.{seq}.views")
+    reply = _reply_slot(ctx, chat, seq)
+    views = _reply_slot(ctx, chat, seq, "views")
     chat.live = Live(reply, views)
     # A subprocess skill writes into this turn by POSTing to the installed route (DESIGN §8); the
     # binding lives exactly as long as the turn does.
-    ingress.bind(ctx.user or "", session_id_for(ctx), seq, views)
+    ingress.bind(ctx.user or "", chat.session_id, seq, views)
     if hasattr(chat.model, "bind_runtime"):
         chat.model.bind_runtime(ChatSkillRuntime(ctx, views, record=chat.cards.append))
     with ctx.turn():
         reply.set(h.text(""))
         _refresh_messages(ctx, chat)
-        (slots / "status").set(h.text(f"正在回答…（{chat.model.name}）"))
+        _set_status(ctx, chat, f"正在回答…（{chat.model.name}）")
     chat.task = launch(stream(ctx, chat, reply, context, seq))
 
 
@@ -478,7 +580,7 @@ def _fail(
     log_event(
         "chat.turn.failed",
         level="error",
-        session=session_id_for(ctx),
+        session=chat.session_id,
         user=ctx.user,
         turn=seq,
         kind=type(failure).__name__,
@@ -487,7 +589,7 @@ def _fail(
     )
     with ctx.turn():
         reply.patch(TEXT_VALUE, f"\n\n{detail}", op="append")
-        (ctx.slot / "status").set(h.text(f"出错：{type(failure).__name__} · 第 {seq} 轮 · 可以再发一条"))
+        _set_status(ctx, chat, f"出错：{type(failure).__name__} · 第 {seq} 轮 · 可以再发一条")
     partial = "".join(pieces)
     text = f"{partial}\n\n{detail}" if partial else detail
     _save(ctx, chat, "assistant", text, views=_views_json(chat, calls))
@@ -507,10 +609,10 @@ async def stream(
 ) -> None:
     pieces: list[str] = []
     failure: Exception | None = None
-    views = ctx.slot(f"reply.{seq}.views")
+    views = _reply_slot(ctx, chat, seq, "views")
     calls: list[dict[str, Any]] = []
     thinking: list[str] = []
-    thinking_slot = ctx.slot(f"reply.{seq}.thinking")
+    thinking_slot = _reply_slot(ctx, chat, seq, "thinking")
     thinking_started = False
     try:
         async for item in chat.model.reply(context):
@@ -554,23 +656,22 @@ async def stream(
     finally:
         chat.busy = False
         chat.thinking = "".join(thinking)
-        ingress.unbind(ctx.user or "", session_id_for(ctx), seq)
+        ingress.unbind(ctx.user or "", chat.session_id, seq)
 
-    slots = ctx.slot
     if failure is not None:
         _fail(ctx, chat, reply, failure, pieces, seq, calls)
         return
     if chat.stop.is_set():
         log_event(
             "chat.turn.stopped",
-            session=session_id_for(ctx),
+            session=chat.session_id,
             user=ctx.user,
             turn=seq,
             chars=len("".join(pieces)),
         )
         with ctx.turn():
             reply.patch(TEXT_VALUE, " ⏹", op="append")
-            (slots / "status").set(h.text(f"已停止 · {chat.total} 轮"))
+            _set_status(ctx, chat, f"已停止 · {chat.total} 轮")
         _save(ctx, chat, "assistant", "".join(pieces) + " ⏹", views=_views_json(chat, calls))
         chat.record("assistant", "".join(pieces) + " ⏹", _views_json(chat, calls))
         chat.live = None
@@ -580,28 +681,34 @@ async def stream(
     _save(ctx, chat, "assistant", "".join(pieces), views=_views_json(chat, calls))
     chat.live = None
     _refresh_messages(ctx, chat)
-    (slots / "status").set(h.text(chat.status()))
+    _set_status(ctx, chat, chat.status())
 
 
 async def on_send(ctx: Context, frame: dict) -> None:
     text = prompt_of(frame)
+    chat = state(ctx)
     if text is None:
-        (ctx.slot / "status").set(h.text("这一帧里没有文本字段"))
+        _set_status(ctx, chat, "这一帧里没有文本字段")
         return
-    await send(ctx, state(ctx), text)
+    await send(ctx, chat, text)
 
 
 async def on_stop(ctx: Context, frame: dict) -> None:
     chat = state(ctx)
     if not chat.busy:
-        (ctx.slot / "status").set(h.text("没有正在进行的回答"))
+        _set_status(ctx, chat, "没有正在进行的回答")
         return
     chat.stop.set()
-    (ctx.slot / "status").set(h.text("正在停止…"))
+    _set_status(ctx, chat, "正在停止…")
 
 
 async def on_disconnect(ctx: Context, frame: dict) -> None:
-    chat = ctx.data.get("chat")
-    task = getattr(chat, "task", None) if chat is not None else None
-    if task is not None and not task.done():
-        task.cancel()
+    chats = ctx.data.get("chats")
+    seen: list[Any] = list(chats.values()) if isinstance(chats, dict) else []
+    legacy = ctx.data.get("chat")
+    if legacy is not None and all(chat is not legacy for chat in seen):
+        seen.append(legacy)
+    for chat in seen:
+        task = getattr(chat, "task", None)
+        if task is not None and not task.done():
+            task.cancel()

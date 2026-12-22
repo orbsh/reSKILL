@@ -72,6 +72,7 @@ def _open(ctx: Context, channel_id: str) -> None:
             store.delete(current, ctx.user)
         except ValueError:
             pass
+        chat.discard(ctx, current)
     ctx.data["channel_id"] = channel_id
     ctx.data.pop("chat", None)
     ctx.go("/chat")
@@ -129,6 +130,7 @@ def _delete_channel(ctx: Context, channel_id: str) -> None:
         store.delete(channel_id, ctx.user)
     except ValueError:
         pass
+    chat.discard(ctx, channel_id)
     if selected:
         ctx.data.pop("channel_id", None)
         ctx.data.pop("chat", None)

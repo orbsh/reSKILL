@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import sqlite3
 import sys
 import tempfile
@@ -14,7 +15,7 @@ from reskill.app import build_app
 from reskill.core.events import ToolCallCompletedEvent, ToolCallStartedEvent
 from reskill.extensions.channel import extension as channel
 from reskill.extensions.channel.store import SQLiteChannelStore
-from tests.fakes import FakeDevice, all_ids, run_sync
+from tests.fakes import FakeDevice, all_ids, all_texts, run_sync
 
 
 class FakeModel:
@@ -22,6 +23,22 @@ class FakeModel:
 
     async def reply(self, context):
         yield "hello"
+
+
+class GatedModel:
+    """A model whose reply waits for a per-conversation gate, so a test can keep a turn in flight."""
+
+    name = "gated"
+
+    def __init__(self, gates: dict[str, asyncio.Event], key: str) -> None:
+        self.gates = gates
+        self.key = key
+
+    async def reply(self, context):
+        gate = self.gates.get(self.key)
+        if gate is not None:
+            await gate.wait()
+        yield f"answer {self.key}"
 
 
 class TestChannelStore(unittest.TestCase):
@@ -403,6 +420,132 @@ class TestChannelPage(unittest.TestCase):
         rows = signal.value
         self.assertEqual([item[1][0] for item in rows], [second.id])
         self.assertTrue(rows[0][1][2])
+
+    def test_switching_channels_keeps_inflight_turns_and_their_rows_separate(self) -> None:
+        gates: dict[str, asyncio.Event] = {}
+        chat.settings.model_factory = lambda ctx: GatedModel(gates, str(ctx.data.get("channel_id") or ""))
+        device = self._draw()
+        ctx = self.app.context(device)
+        first = chat.state(ctx)
+        first_id = first.session_id
+
+        async def scenario() -> None:
+            gates[first_id] = asyncio.Event()
+            await chat.send(ctx, first, "hi A")
+            self.assertTrue(first.busy)
+
+            second_channel = self.store.create("u1")
+            second_id = second_channel.id
+            gates[second_id] = asyncio.Event()
+            channel._open(ctx, second_id)
+            await self.app._draw(device)
+            second = chat.state(ctx)
+            self.assertEqual(second.session_id, second_id)
+            self.assertNotEqual(first.slot_key, second.slot_key)
+
+            await chat.send(ctx, second, "hi B")
+            self.assertTrue(second.busy)
+            assert first.live is not None and second.live is not None
+            self.assertNotEqual(first.live.reply.name, second.live.reply.name)
+            self.assertNotEqual(first.live.views.name, second.live.views.name)
+            self.assertIn(f"live-{second.slot_key}-1", second.messages.shown)
+            self.assertNotIn(f"live-{first.slot_key}-1", second.messages.shown)
+
+            gates[second_id].set()
+            await second.task
+            self.assertEqual(
+                [(item.role, item.content) for item in self.store.messages(second_id, "u1", 10)],
+                [("user", "hi B"), ("assistant", f"answer {second_id}")],
+            )
+            # The blocked conversation has only its own user message so far.
+            self.assertEqual(
+                [(item.role, item.content) for item in self.store.messages(first_id, "u1", 10)],
+                [("user", "hi A")],
+            )
+
+            mark = len(device.frames)
+            gates[first_id].set()
+            await first.task
+            # The background turn finishes into its own store and Chat, never into the visible page.
+            later = [
+                op
+                for frame in device.frames[mark:]
+                for op in frame
+                if isinstance(op, dict) and op.get("slot") in ("status", "messages")
+            ]
+            self.assertEqual(later, [])
+
+            self.assertEqual(
+                [(item.role, item.content) for item in self.store.messages(first_id, "u1", 10)],
+                [("user", "hi A"), ("assistant", f"answer {first_id}")],
+            )
+            channel._open(ctx, first_id)
+            await self.app._draw(device)
+            back = chat.state(ctx)
+            self.assertIs(back, first)
+            mine = [f"message-{item.id}" for item in self.store.messages(first_id, "u1", 10)]
+            theirs = {f"message-{item.id}" for item in self.store.messages(second_id, "u1", 10)}
+            self.assertEqual(back.messages.shown, tuple(mine))
+            self.assertFalse(set(back.messages.shown) & theirs)
+
+        run_sync(scenario())
+
+    def test_switching_back_restores_an_inflight_chat_and_its_live_row(self) -> None:
+        gates: dict[str, asyncio.Event] = {}
+        chat.settings.model_factory = lambda ctx: GatedModel(gates, str(ctx.data.get("channel_id") or ""))
+        device = self._draw()
+        ctx = self.app.context(device)
+        first = chat.state(ctx)
+        first_id = first.session_id
+
+        async def scenario() -> None:
+            gates[first_id] = asyncio.Event()
+            await chat.send(ctx, first, "hi A")
+            self.assertTrue(first.busy)
+
+            other = self.store.create("u1")
+            channel._open(ctx, other.id)
+            await self.app._draw(device)
+            self.assertEqual(chat.state(ctx).session_id, other.id)
+
+            channel._open(ctx, first_id)
+            await self.app._draw(device)
+            back = chat.state(ctx)
+            self.assertIs(back, first)
+            self.assertTrue(back.busy)
+            self.assertIn(f"live-{first.slot_key}-1", back.messages.shown)
+            status_ops = [
+                op
+                for frame in device.frames
+                for op in frame
+                if isinstance(op, dict) and op.get("slot") == "status" and op.get("action") == "set"
+            ]
+            self.assertTrue(any("正在回答" in text for text in all_texts(status_ops[-1]["data"])))
+
+            gates[first_id].set()
+            await first.task
+
+        run_sync(scenario())
+
+    def test_deleting_a_channel_discards_its_chat_and_cancels_the_stream(self) -> None:
+        gates: dict[str, asyncio.Event] = {}
+        chat.settings.model_factory = lambda ctx: GatedModel(gates, str(ctx.data.get("channel_id") or ""))
+        device = self._draw()
+        ctx = self.app.context(device)
+        first = chat.state(ctx)
+        first_id = first.session_id
+
+        async def scenario() -> None:
+            gates[first_id] = asyncio.Event()
+            await chat.send(ctx, first, "hi A")
+            await asyncio.sleep(0)
+            channel._delete_channel(ctx, first_id)
+            self.assertNotIn(first_id, ctx.data.get("chats", {}))
+            with self.assertRaises(asyncio.CancelledError):
+                await first.task
+            self.assertFalse(first.busy)
+
+        run_sync(scenario())
 
 
 if __name__ == "__main__":

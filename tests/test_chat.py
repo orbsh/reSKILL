@@ -137,20 +137,21 @@ class TestChatPage(unittest.TestCase):
         self.assertEqual(rows[0], {"kind": "thinking", "text": "先想一下"})
 
         ops = [op for frame in device.frames for op in frame]
+        reply = f"reply.{state.slot_key}.1"
         node = next(
             op["data"]
             for op in ops
             if op.get("action") == "append"
-            and op.get("slot") == "reply.1.views"
+            and op.get("slot") == f"{reply}.views"
             and isinstance(op.get("data"), dict)
             and op["data"].get("id") == "thinking-1"
         )
         self.assertEqual(node["attrs"]["class"], ["rx-muted", "text-sm"])
-        self.assertEqual(node["source"]["slot"], "reply.1.thinking")
+        self.assertEqual(node["source"]["slot"], f"{reply}.thinking")
         chunks = [
             op["value"]
             for op in ops
-            if op.get("action") == "patch" and op.get("slot") == "reply.1.thinking"
+            if op.get("action") == "patch" and op.get("slot") == f"{reply}.thinking"
         ]
         self.assertEqual("".join(chunks), "先想一下")
 

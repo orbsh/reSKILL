@@ -114,6 +114,10 @@
 
 - [x] reSKILL 设置扩展（`extensions/settings/page.py`）跟随 fluxen `1c187ff`：语义基础 31 叶，动效组新增 `frame-fade-duration`（duration，缺省 600ms）与 `frame-fade-easing`（easing，缺省 ease）及标签/占位；`tests/test_settings_page.py` 钉住两种字段形态（28 例通过）
 
+## 并发对话互不干扰 — 2026-12-22
+
+- [x] 一条连接按 session 在 `ctx.data["chats"]` 保留各自的 `Chat`，切换对话不再丢弃；每轮 slot 用 session 键加命名空间（`reply.<slot_key>.<seq>[.views|.thinking]`，live 行 `live-<slot_key>-<seq>`），共享 `status` slot 只写当前选中对话的文本（各 `Chat` 自己保存），`messages` 只在选中该对话时、在连接锁内绑定与刷新，ingress 的 bind/unbind 与轮次日志用该轮自己的 `session_id`，`chat.discard` 在删除/丢弃频道时取消其流。测试：`tests/test_channel.py::TestChannelPage::test_switching_channels_keeps_inflight_turns_and_their_rows_separate`、`test_switching_back_restores_an_inflight_chat_and_its_live_row`、`test_deleting_a_channel_discards_its_chat_and_cancels_the_stream`
+
 ## 风险与待定
 
 - reflux island 生命周期若不能可靠释放，聊天长会话会累积 cells/views；P0 必须先证明释放。
