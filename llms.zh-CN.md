@@ -120,7 +120,7 @@ class OrderLookup(Skill):
 
 `self.ctx` 是按执行注入的 `SkillCtx`（属性，绝不是 schema 参数），暴露 `available`（仅在活跃聊天回合内为 True）、`user`、`access_token`、`send_ui(...)`、`wait_ui(...)`。
 
-- **`self.ctx.send_ui(view=None, *, key=None, props=None)`** 立即发一个视图，可重复调用。`view` 可以是 `@island` 组件、原始 reflux 节点/列表，或视图引用 `{"island": "name", "key": ..., "props": {...}}`。`self.ctx.wait_ui(view=None, *, fields=None, title="", submit="提交", timeout=None, key=None, props=None)` 是阻塞表单，返回提交值 dict；超时抛 `UISubmitTimeoutError`，消息面向 LLM。两者都只在聊天回合内可用；别处清晰报错（`available` 为 False）。
+- **`self.ctx.send_ui(view=None, *, key=None, props=None, record=True)`** 立即发一个视图，可重复调用。`view` 可以是 `@island` 组件、原始 reflux 节点/列表，或视图引用 `{"island": "name", "key": ..., "props": {...}}`。`record=False` 让带名字的视图只活在本轮（照常画出来，但不写进历史信封——表单用它，因为存下的 props 只会是初始值）。`self.ctx.wait_ui(view=None, *, fields=None, title="", submit="提交", timeout=None, key=None, props=None)` 是阻塞表单，返回提交值 dict；超时抛 `UISubmitTimeoutError`，消息面向 LLM。两者都只在聊天回合内可用；别处清晰报错（`available` 为 False）。
 - 普通同步方法跑在 worker 线程（`asyncio.to_thread`），可以在 `wait_ui` 里阻塞；`async` 方法在调用方的 loop 上 await（等待期间不占线程）。`wait_ui` 在 loop 线程上按设计报错——异步孪生是 `ChatSkillRuntime.wait_ui_async`（`reskill/skill_runtime.py`）；永远不要移除这个 loop 线程检查。
 - **返回值只给 LLM。** 同一次调用里绝不要把节点或 `views` 变体放进返回。`send_ui` 发过卡片后，返回一句点名发了什么的确认（如 `商品卡片已经发给用户，不要再复述商品内容`），而不是载荷；只发 UI 的方法可以返回 `None`/空，工具循环不会给 LLM 发无意义结果。
 - **表单字段**（`wait_ui(fields=...)`）：每个字段是名字或 `{name, label, kind, ...}` dict。`kind` 为 `text`（默认）、`password`、`number`、`bool`（带 `labels`）、`color` 或 `picker`（带 `options`）。未知 kind 会被连支持的列表一起拒绝，绝不画成文本框。技能自己拥有表单标记时传 `view=<h.frame/h.loom 节点>`，运行时把等待器接到它的 sink 上。
@@ -150,7 +150,7 @@ class ReportSkill(Skill):
         return {"region": region, "total": sum(v for _, v in rows)}
 ```
 
-卡片以**数据**形式存在消息的 `views` 信封里——`{"kind": "table", "fields", "rows"}`、`{"kind": "chart", "spec"}`、`{"kind": "image", "src", "alt"}` 或 `{"kind": "island", "name", "key", "props"}`——历史用 `reskill/cards.py` 重建（表格是 `tiles`，children 即行：fluxen 在无 source 时把 children 当 items；图表是 g2chart addon，G2 spec 作 data；图片是 `h.image`；island 按名字在运行中的 app 里查回，用存下的 key/props 重画，按钮的 landing 得以保留）。未知 kind 跳过，旧消息能遇到新构建。有名字的 `@island` 视图刷新后仍在；经 `send_ui` 发送的**原始节点**只在当前回合存活，无法重放。
+卡片以**数据**形式存在消息的 `views` 信封里——`{"kind": "table", "fields", "rows"}`、`{"kind": "chart", "spec"}`、`{"kind": "image", "src", "alt"}` 或 `{"kind": "island", "name", "key", "props"}`——历史用 `reskill/cards.py` 重建（表格是 `tiles`，children 即行：fluxen 在无 source 时把 children 当 items；图表是 g2chart addon，G2 spec 作 data；图片是 `h.image`；island 按名字在运行中的 app 里查回，用存下的 key/props 重画，按钮的 landing 得以保留）。未知 kind 跳过，旧消息能遇到新构建。有名字的 `@island` 视图刷新后仍在，除非发送时带 `record=False`（只活在本轮，表单用它，因为存下的 props 只会是初始值）；经 `send_ui` 发送的**原始节点**只在当前回合存活，无法重放。
 
 ```python
 from reflux.sdk import h

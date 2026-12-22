@@ -118,6 +118,10 @@ Acceptance: run one migration against a copy of the production database; old cli
 
 - [x] A connection keeps one `Chat` per session in `ctx.data["chats"]` instead of dropping it on switch; per-turn slots are namespaced by a session key (`reply.<slot_key>.<seq>[.views|.thinking]`, live row `live-<slot_key>-<seq>`), the shared `status` slot writes only the selected conversation's text (each `Chat` keeps its own), `messages` binds/refreshes only for the selected chat under a connection lock, ingress bind/unbind and turn logs use the turn's own `session_id`, and `chat.discard` cancels a deleted/discarded channel's stream. Tests: `tests/test_channel.py::TestChannelPage::test_switching_channels_keeps_inflight_turns_and_their_rows_separate`, `test_switching_back_restores_an_inflight_chat_and_its_live_row`, `test_deleting_a_channel_discards_its_chat_and_cancels_the_stream`
 
+## Message views draw above the answer — 2026-12-22
+
+- [x] Assistant rows draw their views (thinking, tool rows, cards, skill views) above the answer text, live and from history, so a form submitted mid-turn stays above the confirmation written afterwards; `send_ui(..., record=False)` makes a named view live-only so history never replays a form with its initial, unsubmitted props. Tests: `tests/test_chat.py::TestChatPage::test_the_views_draw_above_the_answer_text`, `tests/test_cards.py::TestCards::test_send_ui_record_false_keeps_a_named_view_live_only`
+
 ## Risks and open questions
 
 - If reflux island lifecycles cannot be released reliably, long chat sessions will accumulate cells/views; P0 must prove release first.

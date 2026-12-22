@@ -118,6 +118,10 @@
 
 - [x] 一条连接按 session 在 `ctx.data["chats"]` 保留各自的 `Chat`，切换对话不再丢弃；每轮 slot 用 session 键加命名空间（`reply.<slot_key>.<seq>[.views|.thinking]`，live 行 `live-<slot_key>-<seq>`），共享 `status` slot 只写当前选中对话的文本（各 `Chat` 自己保存），`messages` 只在选中该对话时、在连接锁内绑定与刷新，ingress 的 bind/unbind 与轮次日志用该轮自己的 `session_id`，`chat.discard` 在删除/丢弃频道时取消其流。测试：`tests/test_channel.py::TestChannelPage::test_switching_channels_keeps_inflight_turns_and_their_rows_separate`、`test_switching_back_restores_an_inflight_chat_and_its_live_row`、`test_deleting_a_channel_discards_its_chat_and_cancels_the_stream`
 
+## 消息视图画在答案上方 — 2026-12-22
+
+- [x] assistant 行的 views（思考、工具行、卡片、技能视图）画在答案文本上方，实时与历史一致，所以轮次中途提交的表单位于随后写出的确认文字上方；`send_ui(..., record=False)` 让带名字的视图只活在本轮，历史不会重画出一张只有初始未提交 props 的表单。测试：`tests/test_chat.py::TestChatPage::test_the_views_draw_above_the_answer_text`、`tests/test_cards.py::TestCards::test_send_ui_record_false_keeps_a_named_view_live_only`
+
 ## 风险与待定
 
 - reflux island 生命周期若不能可靠释放，聊天长会话会累积 cells/views；P0 必须先证明释放。

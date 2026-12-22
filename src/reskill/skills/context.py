@@ -100,14 +100,16 @@ class SkillCtx:
         *,
         key: str | None = None,
         props: dict[str, Any] | None = None,
+        record: bool = True,
     ) -> Any:
         """Emit one view now; call it as many times as the skill needs.
 
         ``view`` may be a node / node list, a view reference
         (``{"island": "name", "key": ..., "props": {...}}``), or a registered island component. The
-        call returns the runtime's handle/None; it does not wait.
+        call returns the runtime's handle/None; it does not wait. ``record=False`` keeps a named
+        view live-only: it draws in this turn but is not kept in history.
         """
-        return self._require().send_ui(view, key=key, props=props)
+        return self._require().send_ui(view, key=key, props=props, record=record)
 
     def wait_ui(
         self,

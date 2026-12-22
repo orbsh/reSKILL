@@ -104,6 +104,35 @@ class TestCards(unittest.TestCase):
             f"no layout landing in {list(device.landings)}",
         )
 
+    def test_send_ui_record_false_keeps_a_named_view_live_only(self) -> None:
+        app = build_app(auth=False)
+
+        def inquiry_form(scope, props):
+            return h.frame(h.text("发起问题", id="inquiry-title"))
+
+        app.island("inquiry_form")(inquiry_form)
+        device = FakeDevice(path="/chat", app=app)
+        device.draw()
+        ctx = app.context(device)
+        cards: list[dict] = []
+        views = ctx.slot("reply.1.views")
+        runtime = ChatSkillRuntime(ctx, views, record=cards.append)
+
+        before = len(device.frames)
+        runtime.send_ui(inquiry_form, key="form-1", props={"form_id": "form-1"}, record=False)
+        self.assertEqual(cards, [])
+        ops = [op for frame in device.frames[before:] for op in frame if isinstance(op, dict)]
+        self.assertTrue(
+            any(op.get("action") == "append" and op.get("slot") == views.name for op in ops),
+            f"the live form was not drawn: {ops}",
+        )
+        # Nothing to record means nothing to replay: the turn's envelope stays empty.
+        chat = Chat(model=None)
+        chat.cards = cards
+        turn = Turn("assistant", "已提交", _views_json(chat, []))
+        self.assertEqual(turn.views, "")
+        self.assertIsNone(_history_views(turn, "m1", ctx=ctx))
+
     def test_island_card_without_a_delivery_is_skipped(self) -> None:
         chat = Chat(model=None)
         chat.cards = [{"kind": "island", "name": "product_card", "key": "product:1", "props": {}}]

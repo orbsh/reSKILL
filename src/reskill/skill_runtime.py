@@ -139,16 +139,23 @@ class ChatSkillRuntime:
         *,
         key: str | None = None,
         props: dict[str, Any] | None = None,
+        record: bool = True,
     ) -> Any:
-        """Send one view now; the skill decides when and how many times to call this."""
+        """Send one view now; the skill decides when and how many times to call this.
+
+        `record=False` makes a named view live-only: it draws in this turn but is not written into
+        the message's views envelope, so history never replays it (a form's stored props would be
+        its initial, unsubmitted values).
+        """
         if view is None:
             return None
         items = list(view) if isinstance(view, (list, tuple)) else [view]
         sent: list[Any] = []
         for item in items:
-            card = self._island_card(item, key=key, props=props)
-            if card is not None:
-                self.record(card)
+            if record:
+                card = self._island_card(item, key=key, props=props)
+                if card is not None:
+                    self.record(card)
             node = self._node(item, key=key, props=props)
             self.views.append(node)
             sent.append(node)

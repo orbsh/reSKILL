@@ -112,13 +112,13 @@ class ProductSearch(Skill):
         return cards
 ```
 
-`self.ctx.send_ui(view, key=..., props=...)` sends a view immediately and can be called as many times as the skill needs. `view` may be:
+`self.ctx.send_ui(view, key=..., props=..., record=True)` sends a view immediately and can be called as many times as the skill needs. `view` may be:
 
 - an `@island` component (as above);
 - a raw reflux node or a list of nodes;
 - a view reference such as `{"island": "product_card", "key": ..., "props": {...}}`.
 
-Named views (`@island` components and view references) are kept in the message's `views` envelope as `{"kind": "island", "name", "key", "props"}` rows; history looks the component up in the running app and redraws it, so a card and its buttons survive a reload. A raw node draws in the live turn only.
+Named views (`@island` components and view references) are kept in the message's `views` envelope as `{"kind": "island", "name", "key", "props"}` rows; history looks the component up in the running app and redraws it, so a card and its buttons survive a reload. Pass `record=False` to keep a named view live-only: it still draws in this turn, but nothing is written to the envelope, so history does not replay it — use it for a form, whose stored props would only be the initial, unsubmitted values. A raw node draws in the live turn only.
 
 `self.ctx.wait_ui(...)` is the blocking form. It sends a form and returns the values the user submitted:
 

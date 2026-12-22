@@ -274,10 +274,15 @@ def _message_rows(ctx: Context, chat: Chat) -> list[tuple[str, Any]]:
 
 
 def _message_node(item: Any, row_id: str, *, ctx: Any = None) -> Accrete:
+    """One message row: the turn's views (thinking, tool rows, cards, skill views) then its text.
+
+    The views are the process and the interactions that led to the answer, so they draw above it;
+    a form submitted mid-turn stays above the confirmation the model writes afterwards.
+    """
     if isinstance(item, Live):
         return row(
-            h.text(source=item.reply, format="md"),
             _views(item.views),
+            h.text(source=item.reply, format="md"),
             id=row_id,
             selector="assistant",
         )
@@ -289,10 +294,11 @@ def _message_node(item: Any, row_id: str, *, ctx: Any = None) -> Accrete:
         return _error_row(text[: len(text) - len(tail)], tail, row_id, selector=selector)
     # Answers are markdown (fluxen renders `format="md"` through GFM); what the user typed stays
     # literal, so a pasted snippet is not restyled on the way back.
-    children: list[Accrete] = [h.text(text, format="md" if role == "assistant" else None)]
+    children: list[Accrete] = []
     extra = _history_views(item, row_id, ctx=ctx)
     if extra is not None:
         children.append(extra)
+    children.append(h.text(text, format="md" if role == "assistant" else None))
     return row(*children, id=row_id, selector=selector)
 
 

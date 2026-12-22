@@ -112,13 +112,13 @@ class ProductSearch(Skill):
         return cards
 ```
 
-`self.ctx.send_ui(view, key=..., props=...)` 立即发送一个视图，可以按技能需要调用任意多次。`view` 可以是：
+`self.ctx.send_ui(view, key=..., props=..., record=True)` 立即发送一个视图，可以按技能需要调用任意多次。`view` 可以是：
 
 - `@island` 组件（如上）；
 - 原始 reflux 节点或节点列表；
 - 视图引用，如 `{"island": "product_card", "key": ..., "props": {...}}`。
 
-带名字的视图（`@island` 组件与视图引用）会随消息写入 `views` 信封的 `{"kind": "island", "name", "key", "props"}` 数据行，历史按名字找回当前构建的组件重画，所以刷新或重开连接后卡片还在、按钮还能用；原始节点只在这一轮显示，不落历史。
+带名字的视图（`@island` 组件与视图引用）会随消息写入 `views` 信封的 `{"kind": "island", "name", "key", "props"}` 数据行，历史按名字找回当前构建的组件重画，所以刷新或重开连接后卡片还在、按钮还能用；传 `record=False` 则让带名字的视图只活在本轮：照常画出来，但不往信封里写数据行，历史不会重画它——表单用它，因为存下的 props 只会是初始、未提交的值。原始节点只在这一轮显示，不落历史。
 
 `self.ctx.wait_ui(...)` 是阻塞表单。它发出表单并返回用户提交的值：
 

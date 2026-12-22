@@ -98,6 +98,27 @@ class TestChatPage(unittest.TestCase):
         self.assertEqual(user["attrs"]["selector"], "user")
         self.assertEqual(assistant["attrs"]["selector"], "assistant")
 
+    def test_the_views_draw_above_the_answer_text(self) -> None:
+        """Process rows and skill views precede the answer, live and from history."""
+        app = build_app(auth=False)
+        device = FakeDevice(path="/chat", app=app)
+        run_sync(app._draw(device))
+        ctx = app.context(device)
+        reply = ctx.slot("reply.order.1")
+        views = ctx.slot("reply.order.1.views")
+
+        live = dump(chat._message_node(chat.Live(reply, views), "live-1"))
+        self.assertEqual(len(live["children"]), 2)
+        self.assertEqual(live["children"][0]["source"]["slot"], views.name)
+        self.assertEqual(live["children"][1]["source"]["slot"], reply.name)
+
+        rows = json.dumps([{"kind": "thinking", "text": "先想一下"}])
+        history = dump(chat._message_node(Turn("assistant", "答完了", rows), "m-1"))
+        first, second = history["children"]
+        self.assertIn("先想一下", json.dumps(first, ensure_ascii=False))
+        self.assertNotIn("答完了", json.dumps(first, ensure_ascii=False))
+        self.assertIn("答完了", json.dumps(second, ensure_ascii=False))
+
     def test_send_streams_into_the_reply_slot(self) -> None:
         model = FakeModel()
         chat.settings.model_factory = lambda ctx: model
