@@ -124,7 +124,7 @@
 
 ## 输入框按钮贴右边 — 2026-12-23
 
-- [x] 多行 `input` 画 `<textarea rows="1">` 加 `field-sizing: content`（静止时一行，随内容长高）；composer 的模板行用 `ai-end` + `pad-x-lg`/`pad-y-lg`，发送/停止按钮保持自身高度（39px）固定在右下角、四边距离统一为 11px（含边框），textarea 五行时 30 → 150px 而按钮不动，到上缘的距离随外框长高。已在 `/chat` 用 CDP 几何探针验证（空：box 61px，四边 11/11/11/11；五行：box 172px，top 122px，right/bottom 11px）并看截图
+- [x] 多行 `input` 画 `<textarea rows="1">` 加 `field-sizing: content`（静止时一行，随内容长高）；composer 的模板行用 `ai-end` + `pad-x-lg`/`pad-y-lg`，发送/停止按钮保持自身高度（40px）固定在右下角、四边距离统一为 11px（含边框），textarea 的上下内边距匹配单个按钮的边框与内边距，让光标所在行盒与按钮共享同一中心（空：box 62px，textarea/按钮均 40px，四边 11/11/11/11；三行：box 122px，到上缘 71px，右/下 11px，最后一行对齐）。已在 `/chat` 用 CDP 几何探针验证并看截图
 
 ## 风险与待定
 

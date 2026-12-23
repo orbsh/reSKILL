@@ -124,7 +124,7 @@ Acceptance: run one migration against a copy of the production database; old cli
 
 ## Composer buttons sit at the right edge — 2026-12-23
 
-- [x] multiline `input` draws `<textarea rows="1">` with `field-sizing: content` (one line at rest, grows with content); the composer's template row uses `ai-end` + `pad-x-lg`/`pad-y-lg` so the send/stop buttons keep their intrinsic height (39px) at the bottom-right with uniform 11px inset (including border), the textarea grows 30 → 150px for 5 lines while the buttons stay put, and the top gap grows with the box. Verified with CDP geometry probe on `/chat` (empty: box 61px, margins 11/11/11/11; five lines: box 172px, top 122px, right/bottom 11px) plus screenshots
+- [x] multiline `input` draws `<textarea rows="1">` with `field-sizing: content` (one line at rest, grows with content); the composer's template row uses `ai-end` + `pad-x-lg`/`pad-y-lg` so the send/stop buttons keep their intrinsic height (40px) at the bottom-right with uniform 11px inset (including border), and the textarea's vertical padding matches one button's chrome so the caret's line box and the buttons share the same centre (empty: box 62px, textarea/button both 40px, margins 11/11/11/11; three lines: box 122px, top gap 71px, right/bottom 11px, last line aligned). Verified with CDP geometry probe on `/chat` plus screenshots
 
 ## Risks and open questions
 
