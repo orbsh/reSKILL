@@ -124,7 +124,7 @@
 
 ## 输入框按钮贴右边 — 2026-12-23
 
-- [x] 多行 `input` 画 `<textarea rows="1">` 加 `field-sizing: content`（静止时一行，随内容长高）；composer 的模板行用 `ai-end` + `pad-x-lg`/`pad-y-lg`，发送/停止按钮保持自身高度（40px）固定在右下角、四边距离统一为 11px（含边框），textarea 的上下内边距匹配单个按钮的边框与内边距，让光标所在行盒与按钮共享同一中心（空：box 62px，textarea/按钮均 40px，四边 11/11/11/11；三行：box 122px，到上缘 71px，右/下 11px，最后一行对齐）。已在 `/chat` 用 CDP 几何探针验证并看截图。composer 的 input 设了 `newline="shift"`，所以 Enter 提交、Shift+Enter 插入换行；没有 `newline` 时 Enter 总是换行，发送只能靠按钮
+- [x] 多行 `input` 画 `<textarea rows="1">` 加 `field-sizing: content`（静止时一行，随内容长高）；composer 的模板行用 `ai-end` + `pad-x-lg`/`pad-y-lg`，发送/停止按钮保持自身高度（40px）固定在右下角、四边距离统一为 11px（含边框），textarea 的上下内边距匹配单个按钮的边框与内边距，让光标所在行盒与按钮共享同一中心（空：box 62px，textarea/按钮均 40px，四边 11/11/11/11；三行：box 122px，到上缘 71px，右/下 11px，最后一行对齐）。已在 `/chat` 用 CDP 几何探针验证并看截图。Enter 是浏览器的原生字段手势：composer 的外层 loom 没有修饰键地声明了 `enter`，所以普通 Enter 提交、Shift+Enter 落入浏览器 textarea 的换行；loom 设 `enter_modifier`（ctrl/alt/shift）时触发和弦移动，普通 Enter 留给换行
 
 ## 风险与待定
 

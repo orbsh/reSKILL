@@ -469,7 +469,6 @@ def composer(scope: Any, props: dict[str, Any]) -> Accrete:
                 tag="text",
                 id="composer",
                 multiline=True,
-                newline="shift",
                 # Uniform padding so the buttons' distance to the outer edge is even on every
                 # side; fluxen's default is taller than wide.
                 classes=["pad-x-lg", "pad-y-lg"],
