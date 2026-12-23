@@ -122,6 +122,10 @@
 
 - [x] assistant 行的 views（思考、工具行、卡片、技能视图）画在答案文本上方，实时与历史一致，所以轮次中途提交的表单位于随后写出的确认文字上方；`send_ui(..., record=False)` 让带名字的视图只活在本轮，历史不会重画出一张只有初始未提交 props 的表单。测试：`tests/test_chat.py::TestChatPage::test_the_views_draw_above_the_answer_text`、`tests/test_cards.py::TestCards::test_send_ui_record_false_keeps_a_named_view_live_only`
 
+## 输入框按钮贴右边 — 2026-12-23
+
+- [x] 停止按钮的嵌套 loom 带 `classes=["nogrow"]`：loom 渲染出来的包装是 `.case.flex`（`flex: 1 0 auto`），会把模板行的剩余一半撑走，导致 textarea 停在固有 500px、按钮挤在中间；改成 `flex: 0 0 auto` 后 textarea 填满剩余宽度（1066px 行里 934px），发送/停止贴在盒内右边缘。已在 `/chat` 用 CDP 几何探针验证
+
 ## 风险与待定
 
 - reflux island 生命周期若不能可靠释放，聊天长会话会累积 cells/views；P0 必须先证明释放。

@@ -105,12 +105,12 @@ def main() -> int:
 
             app = build_app(auth=False)
             with open_page(app=app, path="/chat", settle=0.9) as (cdp, _base):
-                drawn = wait_for(lambda: bool(cdp.eval("!!document.querySelector('input')")))
+                drawn = wait_for(lambda: bool(cdp.eval("!!document.querySelector('textarea')")))
                 checks.append(("the composer is on the page", bool(drawn), ""))
 
                 cdp.eval(
                     "(() => {"
-                    " const input = document.querySelector('input');"
+                    " const input = document.querySelector('textarea');"
                     " input.value = 'hi';"
                     " input.dispatchEvent(new Event('input', {bubbles: true}));"
                     " return input.value;"

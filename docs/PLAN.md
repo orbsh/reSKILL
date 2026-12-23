@@ -122,6 +122,10 @@ Acceptance: run one migration against a copy of the production database; old cli
 
 - [x] Assistant rows draw their views (thinking, tool rows, cards, skill views) above the answer text, live and from history, so a form submitted mid-turn stays above the confirmation written afterwards; `send_ui(..., record=False)` makes a named view live-only so history never replays a form with its initial, unsubmitted props. Tests: `tests/test_chat.py::TestChatPage::test_the_views_draw_above_the_answer_text`, `tests/test_cards.py::TestCards::test_send_ui_record_false_keeps_a_named_view_live_only`
 
+## Composer buttons sit at the right edge — 2026-12-23
+
+- [x] the stop button's nested loom carries `classes=["nogrow"]`: a loom renders `.case.flex` with `flex: 1 0 auto`, which grew into the free half of the input template row and left the textarea at its intrinsic 500px with the buttons mid-box; with `flex: 0 0 auto` the textarea fills the remaining width (934px of the 1066px row) and 发送/停止 sit at the right edge inside the box. Verified with a CDP geometry probe on `/chat`
+
 ## Risks and open questions
 
 - If reflux island lifecycles cannot be released reliably, long chat sessions will accumulate cells/views; P0 must prove release first.

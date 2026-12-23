@@ -461,24 +461,37 @@ def _refresh_messages(ctx: Context, chat: Chat) -> None:
 
 
 def composer(scope: Any, props: dict[str, Any]) -> Accrete:
-    """The composer island: it owns no signals yet, but its scope is the message form's home."""
+    """The composer island: one box holding the textarea and both buttons."""
     ctx = scope.ctx
     return h.frame(
         h.loom(
-            h.input(tag="text", id="composer"),
-            h.button("发送"),
+            h.input(
+                tag="text",
+                id="composer",
+                multiline=True,
+                children=[
+                    h.frame(
+                        h.input(),
+                        h.button("发送"),
+                        h.loom(
+                            h.button("停止"),
+                            sink=ctx.slot / "chat" / "stop",
+                            submit="button",
+                            id="stop",
+                            # A loom's wrapper is `.case.flex` (flex: 1 0 auto); without this it would
+                            # grow into the row's free half and push the buttons toward the middle.
+                            classes=["nogrow"],
+                        ),
+                        horizontal=True,
+                        classes=["flex", "ac", "gap-sm"],
+                    )
+                ],
+            ),
             sink=ctx.slot / "chat" / "send",
             submit=["enter", "button"],
             reset="clear",
             id="send",
         ),
-        h.loom(
-            h.button("停止"),
-            sink=ctx.slot / "chat" / "stop",
-            submit="button",
-            id="stop",
-        ),
-        grid={"grid-template-columns": "1fr auto", "gap": "8px"},
         id="composer-row",
     )
 
