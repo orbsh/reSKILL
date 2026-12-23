@@ -39,6 +39,7 @@ def build_app(*, auth: bool = True, auth_flow: Any = None, settings: Any = None)
         cache_codec=reflux.cache_codec,
         audit_interval=reflux.audit_interval,
         audit_disable_after=reflux.audit_disable_after,
+        stylesheet=reflux.stylesheet,
     )
     # The one route reSKILL owns itself: a subprocess skill's node writes (DESIGN §8). It is not a
     # public surface — the token is generated per app, and only a runner that was handed it can write.

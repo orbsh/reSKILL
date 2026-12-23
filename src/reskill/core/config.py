@@ -145,6 +145,9 @@ class RefluxConfig(BaseModel):
     cache_codec: Literal["acc", "json"] = "acc"
     audit_interval: float = 300.0
     audit_disable_after: int = 3
+    # 应用自己的样式表（reflux ADR 0017）：由 reflux 在 `/_reflux/app.css` 伺服并链进页面，
+    # 位置在 core.css 之后，同层后出现者胜。路径相对进程工作目录；缺省 = 页面只有渲染器的样式。
+    stylesheet: str | None = None
 
 
 class ServerConfig(BaseModel):
