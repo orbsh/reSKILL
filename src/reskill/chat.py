@@ -469,6 +469,9 @@ def composer(scope: Any, props: dict[str, Any]) -> Accrete:
                 tag="text",
                 id="composer",
                 multiline=True,
+                # Uniform padding so the buttons' distance to the outer edge is even on every
+                # side; fluxen's default is taller than wide.
+                classes=["pad-x-lg", "pad-y-lg"],
                 children=[
                     h.frame(
                         h.input(),
@@ -483,7 +486,9 @@ def composer(scope: Any, props: dict[str, Any]) -> Accrete:
                             classes=["nogrow"],
                         ),
                         horizontal=True,
-                        classes=["flex", "ac", "gap-sm"],
+                        # Buttons keep their own height and sit at the bottom-right; only the
+                        # textarea grows upward as it gains lines.
+                        classes=["flex", "ai-end", "gap-md"],
                     )
                 ],
             ),

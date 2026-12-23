@@ -124,7 +124,7 @@ Acceptance: run one migration against a copy of the production database; old cli
 
 ## Composer buttons sit at the right edge — 2026-12-23
 
-- [x] the stop button's nested loom carries `classes=["nogrow"]`: a loom renders `.case.flex` with `flex: 1 0 auto`, which grew into the free half of the input template row and left the textarea at its intrinsic 500px with the buttons mid-box; with `flex: 0 0 auto` the textarea fills the remaining width (934px of the 1066px row) and 发送/停止 sit at the right edge inside the box. Verified with a CDP geometry probe on `/chat`
+- [x] multiline `input` draws `<textarea rows="1">` with `field-sizing: content` (one line at rest, grows with content); the composer's template row uses `ai-end` + `pad-x-lg`/`pad-y-lg` so the send/stop buttons keep their intrinsic height (39px) at the bottom-right with uniform 11px inset (including border), the textarea grows 30 → 150px for 5 lines while the buttons stay put, and the top gap grows with the box. Verified with CDP geometry probe on `/chat` (empty: box 61px, margins 11/11/11/11; five lines: box 172px, top 122px, right/bottom 11px) plus screenshots
 
 ## Risks and open questions
 

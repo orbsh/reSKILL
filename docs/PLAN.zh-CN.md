@@ -124,7 +124,7 @@
 
 ## 输入框按钮贴右边 — 2026-12-23
 
-- [x] 停止按钮的嵌套 loom 带 `classes=["nogrow"]`：loom 渲染出来的包装是 `.case.flex`（`flex: 1 0 auto`），会把模板行的剩余一半撑走，导致 textarea 停在固有 500px、按钮挤在中间；改成 `flex: 0 0 auto` 后 textarea 填满剩余宽度（1066px 行里 934px），发送/停止贴在盒内右边缘。已在 `/chat` 用 CDP 几何探针验证
+- [x] 多行 `input` 画 `<textarea rows="1">` 加 `field-sizing: content`（静止时一行，随内容长高）；composer 的模板行用 `ai-end` + `pad-x-lg`/`pad-y-lg`，发送/停止按钮保持自身高度（39px）固定在右下角、四边距离统一为 11px（含边框），textarea 五行时 30 → 150px 而按钮不动，到上缘的距离随外框长高。已在 `/chat` 用 CDP 几何探针验证（空：box 61px，四边 11/11/11/11；五行：box 172px，top 122px，right/bottom 11px）并看截图
 
 ## 风险与待定
 
