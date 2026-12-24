@@ -132,11 +132,11 @@
 
 - [x] 1. 审核外部 CSS 类（reSKILL 与下游示例/应用里的 `classes=[...]`）：删除与变体/默认 trait 重复或已不承载行为的类；只保留 CSS 真正需要的类。记录审核清单与理由。 — 2026-12-24：删掉 composer 模板行多余的 `flex`（frame 根本来就发 `flex` trait）与 company-skills 里无 CSS 读取的 `xmh-*` 死钩子；保留 `text-sm`（思考/工具行字号）、`ai-end`/`gap-md`（composer 行）、`nogrow`（停止 loom）、`is-hover-wash`（导航链接）、`rx-swatch-*`（设置预览）、composer 的 `pad-x-lg`/`pad-y-lg`（第 4 项在输入框默认成立后删除）、search-products 的 `gap`/`gap-md`/`nogrow`（布局）。
 - [x] 2. 密度调整：降低基础字号，收紧 shell、历史侧栏、聊天行与卡片的行高/缩进/留白/间距；更新几何探针与 gate。 — 2026-12-24：基础字号 20px → 16px（`reskill.css` 的 `--font-size: 1rem`，并用 `--size-sm: 0.7rem` 保持小标签可读），rem 派生的 padding/gap 一并缩小；显式间距收紧（头部 12→8、中心 8→6、body 12→8、聊天 8→6、侧栏 6→4、侧栏顶部 8→6px）。去掉聊天页标题/状态文本行；紧凑 LLM 状态标记（`● 就绪` / `回答中` / `出错`，ready/busy/error 色）作为 composer frame 的 `head`（`#composer-status`，用 fluxen 的 `head_pos: {h: left, v: top}` 贴在上边框（ADR 0097））放在上边框。实测：html 16px / 行高 24px、头部 30px、侧栏 126px、composer 盒 50.4px、textarea 32px；测试 239 通过；`gate_live_model`、`gate_chat_error`、`gate_thinking`、`gate_cards` 通过。
-- [ ] 3. 用户消息气泡：用彩度更低的填充背景代替边框；在当前主题下保持文字对比度，并让 assistant 行仍可区分。
-- [ ] 4. 输入框紧凑且默认四边均匀：在 fluxen 的 input/button 度量里让 composer 默认紧凑，按钮到边框的距离四边相等；默认成立后删掉 reSKILL 对 composer 的专门 padding 调整（验证空态与多行几何）。
-- [ ] 5. 历史侧栏改为固定菜单：行是菜单项而不是按钮；鼠标悬停显示编辑与删除图标；通过 Picker 的 `items` 实现；保留重命名/删除与频道切换。
-- [ ] 6. 思考收成一行：收起时只显示最新一行思考；点击展开/收起全文，实时与历史一致。
-- [ ] 6a. 6 之后的条件优化：如果 frame 的 `head` 必须与 body 同步更新，就把 `head` 做成 body 内容的窗口，只保留一份数据源，不维护两份副本。
+- [x] 3. 用户消息气泡：用彩度更低的填充背景代替边框；在当前主题下保持文字对比度，并让 assistant 行仍可区分。 — 2026-12-24：`_bubbles()` 给用户壳加 `rx-message-user`；`reskill.css` 用 `color-mix(in oklab, var(--primary) 10%, var(--bg))` 填充，`--border-color` 置透明、`--shadow-color` 回到 `--ink`，assistant 保持中性描边盒。实测：用户背景 `oklab(0.97 -0.012 0)`、边框 `rgba(0,0,0,0)`、文字 `oklch(0.18 0 0)`；assistant 背景透明，边框与文字 `oklch(0.18 0 0)`。
+- [x] 4. 输入框紧凑且默认四边均匀：在 fluxen 的 input/button 度量里让 composer 默认紧凑，按钮到边框的距离四边相等；默认成立后删掉 reSKILL 对 composer 的专门 padding 调整（验证空态与多行几何）。 — 2026-12-24：fluxen `.input-box` 四边统一 `0.35em` 内距；reSKILL composer 删掉 `pad-x-lg`/`pad-y-lg`。`/chat` 上 CDP 实测：空态盒 45.56px，textarea 与按钮 32.38px；三行态盒 93.56px，textarea 80.38px；两种状态左/上/下/右（含边框）均为 6.59px，最右按钮到右边框同为 6.59px。
+- [x] 5. 历史侧栏改为固定菜单：行是菜单项而不是按钮；鼠标悬停显示编辑与删除图标；通过 Picker 的 `items` 实现；保留重命名/删除与频道切换。 — 2026-12-24：侧栏用 `loom > picker(options=channels, items=[frame(shell) > picker(hole)])`；行内容是 `channel-title` 文本（不是按钮），编辑/删除 landing（`channel-action`）留在行内容里，悬停/:focus-within 时显形（opacity，占位不收缩）；打开当前频道 no-op，编辑态行不触发选择。`_repaint` 在翻页前刷新行。浏览器探针：悬停 opacity 0→1、点行切换到另一段对话、重命名输入并保存后标题更新、删除确认可渲染；单测 242 通过。
+- [x] 6. 思考收成一行：收起时只显示最新一行思考；点击展开/收起全文，实时与历史一致。 — 2026-12-24：`_thinking_node` 是 `frame` 披露组件（`open: {toggle: false}`），head 与 body 是两个读同一数据源的文本视图；`.rx-thinking > .frame-head` 裁到 `1lh`，全文绝对定位贴底，因此显示最新一行；点击 head 切换。实时两侧读 `<reply>.thinking` 槽，历史两侧读存储字符串。`tools/gate_thinking.py` 12/12 检查最新行裁切、展开、收起；单测固定 head/body 同源。
+- [x] 6a. 6 之后的条件优化：如果 frame 的 `head` 必须与 body 同步更新，就把 `head` 做成 body 内容的窗口，只保留一份数据源，不维护两份副本。 — 2026-12-24：由第 6 项直接满足；head 与 body 读同一数据源（实时为槽、历史为存储字符串），不存在第二份副本或同步。
 
 ## 风险与待定
 
