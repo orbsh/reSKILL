@@ -60,6 +60,29 @@ class TestChatPage(unittest.TestCase):
         self.assertIn("composer-row", all_ids(node))
         self.assertIn("messages", all_ids(node))
 
+    def test_the_composer_status_is_attached_with_head_pos(self) -> None:
+        node = _page(build_app(auth=False))
+
+        def find(item, wanted):
+            if isinstance(item, dict):
+                if item.get("id") == wanted:
+                    return item
+                for value in item.values():
+                    found = find(value, wanted)
+                    if found is not None:
+                        return found
+            elif isinstance(item, list):
+                for value in item:
+                    found = find(value, wanted)
+                    if found is not None:
+                        return found
+            return None
+
+        row = find(node, "composer-row")
+        assert row is not None
+        self.assertEqual(row["attrs"]["head_pos"], {"h": "left", "v": "top"})
+        self.assertNotIn("rx-corner-tl", row.get("head", {}).get("attrs", {}).get("class", []))
+
     def test_the_composer_hint_is_the_placeholder_not_a_line_below(self) -> None:
         hint = "回答逐块流出，可停止；模型失败显示为一条消息。"
         node = _page(build_app(auth=False))

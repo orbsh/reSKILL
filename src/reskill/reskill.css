@@ -43,45 +43,18 @@
         padding-top: calc(var(--pad) * 0.75);
     }
 
-    /* The LLM status marker sits on the composer's top border instead of taking a page row. */
-    .rx-composer {
-        position: relative;
+    /* The LLM status marker is the composer frame's head; fluxen's `head_pos` attaches it to
+       the top border (ADR 0097). Keep the marker's small inset and its own surface patch. */
+    #composer-row > .frame-head {
+        margin-left: 12px;
     }
 
     #composer-status {
-        position: absolute;
-        z-index: 1;
         padding: 0 4px;
         background-color: var(--bg);
         line-height: 1.2;
         pointer-events: none;
         white-space: nowrap;
-    }
-
-    /* The status marker is the composer frame's `head`; a corner class picks where it sits on
-       the input border (default top-left, the other three are available for other placements). */
-    #composer-status.rx-corner-tl {
-        top: 0;
-        left: 12px;
-        transform: translateY(-50%);
-    }
-
-    #composer-status.rx-corner-tr {
-        top: 0;
-        right: 12px;
-        transform: translateY(-50%);
-    }
-
-    #composer-status.rx-corner-bl {
-        bottom: 0;
-        left: 12px;
-        transform: translateY(50%);
-    }
-
-    #composer-status.rx-corner-br {
-        bottom: 0;
-        right: 12px;
-        transform: translateY(50%);
     }
 
     #composer-status .text {

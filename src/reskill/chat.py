@@ -522,10 +522,9 @@ def composer(scope: Any, props: dict[str, Any]) -> Accrete:
         head=h.frame(
             source=scope.ctx.slot / "status",
             id="composer-status",
-            classes=["rx-corner-tl"],
         ),
+        head_pos={"h": "left", "v": "top"},
         id="composer-row",
-        classes=["rx-composer"],
     )
 
 
