@@ -519,9 +519,10 @@ def composer(scope: Any, props: dict[str, Any]) -> Accrete:
             reset="clear",
             id="send",
         ),
-        h.frame(
+        head=h.frame(
             source=scope.ctx.slot / "status",
             id="composer-status",
+            classes=["rx-corner-tl"],
         ),
         id="composer-row",
         classes=["rx-composer"],
