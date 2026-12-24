@@ -1,0 +1,40 @@
+/* reSKILL's own stylesheet: the product layer above reflux's host CSS.
+ *
+ * Loaded after trait.css / component.css / reflux.css and before a deployment's overlay.css;
+ * rules written in `@layer reflux` win over reflux.css by source order. Fluxen trait overrides
+ * stay in the deployment's overlay.css.
+ */
+
+@layer semantic {
+    :root {
+        /* One tint shared by the selected navigation entry and the history column; change this
+           value to retune both at once. */
+        --rx-nav-active-bg: color-mix(in oklab, var(--primary) 12%, var(--bg));
+    }
+}
+
+@layer reflux {
+    /* The selected nav entry and the history column share one background tint (`:root` above),
+       so the sidebar reads as the same surface family as the active navigation item. */
+    .nav-bar .link[aria-current="page"] {
+        background-color: var(--rx-nav-active-bg);
+        color: var(--primary);
+    }
+
+    /* The history column is flush with the header and the left edge so its tint meets the active
+       nav entry (same colour). Layout's body has pad-x-lg and its shell has a row gap; absorb the
+       left padding into the sidebar's own padding (content stays aligned), and drop the top gap. */
+    #layout-shell {
+        row-gap: 0 !important;  /* the layout writes gap: 8px inline; inline needs the flag */
+    }
+
+    #layout-body {
+        padding-inline: 0 var(--pad);
+    }
+
+    #channel-sidebar {
+        background-color: var(--rx-nav-active-bg);
+        padding-left: var(--pad);
+        padding-top: 8px;
+    }
+}

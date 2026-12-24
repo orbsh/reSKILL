@@ -8,6 +8,7 @@ extensions to load.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import structlog
@@ -32,6 +33,11 @@ def build_app(*, auth: bool = True, auth_flow: Any = None, settings: Any = None)
     """
     settings = default_settings if settings is None else settings
     reflux = settings.reflux
+    # reSKILL's own sheet always loads first; a deployment's overlay stylesheet (for fluxen
+    # trait.css overrides) follows it in the same `/_reflux/app.css` response.
+    sheets = [Path(__file__).with_name("reskill.css")]
+    if reflux.stylesheet is not None:
+        sheets.append(reflux.stylesheet)
     app = create_app(
         hooks_cls=AppHook,
         mode=reflux.mode,
@@ -39,7 +45,7 @@ def build_app(*, auth: bool = True, auth_flow: Any = None, settings: Any = None)
         cache_codec=reflux.cache_codec,
         audit_interval=reflux.audit_interval,
         audit_disable_after=reflux.audit_disable_after,
-        stylesheet=reflux.stylesheet,
+        stylesheet=sheets,
     )
     # The one route reSKILL owns itself: a subprocess skill's node writes (DESIGN §8). It is not a
     # public surface — the token is generated per app, and only a runner that was handed it can write.

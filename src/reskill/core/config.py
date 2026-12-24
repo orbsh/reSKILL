@@ -145,8 +145,9 @@ class RefluxConfig(BaseModel):
     cache_codec: Literal["acc", "json"] = "acc"
     audit_interval: float = 300.0
     audit_disable_after: int = 3
-    # 应用自己的样式表（reflux ADR 0017）：由 reflux 在 `/_reflux/app.css` 伺服并链进页面，
-    # 位置在 core.css 之后，同层后出现者胜。路径相对进程工作目录；缺省 = 页面只有渲染器的样式。
+    # 部署的覆盖样式表（reflux ADR 0017）：由 reflux 在 `/_reflux/app.css` 伺服并链进页面，
+    # 排在 reSKILL 自带的 reskill.css 之后。只放对 fluxen trait.css 的覆盖；路径相对进程工作目录；
+    # 缺省 = 页面只有渲染器与 reskill.css。
     stylesheet: str | None = None
 
 
