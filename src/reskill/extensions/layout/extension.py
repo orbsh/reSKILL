@@ -102,7 +102,7 @@ def _header(ctx: Context) -> tuple[Accrete, Accrete | None]:
         _zone(ctx, "status", tuple(notifications) if in_header else ()),
         _zone(ctx, "profile"),
         id="layout-header",
-        grid={"grid-template-columns": "auto 1fr auto", "gap": "12px"},
+        grid={"grid-template-columns": "auto 1fr auto", "gap": "8px"},
         variant="nav-bar",
     )
     if not notifications or in_header:
@@ -146,7 +146,7 @@ async def shell(ctx: Context) -> Accrete:
             grid={"grid-template-rows": "minmax(0, 1fr)", "height": "100%", "min-height": "0"},
         ),
         id="layout-center",
-        grid={"grid-template-rows": centre_rows, "gap": "8px", "height": "100%", "min-height": "0"},
+        grid={"grid-template-rows": centre_rows, "gap": "6px", "height": "100%", "min-height": "0"},
     )
     body = h.frame(
         _region(ctx, "left"),
@@ -157,7 +157,7 @@ async def shell(ctx: Context) -> Accrete:
         grid={
             "grid-template-columns": "auto minmax(0, 1fr) auto",
             "grid-template-rows": "minmax(0, 1fr)",
-            "gap": "12px",
+            "gap": "8px",
             "height": "100%",
             "min-height": "0",
         },

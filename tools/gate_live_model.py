@@ -3,7 +3,7 @@
 
 Every other chat test injects a fake model, so `ReskillModel.reply` and the engine's streaming loop
 were never exercised together. This gate starts a fake `/v1/chat/completions` (SSE), points the core
-settings at it, and drives the page: the composer, the streamed answer, the status line, no console
+settings at it, and drives the page: the composer, the streamed answer, no console
 errors. It also pins the shape that broke once: `LLMAgent.arun` is a coroutine returning the event
 generator, so `reply` must await it before iterating.
 
@@ -130,14 +130,8 @@ def main() -> int:
                         body[-120:].replace("\n", " / "),
                     )
                 )
-                checks.append(("the turn counts twice (user + answer)", "2 轮" in body, ""))
-                checks.append(
-                    (
-                        "the status line returns to ready",
-                        "就绪" in body and "正在回答" not in body,
-                        "",
-                    )
-                )
+                checks.append(("the turn shows both the user message and the answer", "hi" in body and "我是假模型" in body, ""))
+                checks.append(("the old status line is gone", "就绪" not in body and "正在回答" not in body, ""))
 
                 noise = "<svg> attribute viewBox: Unexpected end of attribute"
                 errors = [error for error in console_errors(cdp) if noise not in error]

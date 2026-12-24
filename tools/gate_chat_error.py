@@ -3,8 +3,8 @@
 
 The unit tests own the server's half: `_fail` writes one `chat.turn.failed` record carrying the turn
 number, the store keeps the half answer plus the card, and the redrawn row is the card. What only a
-browser answers is whether that card survives the channel: the reply slot is patched mid-stream, the
-status line is replaced, and fluxen renders the `danger` text without throwing.
+browser answers is whether that card survives the channel: the reply slot is patched mid-stream and
+fluxen renders the `danger` text without throwing.
 
 The page runs anonymously (`auth=False`), so nothing is persisted — the live row is what the browser
 gets, which is exactly the part the unit test cannot see.
@@ -84,8 +84,8 @@ def main() -> int:
                 checks.append(("the error names its turn", "第 1 轮" in body, ""))
                 checks.append(
                     (
-                        "the status line says it failed",
-                        "出错：RuntimeError" in body,
+                        "the error card names the failure",
+                        "RuntimeError" in body,
                         "",
                     )
                 )

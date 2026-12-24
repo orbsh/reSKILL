@@ -325,7 +325,7 @@ def sidebar(scope: Any) -> Accrete:
         h.text(source=scope / "channel-hint", variant="muted", id="channel-hint"),
         h.tiles(source=scope / "channels", id="channel-list"),
         id="channel-sidebar",
-        grid={"grid-template-rows": "auto auto auto 1fr", "gap": "6px", "height": "100%"},
+        grid={"grid-template-rows": "auto auto auto 1fr", "gap": "4px", "height": "100%"},
     )
 
 

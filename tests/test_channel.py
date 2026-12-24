@@ -514,13 +514,7 @@ class TestChannelPage(unittest.TestCase):
             self.assertIs(back, first)
             self.assertTrue(back.busy)
             self.assertIn(f"live-{first.slot_key}-1", back.messages.shown)
-            status_ops = [
-                op
-                for frame in device.frames
-                for op in frame
-                if isinstance(op, dict) and op.get("slot") == "status" and op.get("action") == "set"
-            ]
-            self.assertTrue(any("正在回答" in text for text in all_texts(status_ops[-1]["data"])))
+            self.assertIn("正在回答", back.status_text)
 
             gates[first_id].set()
             await first.task

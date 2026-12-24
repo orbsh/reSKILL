@@ -48,6 +48,11 @@ class TestChatPage(unittest.TestCase):
     def tearDown(self) -> None:
         chat.settings.model_factory = self._old_factory
 
+    def test_the_chat_page_has_no_title_or_status_row(self) -> None:
+        node = _page(build_app(auth=False))
+        self.assertNotIn("status", all_ids(node))
+        self.assertNotIn("就绪", all_texts(node))
+
     def test_the_composer_is_an_island(self) -> None:
         app = build_app(auth=False)
         self.assertIn("composer", app.islands)
@@ -231,8 +236,7 @@ class TestChatPage(unittest.TestCase):
         run_sync(scenario())
         self.assertEqual(state.total, 0)
         self.assertIsNone(state.task)
-        status = next(op for op in device.frames[-1] if op.get("slot") == "status")
-        self.assertTrue(any("空消息" in text for text in all_texts(status["data"])))
+        self.assertIn("空消息", state.status_text)
 
 
 class TestTurnMetadata(unittest.TestCase):

@@ -224,12 +224,33 @@ def _reply_slot(ctx: Context, chat: Chat, seq: int, leaf: str = "") -> Slot:
     return ctx.slot(name)
 
 
+def _status_node(text: str) -> Accrete:
+    """The compact LLM status marker shown on the composer border."""
+    if text.startswith("出错"):
+        kind, label = "error", "出错"
+    elif text.startswith("正在回答"):
+        kind, label = "busy", "回答中"
+    elif text.startswith("正在停止"):
+        kind, label = "busy", "停止中"
+    elif text.startswith("已停止"):
+        kind, label = "stopped", "已停止"
+    elif text.startswith("就绪"):
+        kind, label = "ready", "就绪"
+    else:
+        kind, label = "note", "提示"
+    return h.text(
+        f"● {label}",
+        variant="danger" if kind == "error" else "muted",
+        classes=["text-sm", f"rx-status-{kind}"],
+    )
+
+
 def _set_status(ctx: Context, chat: Chat, text: str) -> None:
-    """Remember this conversation's status and show it only while that conversation is selected."""
+    """Remember this conversation's status and paint its compact marker when selected."""
     chat.status_text = text
     if ctx.data.get("chat") is chat:
         ctx.data["status_shown"] = chat.session_id
-        (ctx.slot / "status").set(h.text(text))
+        (ctx.slot / "status").set(_status_node(text))
 
 
 def row(*children: Accrete, id: str, selector: str | None = None) -> Accrete:
@@ -498,7 +519,12 @@ def composer(scope: Any, props: dict[str, Any]) -> Accrete:
             reset="clear",
             id="send",
         ),
+        h.frame(
+            source=scope.ctx.slot / "status",
+            id="composer-status",
+        ),
         id="composer-row",
+        classes=["rx-composer"],
     )
 
 
@@ -509,15 +535,13 @@ def page(ctx: Context, match: Any) -> Accrete:
     _bind_messages(ctx, chat)
     if ctx.data.get("status_shown") != chat.session_id:
         ctx.data["status_shown"] = chat.session_id
-        (slots / "status").set(h.text(chat.status_text or "就绪"))
+        (slots / "status").set(_status_node(chat.status_text or "就绪"))
     sidebar = settings.channel_view(ctx) if settings.channel_view is not None else None
     main = h.frame(
-        h.text("对话", variant="heading-1"),
-        h.text(source=slots / "status", variant="muted", id="status"),
         h.tiles(source=slots / "messages", id="messages", variant="chat", items=_bubbles(), wrap="nowrap"),
         h.island(composer, key="composer"),
         id="chat-main" if sidebar is not None else "chat-page",
-        grid={"grid-template-rows": "auto auto minmax(0, 1fr) auto", "height": "100%", "min-height": "0", "gap": "8px"},
+        grid={"grid-template-rows": "minmax(0, 1fr) auto", "height": "100%", "min-height": "0", "gap": "6px"},
     )
     if sidebar is None:
         return main
@@ -525,7 +549,7 @@ def page(ctx: Context, match: Any) -> Accrete:
         sidebar,
         main,
         id="chat-page",
-        grid={"grid-template-columns": "240px minmax(0, 1fr)", "grid-template-rows": "minmax(0, 1fr)", "height": "100%", "min-height": "0", "gap": "12px"},
+        grid={"grid-template-columns": "240px minmax(0, 1fr)", "grid-template-rows": "minmax(0, 1fr)", "height": "100%", "min-height": "0", "gap": "8px"},
     )
 
 

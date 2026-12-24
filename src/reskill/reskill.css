@@ -7,6 +7,11 @@
 
 @layer semantic {
     :root {
+        /* Product default density: fluxen ships a 20px base, which leaves the shell and chat
+           sparse. 16px is the denser product scale; a deployment's settings tokens still win. */
+        --font-size: 1rem;
+        /* Keep small labels readable after the base drop (0.6rem would be 9.6px). */
+        --size-sm: 0.7rem;
         /* One tint shared by the selected navigation entry and the history column; change this
            value to retune both at once. */
         --rx-nav-active-bg: color-mix(in oklab, var(--primary) 12%, var(--bg));
@@ -35,6 +40,40 @@
     #channel-sidebar {
         background-color: var(--rx-nav-active-bg);
         padding-left: var(--pad);
-        padding-top: 8px;
+        padding-top: calc(var(--pad) * 0.75);
+    }
+
+    /* The LLM status marker sits on the composer's top border instead of taking a page row. */
+    .rx-composer {
+        position: relative;
+    }
+
+    #composer-status {
+        position: absolute;
+        top: 0;
+        left: 12px;
+        z-index: 1;
+        transform: translateY(-50%);
+        padding: 0 4px;
+        background-color: var(--bg);
+        line-height: 1.2;
+        pointer-events: none;
+        white-space: nowrap;
+    }
+
+    #composer-status .text {
+        color: var(--muted-fg);
+    }
+
+    #composer-status .rx-status-ready {
+        color: var(--primary);
+    }
+
+    #composer-status .rx-status-busy {
+        color: var(--warn);
+    }
+
+    #composer-status .rx-status-error {
+        color: var(--error);
     }
 }
