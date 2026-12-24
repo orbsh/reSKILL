@@ -55,6 +55,30 @@ class TestChatPage(unittest.TestCase):
         self.assertIn("composer-row", all_ids(node))
         self.assertIn("messages", all_ids(node))
 
+    def test_the_composer_hint_is_the_placeholder_not_a_line_below(self) -> None:
+        hint = "回答逐块流出，可停止；模型失败显示为一条消息。"
+        node = _page(build_app(auth=False))
+
+        def find(item, wanted):
+            if isinstance(item, dict):
+                if item.get("id") == wanted:
+                    return item
+                for value in item.values():
+                    found = find(value, wanted)
+                    if found is not None:
+                        return found
+            elif isinstance(item, list):
+                for value in item:
+                    found = find(value, wanted)
+                    if found is not None:
+                        return found
+            return None
+
+        composer = find(node, "composer")
+        assert composer is not None
+        self.assertEqual(composer["placeholder"]["default"], hint)
+        self.assertNotIn(hint, all_texts(node), "the hint must be the input's placeholder, not a line below it")
+
     def test_the_message_list_carries_the_chat_layout_and_both_row_shells(self) -> None:
         """Container shape is the layout's: one chat stream, and one shell per sender."""
         app = build_app(auth=False)

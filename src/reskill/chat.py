@@ -469,6 +469,7 @@ def composer(scope: Any, props: dict[str, Any]) -> Accrete:
                 tag="text",
                 id="composer",
                 multiline=True,
+                placeholder="回答逐块流出，可停止；模型失败显示为一条消息。",
                 # Uniform padding so the buttons' distance to the outer edge is even on every
                 # side; fluxen's default is taller than wide.
                 classes=["pad-x-lg", "pad-y-lg"],
@@ -515,9 +516,8 @@ def page(ctx: Context, match: Any) -> Accrete:
         h.text(source=slots / "status", variant="muted", id="status"),
         h.tiles(source=slots / "messages", id="messages", variant="chat", items=_bubbles(), wrap="nowrap"),
         h.island(composer, key="composer"),
-        h.text("回答逐块流出，可停止；模型失败显示为一条消息。", variant="muted"),
         id="chat-main" if sidebar is not None else "chat-page",
-        grid={"grid-template-rows": "auto auto minmax(0, 1fr) auto auto", "height": "100%", "min-height": "0", "gap": "8px"},
+        grid={"grid-template-rows": "auto auto minmax(0, 1fr) auto", "height": "100%", "min-height": "0", "gap": "8px"},
     )
     if sidebar is None:
         return main
