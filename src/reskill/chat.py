@@ -504,22 +504,22 @@ def composer(scope: Any, props: dict[str, Any]) -> Accrete:
                 multiline=True,
                 placeholder="回答逐块流出，可停止；模型失败显示为一条消息。",
                 children=[
+                    # `stack` is fluxen's responsive input-template trait (ADR 0101): one row
+                    # with the textarea and the `stack-actions` group wide enough, content above
+                    # and the button group below under the box's 24rem breakpoint.
                     h.frame(
                         h.input(),
-                        h.button("发送"),
-                        h.loom(
-                            h.button("停止"),
-                            sink=ctx.slot / "chat" / "stop",
-                            submit="button",
-                            id="stop",
-                            # A loom's wrapper is `.case.flex` (flex: 1 0 auto); without this it would
-                            # grow into the row's free half and push the buttons toward the middle.
-                            classes=["nogrow"],
+                        h.frame(
+                            h.button("发送"),
+                            h.loom(
+                                h.button("停止"),
+                                sink=ctx.slot / "chat" / "stop",
+                                submit="button",
+                                id="stop",
+                            ),
+                            classes=["stack-actions", "gap-md"],
                         ),
-                        horizontal=True,
-                        # Buttons keep their own height and sit at the bottom-right; only the
-                        # textarea grows upward as it gains lines.
-                        classes=["ai-end", "gap-md"],
+                        classes=["stack", "gap-md"],
                     )
                 ],
             ),
@@ -547,7 +547,7 @@ def page(ctx: Context, match: Any) -> Accrete:
         (slots / "status").set(_status_node(chat.status_text or "就绪"))
     sidebar = settings.channel_view(ctx) if settings.channel_view is not None else None
     main = h.frame(
-        h.tiles(source=slots / "messages", id="messages", variant="chat", items=_bubbles(), wrap="nowrap"),
+        h.tiles(source=slots / "messages", id="messages", variant="chat", items=_bubbles(), overflow="grow"),
         h.island(composer, key="composer"),
         id="chat-main" if sidebar is not None else "chat-page",
         grid={"grid-template-rows": "minmax(0, 1fr) auto", "height": "100%", "min-height": "0", "gap": "6px"},
