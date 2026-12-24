@@ -35,12 +35,23 @@
 
     #layout-body {
         padding-inline: 0 var(--pad);
+        /* Keep the bottom-most control off the viewport edge; the chat composer otherwise
+           ends flush against the bottom of the shell. */
+        padding-bottom: var(--pad);
     }
 
     #channel-sidebar {
         background-color: var(--rx-nav-active-bg);
         padding-left: var(--pad);
         padding-top: calc(var(--pad) * 0.75);
+    }
+
+    #composer-row textarea.input-inner {
+        /* `field-sizing: content` makes the textarea contribute its longest line as max-content;
+           inside the horizontal template that shoved the row (and its buttons) past the viewport.
+           A zero inline width lets flex-grow take the available width and wrap the text. */
+        width: 0;
+        min-width: 0;
     }
 
     /* The LLM status marker is the composer frame's head; fluxen's `head_pos` attaches it to

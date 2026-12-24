@@ -137,6 +137,7 @@
 - [x] 5. 历史侧栏改为固定菜单：行是菜单项而不是按钮；鼠标悬停显示编辑与删除图标；通过 Picker 的 `items` 实现；保留重命名/删除与频道切换。 — 2026-12-24：侧栏用 `loom > picker(options=channels, items=[frame(shell) > picker(hole)])`；行内容是 `channel-title` 文本（不是按钮），编辑/删除 landing（`channel-action`）留在行内容里，悬停/:focus-within 时显形（opacity，占位不收缩）；打开当前频道 no-op，编辑态行不触发选择。`_repaint` 在翻页前刷新行。浏览器探针：悬停 opacity 0→1、点行切换到另一段对话、重命名输入并保存后标题更新、删除确认可渲染；单测 242 通过。
 - [x] 6. 思考收成一行：收起时只显示最新一行思考；点击展开/收起全文，实时与历史一致。 — 2026-12-24：`_thinking_node` 是 `frame` 披露组件（`open: {toggle: false}`），head 与 body 是两个读同一数据源的文本视图；`.rx-thinking > .frame-head` 裁到 `1lh`，全文绝对定位贴底，因此显示最新一行；点击 head 切换。实时两侧读 `<reply>.thinking` 槽，历史两侧读存储字符串。`tools/gate_thinking.py` 12/12 检查最新行裁切、展开、收起；单测固定 head/body 同源。
 - [x] 6a. 6 之后的条件优化：如果 frame 的 `head` 必须与 body 同步更新，就把 `head` 做成 body 内容的窗口，只保留一份数据源，不维护两份副本。 — 2026-12-24：由第 6 项直接满足；head 与 body 读同一数据源（实时为槽、历史为存储字符串），不存在第二份副本或同步。
+- [x] 7. 输入框底部留白与长文本折行：让底部 composer 不贴视口底边，长输入在 textarea 内折行而不是把按钮往右顶出。 — 2026-12-24：`#layout-body` 增加 `padding-bottom: var(--pad)`（产品基线下 8px）；`#composer-row textarea.input-inner` 加 `width: 0; min-width: 0`，让 `field-sizing: content` 不再把最长行当作模板行内的 max-content。`/chat` 上 CDP 实测：composer 底边距 1457px 视口底部 8px；300/360/260 字输入下行宽保持 1102.8px、textarea 宽 976.8px 且自动折行（行高 93.56/141.56px），发送/停止按钮保持靠右 x 1150.98/1207.39。
 
 ## 风险与待定
 
