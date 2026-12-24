@@ -60,6 +60,8 @@ def _open(ctx: Context, channel_id: str) -> None:
     conversation would leave another `新对话` row behind.
     """
     current = ctx.data.get("channel_id")
+    if current == channel_id:
+        return
     if (
         isinstance(current, str)
         and current
@@ -75,6 +77,8 @@ def _open(ctx: Context, channel_id: str) -> None:
         chat.discard(ctx, current)
     ctx.data["channel_id"] = channel_id
     ctx.data.pop("chat", None)
+    if chat.settings.channel_refresh is not None:
+        chat.settings.channel_refresh(ctx)
     ctx.go("/chat")
 
 
@@ -100,11 +104,18 @@ def _edit_state(ctx: Context) -> tuple[str, str] | None:
 def _begin_edit(ctx: Context, mode: str, channel_id: str) -> None:
     """Enter a row's edit state and redraw, so the row itself becomes the form."""
     ctx.data["channel_edit"] = (mode, channel_id)
-    ctx.go("/chat")
+    _repaint(ctx)
 
 
 def _cancel_edit(ctx: Context) -> None:
     ctx.data.pop("channel_edit", None)
+    _repaint(ctx)
+
+
+def _repaint(ctx: Context) -> None:
+    """Refresh the sidebar rows before the page turn, so the outgoing menu has its final list."""
+    if chat.settings.channel_refresh is not None:
+        chat.settings.channel_refresh(ctx)
     ctx.go("/chat")
 
 
@@ -157,50 +168,45 @@ def _row(
     ctx: Context,
     item: tuple[str, str, bool, str],
     row_id: str,
-    open_channel: Any,
-    refresh: Any,
 ) -> Accrete:
     """One row in its three states: a conversation, a rename form, a delete confirmation."""
     channel_id, title, selected, mode = item
 
-    def sink(action: Any) -> Any:
-        return _then(action, refresh)
-
     if mode == "rename":
         return h.frame(
-            h.input(
-                tag="title",
-                source=Source(default=title),
-                id=f"channel-title-{channel_id}",
-            ),
             h.loom(
+                h.input(
+                    tag="title",
+                    source=Source(default=title),
+                    id=f"channel-title-{channel_id}",
+                ),
                 h.button("保存"),
-                sink=sink(lambda value: _save_title(ctx, channel_id, value)),
+                sink=lambda value: _save_title(ctx, channel_id, value),
                 submit=["enter", "button"],
                 id=f"channel-save-{channel_id}",
             ),
             h.loom(
                 h.button("取消"),
-                sink=sink(lambda _value: _cancel_edit(ctx)),
+                sink=lambda _value: _cancel_edit(ctx),
                 submit=["button"],
                 id=f"channel-undo-{channel_id}",
             ),
             horizontal=True,
             id=row_id,
-            grid={"grid-template-columns": "1fr auto auto", "gap": "4px"},
+            grid={"grid-template-columns": "1fr auto", "gap": "4px"},
         )
     if mode == "delete":
         return h.frame(
             h.text(f"删除「{title or '新对话'}」？", variant="muted"),
             h.loom(
                 h.button("删除"),
-                sink=sink(lambda _value: _delete_channel(ctx, channel_id)),
+                sink=lambda _value: _delete_channel(ctx, channel_id),
                 submit=["button"],
                 id=f"channel-confirm-{channel_id}",
             ),
             h.loom(
                 h.button("取消"),
-                sink=sink(lambda _value: _cancel_edit(ctx)),
+                sink=lambda _value: _cancel_edit(ctx),
                 submit=["button"],
                 id=f"channel-undo-{channel_id}",
             ),
@@ -212,28 +218,34 @@ def _row(
     mark = "›" if selected else " "
     return h.frame(
         h.text(mark, variant="muted"),
-        h.loom(
-            h.button(title or "新对话"),
-            sink=sink(lambda _value: open_channel(channel_id)),
-            submit=["button"],
-            id=f"channel-button-{channel_id}",
-        ),
+        h.text(title or "新对话", classes=["channel-title"]),
         h.loom(
             h.button("✎"),
-            sink=sink(lambda _value: _begin_edit(ctx, "rename", channel_id)),
+            sink=lambda _value: _begin_edit(ctx, "rename", channel_id),
             submit=["button"],
             id=f"channel-rename-{channel_id}",
+            classes=["channel-action"],
         ),
         h.loom(
             h.button("✕"),
-            sink=sink(lambda _value: _begin_edit(ctx, "delete", channel_id)),
+            sink=lambda _value: _begin_edit(ctx, "delete", channel_id),
             submit=["button"],
             id=f"channel-delete-{channel_id}",
+            classes=["channel-action"],
         ),
         horizontal=True,
         id=row_id,
-        grid={"grid-template-columns": "16px 1fr auto auto", "gap": "4px"},
+        grid={"grid-template-columns": "16px minmax(0, 1fr) auto auto", "gap": "4px"},
     )
+
+
+def _channel_items() -> list[Accrete]:
+    """Picker `items`: the fixed menu shell around each option row.
+
+    The nested picker is the hole; its class lands on the row root, so the row content owns the
+    title and its own edit/delete landings while the template owns the menu item's chrome.
+    """
+    return [h.frame(h.picker(classes=["channel-row"]), classes=["channel-row-shell"])]
 
 
 def _entries(ctx: Context, selected: str) -> list[tuple[str, tuple[str, str, bool, str]]]:
@@ -285,25 +297,31 @@ def sidebar(scope: Any) -> Accrete:
 
     channels = signals.Signal([])
     ctx.data["channel_list_signal"] = channels
+    row_keys: dict[str, tuple[str, str]] = {}
 
     def refresh() -> None:
         channels.value = _entries(ctx, str(ctx.data.get("channel_id") or ""))
 
     def open_channel(channel_id: str) -> None:
         _open(ctx, channel_id)
-        refresh()
+
+    def switch_channel(value: Any) -> None:
+        key = value.get("channel") if isinstance(value, dict) else value
+        found = row_keys.get(str(key)) if isinstance(key, str) else None
+        if found is not None and not found[1]:
+            open_channel(found[0])
 
     def new_channel() -> None:
         _new(ctx)
-        refresh()
 
     actions_name = (scope / "channel-actions").name
     hint_name = (scope / "channel-hint").name
-    channels.keyed(
-        lambda item, row_id: ctx.name_landings(
-            _row(ctx, item, row_id, open_channel, refresh), path="layout"
-        )
-    ).bind(scope / "channels")
+
+    def render_row(item: tuple[str, str, bool, str], row_id: str) -> Accrete:
+        row_keys[row_id] = (item[0], item[3])
+        return ctx.name_landings(_row(ctx, item, row_id), path="layout")
+
+    channels.keyed(render_row).bind(scope / "channels")
 
     if store is not None and ctx.user:
         actions = h.loom(
@@ -323,7 +341,17 @@ def sidebar(scope: Any) -> Accrete:
         h.text("历史对话", variant="heading-2"),
         h.frame(source=scope / "channel-actions", id="channel-actions"),
         h.text(source=scope / "channel-hint", variant="muted", id="channel-hint"),
-        h.tiles(source=scope / "channels", id="channel-list"),
+        h.loom(
+            h.picker(
+                tag="channel",
+                options=scope / "channels",
+                items=_channel_items(),
+                id="channel-list",
+            ),
+            sink=switch_channel,
+            submit=["change"],
+            id="channel-switch",
+        ),
         id="channel-sidebar",
         grid={"grid-template-rows": "auto auto auto 1fr", "gap": "4px", "height": "100%"},
     )

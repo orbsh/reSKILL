@@ -41,7 +41,8 @@ class Thinker:
     name = "thinker"
 
     async def reply(self, context):
-        yield ReasoningContentDeltaEvent("先想一下再回答")
+        yield ReasoningContentDeltaEvent("第一行思考\n\n第二行思考\n\n")
+        yield ReasoningContentDeltaEvent("最新一行思考")
         tool = SimpleNamespace(tool_name="search", tool_args={"q": "rust"})
         yield ToolCallStartedEvent(tool=tool)
         yield ToolCallCompletedEvent(
@@ -79,23 +80,62 @@ def main() -> int:
                     "})()"
                 )
                 cdp.click_js("[...document.querySelectorAll('button')].find(b => b.textContent.trim() === '发送')")
-                landed = wait_for(lambda: "先想一下再回答" in (cdp.eval("document.body.innerText") or ""))
+                landed = wait_for(lambda: "最新一行思考" in (cdp.eval("document.body.innerText") or ""))
                 checks.append(("the thinking text lands", bool(landed), ""))
 
-                info = cdp.eval(
+                state_js = (
                     "(() => {"
-                    " const el = document.querySelector('.text-sm');"
+                    " const frame = document.querySelector('.rx-thinking');"
                     " const answer = document.querySelector('.text.col.markdown:not(.text-sm)');"
-                    " if (!el || !answer) return null;"
-                    " const cs = getComputedStyle(el);"
-                    " const acs = getComputedStyle(answer);"
-                    " return {cls: el.className, text: el.textContent, size: cs.fontSize, color: cs.color,"
-                    "   ansSize: acs.fontSize, ansColor: acs.color};"
+                    " if (!frame || !answer) return null;"
+                    " const head = frame.querySelector(':scope > .frame-head');"
+                    " const body = frame.querySelector(':scope > .frame-body');"
+                    " const headText = head && head.querySelector('.rx-thinking-head');"
+                    " const bodyText = body && body.querySelector('.rx-thinking-body');"
+                    " if (!headText || !bodyText) return null;"
+                    " const hs = getComputedStyle(head); const bs = getComputedStyle(body);"
+                    " const hts = getComputedStyle(headText); const acs = getComputedStyle(answer);"
+                    " const hr = head.getBoundingClientRect(); const tr = headText.getBoundingClientRect();"
+                    " return {frameCls: frame.className, headCls: headText.className,"
+                    "  bodyCls: bodyText.className, headSize: hts.fontSize, answerSize: acs.fontSize,"
+                    "  headColor: hts.color, answerColor: acs.color, bodyDisplay: bs.display,"
+                    "  headHeight: hr.height, headLine: parseFloat(hs.lineHeight),"
+                    "  headBottom: hr.bottom, textBottom: tr.bottom, textHeight: tr.height,"
+                    "  headText: headText.textContent, bodyText: bodyText.textContent};"
                     "})()"
                 )
-                checks.append(("the thinking node carries text-sm + rx-muted", bool(info) and "rx-muted" in info["cls"] and "text-sm" in info["cls"], repr(info)))
-                checks.append(("it draws smaller than the answer", bool(info) and info["size"] != info["ansSize"], repr(info)))
-                checks.append(("it draws muted against the answer", bool(info) and info["color"] != info["ansColor"], repr(info)))
+                info = cdp.eval(state_js)
+                checks.append(("the thinking node is a disclosure with muted small text",
+                    bool(info) and "rx-thinking" in info["frameCls"]
+                    and "rx-muted" in info["headCls"] and "text-sm" in info["headCls"]
+                    and "rx-muted" in info["bodyCls"] and "text-sm" in info["bodyCls"], repr(info)))
+                checks.append(("it draws smaller than the answer", bool(info) and info["headSize"] != info["answerSize"], repr(info)))
+                checks.append(("it draws muted against the answer", bool(info) and info["headColor"] != info["answerColor"], repr(info)))
+                checks.append(("collapsed shows one clipped latest line",
+                    bool(info) and info["bodyDisplay"] == "none"
+                    and info["headHeight"] <= info["headLine"] + 1
+                    and info["textHeight"] > info["headHeight"] + 1
+                    and abs(info["textBottom"] - info["headBottom"]) <= 1
+                    and "最新一行思考" in info["headText"], repr(info)))
+
+                cdp.eval("(() => { const h = document.querySelector('.rx-thinking > .frame-head'); h && h.click(); return !!h; })()")
+                opened = wait_for(lambda: cdp.eval(
+                    "(() => { const b = document.querySelector('.rx-thinking > .frame-body');"
+                    " return !!b && getComputedStyle(b).display !== 'none'; })()"
+                ))
+                opened_info = cdp.eval(state_js)
+                checks.append(("clicking the line expands the full thinking",
+                    bool(opened) and bool(opened_info)
+                    and opened_info["bodyDisplay"] != "none"
+                    and "第一行思考" in opened_info["bodyText"]
+                    and "最新一行思考" in opened_info["bodyText"], repr(opened_info)))
+
+                cdp.eval("(() => { const h = document.querySelector('.rx-thinking > .frame-head'); h && h.click(); return !!h; })()")
+                collapsed = wait_for(lambda: cdp.eval(
+                    "(() => { const b = document.querySelector('.rx-thinking > .frame-body');"
+                    " return !!b && getComputedStyle(b).display === 'none'; })()"
+                ))
+                checks.append(("clicking again collapses it to the line", bool(collapsed), ""))
 
                 row = cdp.eval(
                     "(() => {"

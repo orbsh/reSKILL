@@ -72,4 +72,72 @@
     #composer-status .rx-status-error {
         color: var(--error);
     }
+
+    /* The person's bubble is a low-chroma fill, not an accent border; the assistant keeps the
+       neutral outlined surface, so the two rows still read apart in either mode. */
+    .rx-message-user.primary {
+        background-color: color-mix(in oklab, var(--primary) 10%, var(--bg));
+        --border-color: transparent;
+        --shadow-color: var(--ink);
+    }
+
+    /* History rows are menu entries (Picker rows): the shared items shell is the menu chrome,
+       the row content carries the title and the hover-revealed edit/delete landings. The action
+       space is always reserved (opacity, not display) so revealing it never shifts the title. */
+    #channel-switch {
+        min-height: 0;
+    }
+
+    #channel-list {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        overflow-y: auto;
+    }
+
+    .channel-row-shell {
+        min-width: 0;
+    }
+
+    .channel-row {
+        align-items: center;
+    }
+
+    .channel-title {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .channel-action {
+        opacity: 0;
+        transition: opacity 120ms ease;
+    }
+
+    .channel-row-shell:hover .channel-action,
+    .channel-row-shell:focus-within .channel-action {
+        opacity: 1;
+    }
+
+    /* Thinking disclosure: the head is a one-line window onto the same text the body shows.
+       Absolute bottom anchoring displays the latest wrapped line; the head stays the click
+       target for expanding and collapsing while the body shows the full text. */
+    .rx-thinking > .frame-head {
+        position: relative;
+        height: 1lh;
+        overflow: hidden;
+        cursor: pointer;
+        font-size: var(--size-sm);
+    }
+
+    .rx-thinking > .frame-head .rx-thinking-head {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+    }
+
+    .rx-thinking > .frame-head .rx-thinking-head > :last-child {
+        margin-bottom: 0;
+    }
 }

@@ -341,6 +341,54 @@ class TestChannelPage(unittest.TestCase):
         sink({"title": "x"})
         self.assertEqual(seen, ["act:{'title': 'x'}", "refresh"])
 
+    def test_channel_list_is_a_picker_menu_with_hover_actions(self) -> None:
+        device = self._draw()
+        ctx = self.app.context(device)
+        first = chat.state(ctx)
+
+        def nodes(value):
+            if isinstance(value, dict):
+                if "id" in value:
+                    yield value
+                for child in value.values():
+                    yield from nodes(child)
+            elif isinstance(value, list):
+                for child in value:
+                    yield from nodes(child)
+
+        drawn = [node for frame in device.frames for op in frame if isinstance(op, dict) for node in nodes(op.get("data"))]
+        picker = next(node for node in drawn if node.get("id") == "channel-list")
+        self.assertEqual(picker["type"], "picker")
+        self.assertEqual(picker["options"]["slot"], "__islands__.chat.channel.channels")
+        self.assertTrue(picker.get("items"), "history rows use the Picker items template")
+        template = picker["items"][0]
+        self.assertIn("channel-row-shell", template["attrs"]["class"])
+        hole = template["children"][0]
+        self.assertEqual(hole["type"], "picker")
+        self.assertIn("channel-row", hole["attrs"]["class"])
+
+        rows = [node for node in drawn if str(node.get("id") or "").startswith("channel-row-")]
+        self.assertTrue(rows)
+        row = rows[-1]
+        self.assertNotIn(f"channel-button-{first.session_id}", all_ids(row))
+        title = next(child for child in row["children"] if "channel-title" in child.get("attrs", {}).get("class", []))
+        self.assertEqual(title["type"], "text")
+        self.assertEqual(title["source"]["default"], "新对话")
+        actions = [child for child in row["children"] if "channel-action" in child.get("attrs", {}).get("class", [])]
+        self.assertEqual(len(actions), 2)
+        self.assertEqual([action["id"] for action in actions], [
+            f"channel-rename-{first.session_id}",
+            f"channel-delete-{first.session_id}",
+        ])
+
+    def test_opening_the_selected_channel_is_a_no_op(self) -> None:
+        device = self._draw()
+        ctx = self.app.context(device)
+        first = chat.state(ctx)
+        ctx.data["chat"] = first
+        channel._open(ctx, first.session_id)
+        self.assertIs(ctx.data.get("chat"), first)
+
     def test_a_row_renames_and_deletes_in_place(self) -> None:
         device = self._draw()
         ctx = self.app.context(device)

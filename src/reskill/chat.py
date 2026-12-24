@@ -260,7 +260,7 @@ def row(*children: Accrete, id: str, selector: str | None = None) -> Accrete:
 def _bubbles() -> list[Accrete]:
     """The two row shells of the conversation: the person's bubble and the answer's plain box."""
     return [
-        h.frame(selector="user", variant="message-user"),
+        h.frame(selector="user", variant="message-user", classes=["rx-message-user"]),
         h.frame(selector="assistant", variant="message-assistant"),
     ]
 
@@ -370,8 +370,20 @@ def _thinking_row(seq: int) -> str:
 
 
 def _thinking_node(source: Any, *, id: str | None = None) -> Accrete:
-    """The model's thinking: explanatory text in the small muted face (`text-sm`, grey)."""
-    return h.text(source=source, format="md", variant="muted", classes="text-sm", id=id)
+    """The model's thinking as a one-line disclosure.
+
+    Both the collapsed head and the expanded body read the same source: the head is a clipped
+    window onto the full text (styled to its last line), so live updates never maintain a second
+    copy and history builds the same node from the stored string.
+    """
+    view = dict(source=source, format="md", variant="muted")
+    return h.frame(
+        h.text(**view, classes=["text-sm", "rx-thinking-body"]),
+        head=h.text(**view, classes=["text-sm", "rx-thinking-head"]),
+        open={"toggle": False},
+        classes=["rx-thinking"],
+        id=id,
+    )
 
 
 def _tool_node(data: dict[str, Any], row_id: str) -> Accrete:
@@ -491,9 +503,6 @@ def composer(scope: Any, props: dict[str, Any]) -> Accrete:
                 id="composer",
                 multiline=True,
                 placeholder="回答逐块流出，可停止；模型失败显示为一条消息。",
-                # Uniform padding so the buttons' distance to the outer edge is even on every
-                # side; fluxen's default is taller than wide.
-                classes=["pad-x-lg", "pad-y-lg"],
                 children=[
                     h.frame(
                         h.input(),

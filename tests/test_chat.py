@@ -41,6 +41,22 @@ def _page(app, path="/chat"):
     raise AssertionError("no page drawn")
 
 
+def _find(item, predicate):
+    if isinstance(item, dict):
+        if predicate(item):
+            return item
+        for value in item.values():
+            found = _find(value, predicate)
+            if found is not None:
+                return found
+    elif isinstance(item, list):
+        for value in item:
+            found = _find(value, predicate)
+            if found is not None:
+                return found
+    return None
+
+
 class TestChatPage(unittest.TestCase):
     def setUp(self) -> None:
         self._old_factory = chat.settings.model_factory
@@ -59,6 +75,11 @@ class TestChatPage(unittest.TestCase):
         node = _page(app)
         self.assertIn("composer-row", all_ids(node))
         self.assertIn("messages", all_ids(node))
+        composer = _find(node, lambda item: item.get("id") == "composer")
+        assert composer is not None
+        classes = composer.get("attrs", {}).get("class", [])
+        self.assertNotIn("pad-x-lg", classes)
+        self.assertNotIn("pad-y-lg", classes)
 
     def test_the_composer_status_is_attached_with_head_pos(self) -> None:
         node = _page(build_app(auth=False))
@@ -135,8 +156,10 @@ class TestChatPage(unittest.TestCase):
         self.assertEqual(set(shells), {"user", "assistant"})
         self.assertIn("as-end", shells["user"])
         self.assertIn("primary", shells["user"])
+        self.assertIn("rx-message-user", shells["user"])
         self.assertIn("as-start", shells["assistant"])
         self.assertNotIn("primary", shells["assistant"])
+        self.assertNotIn("rx-message-user", shells["assistant"])
 
     def test_each_message_row_names_its_sender(self) -> None:
         from reflux.sdk import dump  # noqa: PLC0415
@@ -219,8 +242,16 @@ class TestChatPage(unittest.TestCase):
             and isinstance(op.get("data"), dict)
             and op["data"].get("id") == "thinking-1"
         )
-        self.assertEqual(node["attrs"]["class"], ["rx-muted", "text-sm"])
-        self.assertEqual(node["source"]["slot"], f"{reply}.thinking")
+        self.assertEqual(node["attrs"]["class"], ["rx-thinking"])
+        self.assertEqual(node["open"], {"toggle": False})
+        body = node["children"][0]
+        head = node["head"]
+        for part in (head, body):
+            self.assertEqual(part["source"]["slot"], f"{reply}.thinking")
+            self.assertIn("rx-muted", part["attrs"]["class"])
+            self.assertIn("text-sm", part["attrs"]["class"])
+        self.assertIn("rx-thinking-head", head["attrs"]["class"])
+        self.assertIn("rx-thinking-body", body["attrs"]["class"])
         chunks = [
             op["value"]
             for op in ops
@@ -228,12 +259,16 @@ class TestChatPage(unittest.TestCase):
         ]
         self.assertEqual("".join(chunks), "先想一下")
 
-        # History rebuilds the same small muted text from the stored row.
+        # History rebuilds the same one-line disclosure from the stored row, with both the head
+        # and the body reading the stored string (one source, no second copy).
         stored = chat._message_node(Turn("assistant", "hello", state.turns[-1].views), "a-1")
-        text = json.dumps(dump(stored), ensure_ascii=False)
-        self.assertIn("先想一下", text)
-        self.assertIn("rx-muted", text)
-        self.assertIn("text-sm", text)
+        frame = _find(dump(stored), lambda item: "rx-thinking" in item.get("attrs", {}).get("class", []))
+        assert frame is not None
+        self.assertEqual(frame["open"], {"toggle": False})
+        self.assertEqual(frame["head"]["source"]["default"], "先想一下")
+        self.assertEqual(frame["children"][0]["source"]["default"], "先想一下")
+        self.assertIn("rx-thinking-head", frame["head"]["attrs"]["class"])
+        self.assertIn("rx-thinking-body", frame["children"][0]["attrs"]["class"])
 
     def test_tool_rows_draw_small_and_muted(self) -> None:
         cases = [
