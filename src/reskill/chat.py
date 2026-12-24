@@ -489,7 +489,7 @@ def composer(scope: Any, props: dict[str, Any]) -> Accrete:
                         horizontal=True,
                         # Buttons keep their own height and sit at the bottom-right; only the
                         # textarea grows upward as it gains lines.
-                        classes=["flex", "ai-end", "gap-md"],
+                        classes=["ai-end", "gap-md"],
                     )
                 ],
             ),

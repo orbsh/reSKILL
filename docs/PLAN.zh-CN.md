@@ -130,7 +130,7 @@
 
 有序清单；每项落地前保持未勾选。1 是清理前置，2 建立后续测量使用的排版基线，3–4 是独立的表面修复，5 替换历史行组件，6 是有状态的流式部分。
 
-- [ ] 1. 审核外部 CSS 类（reSKILL 与下游示例/应用里的 `classes=[...]`）：删除与变体/默认 trait 重复或已不承载行为的类；只保留 CSS 真正需要的类。记录审核清单与理由。
+- [x] 1. 审核外部 CSS 类（reSKILL 与下游示例/应用里的 `classes=[...]`）：删除与变体/默认 trait 重复或已不承载行为的类；只保留 CSS 真正需要的类。记录审核清单与理由。 — 2026-12-24：删掉 composer 模板行多余的 `flex`（frame 根本来就发 `flex` trait）与 company-skills 里无 CSS 读取的 `xmh-*` 死钩子；保留 `text-sm`（思考/工具行字号）、`ai-end`/`gap-md`（composer 行）、`nogrow`（停止 loom）、`is-hover-wash`（导航链接）、`rx-swatch-*`（设置预览）、composer 的 `pad-x-lg`/`pad-y-lg`（第 4 项在输入框默认成立后删除）、search-products 的 `gap`/`gap-md`/`nogrow`（布局）。
 - [ ] 2. 密度调整：降低基础字号，收紧 shell、历史侧栏、聊天行与卡片的行高/缩进/留白/间距；更新几何探针与 gate。
 - [ ] 3. 用户消息气泡：用彩度更低的填充背景代替边框；在当前主题下保持文字对比度，并让 assistant 行仍可区分。
 - [ ] 4. 输入框紧凑且默认四边均匀：在 fluxen 的 input/button 度量里让 composer 默认紧凑，按钮到边框的距离四边相等；默认成立后删掉 reSKILL 对 composer 的专门 padding 调整（验证空态与多行几何）。
