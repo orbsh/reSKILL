@@ -126,6 +126,18 @@ Acceptance: run one migration against a copy of the production database; old cli
 
 - [x] multiline `input` draws `<textarea rows="1">` with `field-sizing: content` (one line at rest, grows with content); the composer's template row uses `ai-end` + `pad-x-lg`/`pad-y-lg` so the send/stop buttons keep their intrinsic height (40px) at the bottom-right with uniform 11px inset (including border), and the textarea's vertical padding matches one button's chrome so the caret's line box and the buttons share the same centre (empty: box 62px, textarea/button both 40px, margins 11/11/11/11; three lines: box 122px, top gap 71px, right/bottom 11px, last line aligned). Verified with CDP geometry probe on `/chat` plus screenshots. Enter is the native field gesture: the composer's outer loom declares `enter` without a modifier, so plain Enter submits and Shift+Enter falls through to the browser's textarea newline; a loom that sets `enter_modifier` (ctrl/alt/shift) moves its submit chord and leaves plain Enter to newline
 
+## UI density and chat chrome — 2026-12-24
+
+Ordered checklist; every item stays unchecked until landed. 1 is a cleanup prerequisite, 2 sets the typographic baseline every later measurement uses, 3–4 are isolated surface fixes, 5 replaces the history row component, and 6 is the streaming/stateful piece.
+
+- [ ] 1. Audit external CSS classes (`classes=[...]` in reSKILL and downstream examples/apps): remove classes that duplicate a variant/default trait or no longer carry a behavior; keep only classes CSS actually needs. Record the audited list and rationale.
+- [ ] 2. Density pass: reduce the base font size and tighten line-height/indent/pad/gaps across the shell, history sidebar, chat rows and cards; update geometry probes and gates.
+- [ ] 3. User message bubble: use a lower-chroma filled background instead of a border; keep text contrast in the active theme and keep assistant rows distinct.
+- [ ] 4. Compact input with default uniform inset: make the composer compact by default in fluxen's input/button metrics, with equal button-to-border distances; remove reSKILL's composer-specific padding tuning once the default holds (verify empty and multiline geometry).
+- [ ] 5. History sidebar as a fixed menu: rows are menu entries rather than buttons; hover reveals edit and delete icons; implement through Picker's `items`; preserve rename/delete and channel switching.
+- [ ] 6. Thinking one-line fold: collapsed state is one line showing only the latest thinking line; click expands/collapses the full text, live and from history.
+- [ ] 6a. Conditional optimization after 6: if frame `head` must update in parallel with its body, make `head` a window of body content so there is one source of truth instead of syncing two copies.
+
 ## Risks and open questions
 
 - If reflux island lifecycles cannot be released reliably, long chat sessions will accumulate cells/views; P0 must prove release first.
