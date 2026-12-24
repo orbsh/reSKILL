@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Login modal gate — the login surface is a viewport layer with a mask, not a grid row.
 
-The unit tests own the shape: `layout.shell` mounts a `panel` at `place="viewport"` whose
-`shown` is bound to the `auth` slot, and the credential marker has its own slot. What only a
+The unit tests own the shape: `layout.shell` mounts a `frame` at `place="viewport"` whose
+explicit `open` reads the `auth` slot, and the credential marker has its own slot. What only a
 browser answers is the sheet the user sees: opening the login surface must not move the header
 or the body (it is positioned out of flow), the layer must cover the viewport with the renderer's
 mask behind it, clicking the mask clears the bound slot and closes it, and a successful login

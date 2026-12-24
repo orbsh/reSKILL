@@ -139,13 +139,13 @@ class _ShellCtx:
 
 class TestShell(unittest.TestCase):
     def test_the_shell_mounts_the_login_surface_as_a_modal_layer(self) -> None:
-        """reflux draws the login form into slot `auth`, and the placement is a viewport panel.
+        """reflux draws the login form into slot `auth`, and the placement is a viewport frame.
 
         A plain row put the form in the grid: opening it pushed the header and body down instead
-        of floating over them. The panel's `shown` is bound to the same slot — non-empty means
-        shown, empty means absent — so clearing `auth` on login closes the layer and its mask.
-        The credential marker has its own slot (`TOKEN_SLOT`), read in a `display: contents` frame
-        so it is not a grid item.
+        of floating over them. The frame's explicit `open` reads the same slot — a non-empty
+        value shows the body, empty hides it — so clearing `auth` on login closes the layer and
+        its mask. The credential marker has its own slot (`TOKEN_SLOT`), read in a
+        `display: contents` frame so it is not a grid item.
         """
         app = fresh_app()
         try:
@@ -164,14 +164,14 @@ class TestShell(unittest.TestCase):
         )
         layer = _find(dumped, "layout-auth-layer")
         assert layer is not None, "the shell does not mount the auth layer"
-        self.assertEqual(layer["type"], "panel")
+        self.assertEqual(layer["type"], "frame")
         self.assertEqual((layer.get("attrs") or {}).get("place"), "viewport")
         self.assertIs(
             (layer.get("attrs") or {}).get("dismiss"),
             False,
             "the login gate is not dismissible by default",
         )
-        self.assertEqual((layer.get("shown") or {}).get("slot"), "auth")
+        self.assertEqual((layer.get("open") or {}).get("slot"), "auth")
         self.assertIn(layer, shell["children"], "the layer sits beside the grid, not inside a row")
         inner = _find(layer, "layout-auth")
         assert inner is not None

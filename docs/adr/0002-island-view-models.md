@@ -54,7 +54,7 @@ h.island(skill_form, key=f"turn:{turn_id}", props={"turn_id": turn_id})
 ```
 
 - `key` is required; the same key reuses the scope and signals, while different keys are fully isolated.
-- It can appear anywhere a node can be placed: frames, tiles, panels, list rows, messages, and so on.
+- It can appear anywhere a node can be placed: frames, tiles, list rows, messages, and so on.
 - An island is not a new page, does not participate in routing, and does not change the URL.
 
 ### 2.4 Do not add `@bind`

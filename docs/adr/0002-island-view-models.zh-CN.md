@@ -54,7 +54,7 @@ h.island(skill_form, key=f"turn:{turn_id}", props={"turn_id": turn_id})
 ```
 
 - `key` 必填；相同 key 复用作用域和信号，不同 key 完全隔离。
-- 可以出现在 frame、tiles、panel、列表行、消息内部等任何能放节点的位置。
+- 可以出现在 frame、tiles、列表行、消息内部等任何能放节点的位置。
 - island 不是新页面，不参与路由，不改变 URL。
 
 ### 2.4 不增加 `@bind`

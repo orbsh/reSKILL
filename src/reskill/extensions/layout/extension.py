@@ -164,20 +164,21 @@ async def shell(ctx: Context) -> Accrete:
     )
     header, overlay = _header(ctx)
     # The login surface is reflux's to draw and the page's to place (`AUTH_SLOT`). It is a MODAL:
-    # a `panel` at `place="viewport"` bound to that slot — non-empty = shown, empty = absent — so
-    # the renderer draws the fixed full-viewport layer and its mask, and opening it moves nothing
-    # (a fixed element is out of flow and takes no grid track). It is a sibling of header and body
-    # at the shell root, so a page turn does not dismiss it. It is NOT dismissible by default
-    # (`login_dismiss = false`): the login is a gate, and a mask click must not clear the `auth`
-    # slot out from under it; `[extension.layout] login_dismiss = true` opts into mask dismissal.
+    # a `frame` at `place="viewport"` whose explicit `open` reads that slot — true = shown,
+    # false/empty = hidden — so the renderer draws the fixed full-viewport layer and its mask, and
+    # opening it moves nothing (a fixed element is out of flow and takes no grid track). It is a
+    # sibling of header and body at the shell root, so a page turn does not dismiss it. It is NOT
+    # dismissible by default (`login_dismiss = false`): the login is a gate, and a mask click must
+    # not clear the `auth` slot out from under it; `[extension.layout] login_dismiss = true` opts
+    # into mask dismissal.
     #
     # `auth` holds the surface only: the credential marker has its own slot (`TOKEN_SLOT`), and
     # reading it in a `display: contents` frame keeps it out of the shell's grid entirely.
-    auth = h.panel(
+    auth = h.frame(
         h.frame(source=ctx.slot(AUTH_SLOT), id="layout-auth"),
         id="layout-auth-layer",
         place="viewport",
-        shown=ctx.slot(AUTH_SLOT),
+        open=ctx.slot(AUTH_SLOT),
         dismiss=CONFIG.login_dismiss,
     )
     token = h.frame(source=ctx.slot(TOKEN_SLOT), id="layout-token", variant="contents")
