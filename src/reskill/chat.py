@@ -282,7 +282,6 @@ def _assistant_footer(
     actions: list[Accrete] = [
         h.loom(
             h.button("⧉", classes=["rx-copy", "reflux-copy"]),
-            classes=["nogrow"],
             submit=["button"],
         )
     ]
@@ -291,7 +290,6 @@ def _assistant_footer(
         actions.append(
             h.loom(
                 h.button("■", classes=["rx-stop-icon"]),
-                classes=["nogrow"],
                 sink=sink,
                 submit=["button"],
                 id=f"{row_id}-stop",
@@ -301,7 +299,6 @@ def _assistant_footer(
         actions.append(
             h.loom(
                 h.button("■", classes=["rx-stop-icon", "rx-stop-done"]),
-                classes=["nogrow"],
                 submit=["button"],
             )
         )

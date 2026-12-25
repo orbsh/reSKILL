@@ -198,9 +198,9 @@ class TestChatPage(unittest.TestCase):
         self.assertIn("rx-message-actions", actions["attrs"]["class"])
         self.assertIn("nogrow", actions["attrs"]["class"])
         self.assertEqual(len(actions["children"]), 2)
-        self.assertIn("nogrow", actions["children"][0]["attrs"]["class"])
+        self.assertNotIn("nogrow", json.dumps(actions["children"][0], ensure_ascii=False))
         self.assertIn("reflux-copy", json.dumps(actions["children"][0], ensure_ascii=False))
-        self.assertIn("nogrow", actions["children"][1]["attrs"]["class"])
+        self.assertNotIn("nogrow", json.dumps(actions["children"][1], ensure_ascii=False))
         self.assertIn("rx-stop-icon", json.dumps(actions["children"][1], ensure_ascii=False))
         note = footer["children"][1]
         self.assertIn("rx-message-note", note["attrs"]["class"])
