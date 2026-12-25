@@ -12,13 +12,14 @@
         --font-size: 1rem;
         /* Keep small labels readable after the base drop (0.6rem would be 9.6px). */
         --size-sm: 0.7rem;
-        /* One card on a muted outer canvas: low-chroma Morandi surfaces, darker outward, without
-           borrowing the saturated primary for large fills. */
-        --rx-shell-gap: 3px;
+        /* Layered cards, containment mode: the background and each contained layer get lighter
+           inward; the first card sits on the background with equal margins on the three open
+           sides (the nav opens the top), and nested layers add no margin of their own. */
+        --rx-shell-margin: 6px;
         --rx-panel-radius: calc(var(--round) + 4px);
-        --rx-shell-bg: color-mix(in oklab, var(--primary) 16%, var(--secondary));
-        --rx-card-bg: color-mix(in oklab, var(--secondary) 12%, var(--bg));
-        --rx-side-bg: color-mix(in oklab, var(--secondary) 34%, var(--bg));
+        --rx-shell-bg: color-mix(in oklab, var(--primary) 14%, var(--secondary));
+        --rx-card-bg: color-mix(in oklab, var(--secondary) 42%, var(--bg));
+        --rx-content-bg: color-mix(in oklab, var(--secondary) 6%, var(--bg));
         --rx-side-width: 220px;
     }
 }
@@ -62,10 +63,10 @@
         color: var(--fg);
     }
 
-    /* One card on the muted canvas: the body is that card; its left/centre/right regions are
-       contained inside it (flush inset, shared radius), never sibling cards. */
+    /* Layer 1: the body is the first card on the outer background, with equal margins on the
+       left/right/bottom (the header opens the top). */
     #layout-body {
-        margin: 0 var(--rx-shell-gap) var(--rx-shell-gap);
+        margin: 0 var(--rx-shell-margin) var(--rx-shell-margin);
         padding: 0;
         gap: 0 !important;
         grid-template-columns: auto minmax(0, 1fr) auto !important;
@@ -81,18 +82,23 @@
     #layout-body > #layout-center { grid-column: 2; }
     #layout-body > #layout-right { grid-column: 3; }
 
+    /* Layer 2: the main content is the upper card; it adds no margin of its own and sits flush
+       against the first card's top/right/bottom. Where a sidebar exists, the first card's
+       surface is exposed on the left and the sidebar sits in that gap between layers. */
     #layout-center {
+        background-color: var(--rx-content-bg);
         padding: var(--pad);
+        border-radius: var(--rx-panel-radius) 0 0 var(--rx-panel-radius);
         min-width: 0;
         min-height: 0;
         overflow: hidden;
     }
 
-    /* The history column is an inset surface inside the card: flush top/left/bottom, neutral tint,
-       subtle divider; the chat page stays on the card's light surface. */
+    /* The sidebar is auxiliary content, not a panel: it has no surface of its own; the exposed
+       layer-1 card behind it is its ground. */
     #layout-body > #layout-left {
         width: var(--rx-side-width);
-        background-color: var(--rx-side-bg);
+        background-color: transparent;
         overflow: hidden;
         min-height: 0;
     }
@@ -101,7 +107,6 @@
         background-color: transparent;
         padding: calc(var(--pad) * 0.75) var(--pad);
         height: 100%;
-        box-shadow: inset -1px 0 0 color-mix(in oklab, var(--fg) 6%, transparent);
     }
 
     /* Chat has an inset history region; the empty right region takes no track. */
@@ -125,6 +130,7 @@
 
     #layout-body:not(:has(#chat-page)) > #layout-center {
         grid-column: 1;
+        border-radius: 0;
     }
 
     /* The input-template stack trait (fluxen ADR 0101) owns the textarea's flex sizing in both
