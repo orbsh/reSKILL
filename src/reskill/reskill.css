@@ -177,14 +177,15 @@
        no fill; the status head sits at the bottom-right on the paper surface. */
     #composer-row .input-box {
         border: 0;
-        border-bottom: var(--border-width) var(--border-style) var(--border-color);
+        border-bottom: var(--border-width) solid var(--border-color);
         border-radius: 0;
         background-color: transparent;
+        box-shadow: none;
     }
 
     #composer-row .input-box:focus-within {
-        border: 0;
-        border-bottom: var(--border-width) solid var(--disabled);
+        border-bottom-color: var(--primary);
+        box-shadow: none;
     }
 
     /* The sketch skin draws its rough edge around the field host; the composer's underline is
