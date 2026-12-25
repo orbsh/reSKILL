@@ -183,6 +183,11 @@ Design principle recorded in `~/.hermes/wiki/ui-interaction-layering.md` §11 (r
 
 - [x] fluxen ADR 0105: loom roots are `flex: 0 0 auto` by default (`:where(.case)` in component.css) and gained a `grow` trait; reSKILL's footer button looms drop their redundant `nogrow` while the `rx-message-actions` frame keeps it. Verified `tests.test_chat` 15 OK and `gate_thinking` 20/20 with the rebuilt vendor; docs updated.
 
+## Chat bubble/footer gap and floating sidebar actions — 2026-12-25
+
+- [x] The streaming assistant row reserved a large fixed gap between the bubble and its footer: `.rx-message-assistant-row` and `.rx-message-footer` inherited `.flex`'s `flex: 1 0 auto`, so inside the flex-column message list they grew to fill the viewport height (measured live row 1274.7px, footer 1224.3px, bubble-to-footer content gap hundreds of px). Both frames now set `flex: 0 0 auto`; live probe: row 73.5px, bubble 46.4px, footer 23.2px, gap 4px. `tools/gate_thinking.py` now asserts the bubble-footer gap (0–8px) and footer height (<40px); 20/20 green, full suite 249 green.
+- [x] Sidebar history actions now float instead of reserving grid tracks: the row grid is `16px minmax(0, 1fr)`; the edit/delete looms sit in an out-of-flow `.channel-row-actions` group at the right edge, hidden with `opacity: 0; pointer-events: none` and revealed on `.channel-row-shell:hover` / `:focus-within`. CDP probe (dev auth, seeded rows): title width 184px of the 204px row (no reserved space), actions `position: absolute` width 38.8px, opacity 0→1 and pointer-events none→auto on hover, icon-center hit-test lands on its `<button>`, and opacity returns to 0 with no space on leave. `tests/test_channel.py` updated for the action group.
+
 ## Footer actions left and sidebar row width — 2026-12-25
 
 - [x] `chat._assistant_footer`: copy and the live stop square now sit together at the left in `rx-message-actions`; only the AI note stays at the right (`margin-left: auto`). Removing stop when a turn ends no longer changes the note's position. `tools/gate_thinking.py` 19/19 verifies copy/stop left, note right, and the note's right-edge gap staying the same after stop disappears.

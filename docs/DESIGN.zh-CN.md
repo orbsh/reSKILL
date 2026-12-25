@@ -149,7 +149,7 @@ h.island(skill_form, key=f"turn:{turn_id}", props={"turn_id": turn_id})
 
 reSKILL 两种粒度都用，且分开：外壳只创建一次；每个页面 handler 返回一棵页面树，reflux 把整棵页面 `set` 进 `routes`。改变“页面是什么”的动作——路由导航、切换会话（要重新加载该会话的聊天状态）、管理页表单提交、登录/登出——走 `ctx.go(...)` 或框架的 `request_draw`，所以整棵页面节点会重发。结构变化低频，页面树也不大（探针里 chat 页约 1.5 KB；reflux 实测一次翻页约 2.7 KB）。
 
-高频状态不走页面重画：聊天消息是绑在 `messages` 槽上的 `VirtualSignal`，流式回答用 `patch` 续写回复槽，会话侧栏的行用 signal 的 `append` / `remove` / `move`（列表是 Picker 菜单，行是选项，悬停显示编辑/删除 landing），工具调用行和表单提示写自己的槽。按一次计数器按钮只写 `counter.count` 槽并追加一行 `counter.history`，不碰 `routes`。
+高频状态不走页面重画：聊天消息是绑在 `messages` 槽上的 `VirtualSignal`，流式回答用 `patch` 续写回复槽，会话侧栏的行用 signal 的 `append` / `remove` / `move`（列表是 Picker 菜单，行是选项，编辑/删除 landing 在悬停/聚焦时浮在标题右缘上方，不占宽度），工具调用行和表单提示写自己的槽。按一次计数器按钮只写 `counter.count` 槽并追加一行 `counter.history`，不碰 `routes`。
 
 另一种做法是把每个页面级动作都写成一组槽更新：这要求页面的每个动态区域都声明成槽、并由每个 handler 维护，漏写一处页面就与状态脱节。服务端树 diff 被 reflux 的设计否掉（每事件每设备 O(树)，另有影子状态）；客户端 diff 被带宽和“服务端下发封闭词表而不是让浏览器对树做协调”否掉。页面重画给结构一条规则（`routes` 整槽替换），槽承担便宜、高频的更新。页面替换会刻意丢掉页面子树里的本地状态；需要保留的有状态部分放进槽或 island。
 
@@ -175,7 +175,7 @@ async def reply(ctx, chat, text):
 - 事件到节点的映射在 `reskill/chat/`，不在 core。
 - 流式文本用 `patch` / `append` 追加；模型的思考（`ReasoningContentDeltaEvent`）和工具调用都是独立的 views 行——都画成小号灰字（失败调用保留 `danger`）——都不拼进 assistant 文本。思考与技能输出是一行折叠卡片，头部贴合预览文字：fluxen `glyph` 图标（思考 ring/breathe、工具 gear/spin）加最新一行，没有展开箭头；图标在流式 assistant 行带着显式的 `rx-message-live` 开关时播放（不看 fluxen 文本的 1 秒空闲定时器），行落库或停止后仍保留可见但静止；点击展开/收起全文，实时与历史用同一份数据源构造同一个 frame。
 - 停止请求取消当前 `asyncio.Task`；停止控件是实时 assistant 行底部 footer 里的方块图标（输入框只剩发送）。流式时再发一条会追加到该会话的 FIFO `Chat.queue`；下一条只在当前轮到达终态（成功或失败）后才启动，不在工具调用之间插入；手动停止会清空队列。
-- assistant footer 的复制控件是纯客户端动作：行带 `reflux-copy-scope`，答案文本带 `reflux-copy-text`，按钮带 `reflux-copy`；reflux 客户端 runtime 直接复制作用域文本并短暂设置 `data-copied`，不过 socket。footer 是一行左到右排列（`rx-message-actions` 之后接说明）：复制、实时停止方块、灰色小字 `本内容由AI生成`。动作组 frame 带 `nogrow`；按钮 loom 自身靠 fluxen 的 loom 默认值（`flex: 0 0 auto`，fluxen ADR 0105）按内容宽度排，所以 footer 不被 `.flex` 默认的 `1 0 auto` 撑开。停止的一轮在 views 里写入 `{"kind":"stopped"}` 标记而不往文本里加 `⏹`；它的已存储行在 footer 原位置保留同一个停止方块，置灰为不可点的控件（`rx-stop-done`，opacity 降低，pointer-events none）。正常完成的已存储行没有停止控件。
+- assistant footer 的复制控件是纯客户端动作：行带 `reflux-copy-scope`，答案文本带 `reflux-copy-text`，按钮带 `reflux-copy`；reflux 客户端 runtime 直接复制作用域文本并短暂设置 `data-copied`，不过 socket。footer 是一行左到右排列（`rx-message-actions` 之后接说明）：复制、实时停止方块、灰色小字 `本内容由AI生成`。动作组 frame 带 `nogrow`；按钮 loom 自身靠 fluxen 的 loom 默认值（`flex: 0 0 auto`，fluxen ADR 0105）按内容宽度排，assistant 行与 footer frame（`rx-message-assistant-row`、`rx-message-footer`）也都是 `flex: 0 0 auto`，所以它们按内容高度排，不会撑满消息列而在气泡下留出大块空隙（footer 也不被 `.flex` 默认的 `1 0 auto` 撑开）。停止的一轮在 views 里写入 `{"kind":"stopped"}` 标记而不往文本里加 `⏹`；它的已存储行在 footer 原位置保留同一个停止方块，置灰为不可点的控件（`rx-stop-done`，opacity 降低，pointer-events none）。正常完成的已存储行没有停止控件。
 - 消息列表是一个 `tiles`（变体 `chat`：`box ac-stretch gap scrolly`），所以它是可滚动、跟随尾部的流；行带 `selector` `user` 或 `assistant`，tiles 的两个 item 壳把发送方画成靠右的低彩度 primary 填充气泡、接收方画成透明壳，壳里的气泡卡是靠左的中性盒。assistant 行内 views（思考、工具行、卡片、技能视图）画在答案文本上方，实时与历史一致：它们是通向答案的过程与交互。assistant 气泡下方、卡片外面，行 footer 放着灰色小字 `本内容由AI生成`，流式时还有方块停止控件。图片保住宽高比：商品卡片不写死高度，样式表对写了高度的图片也加 `object-fit: contain`。
 - 错误在聊天页显示为错误气泡，并保留可重试状态；未处理异常写结构化日志。
 
