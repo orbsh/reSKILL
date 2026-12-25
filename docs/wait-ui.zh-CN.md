@@ -40,6 +40,8 @@ loop 线程检查是有意的：`asyncio.get_running_loop()` 成功时 `wait_ui`
 - 子进程技能的声明式 `{"view": {"kind": "form", ...}}` 被 `view_adapter.py` 只 append 进 live 视图；提交时用声明的 `argv` 和提交值重新执行技能，把结果画在表单 note 里，而不是新开 LLM 轮次。它也不能当跨轮次的回调。
 - 回调注册在运行中的进程里，不是持久任务队列：历史重画用名字、key 和 props 重建组件回调，但原轮次的任意闭包状态在刷新或进程重启后都不会恢复。把持久状态放进 props 或外部存储；这样记录型视图可以无限期等待，而进程重启或连接消失就根本没有点击可收。
 
+清除时机是明确的：每次页面绘制（`App._draw`）都会清掉该连接 `device.landings` 里非 `layout.*` 的条目，再登记当前页自己的闭包；`layout.*` 条目在清空前保存、清空后恢复，所以 shell 和历史重画的 island 回调（`ctx.island(..., path="layout")`）能跨页面切换存活。hybrid 导航快路径同理，只保留 `layout.*`。断线或 `app.evict` 会移除整个 `Device` 及其 landings 表；重连得到空表，历史重画再把记录型 island 登记进 `layout.*`。进程重启丢掉所有内存里的 landings 和闭包。仅轮次结束不会调用 `landings.clear()`：它把只活本轮的视图从 DOM 去掉，并把记录型历史视图登记为 `layout.*`；残留的 live landing 可能在 dict 里留到下次页面绘制，但页面上已经没有可点的按钮了。
+
 只有 `wait_ui` 会恢复被挂起的技能调用并把结果带回同一个 LLM 轮次。`send_ui` 加之后的点击是一次发送加一个直接业务回调，不是挂起后的续跑。
 
 ## 没有异步孪生
