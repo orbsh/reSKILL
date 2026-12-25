@@ -15,6 +15,14 @@
         /* One tint shared by the selected navigation entry and the history column; change this
            value to retune both at once. */
         --rx-nav-active-bg: color-mix(in oklab, var(--primary) 12%, var(--bg));
+        /* Layered-panel shell (Mattermost "panels"): the outer shell is deepest, the history panel
+           sits between it and the content card, and the content card is the lightest surface. */
+        --rx-shell-gap: 3px;
+        --rx-panel-radius: calc(var(--round) + 4px);
+        --rx-shell-bg: var(--primary);
+        --rx-side-bg: color-mix(in oklab, var(--primary) 68%, var(--bg));
+        --rx-card-bg: var(--bg);
+        --rx-side-width: 210px;
     }
 }
 
@@ -26,29 +34,75 @@
         color: var(--primary);
     }
 
-    /* The history column is flush with the header and the left edge so its tint meets the active
-       nav entry (same colour). Layout's body has pad-x-lg and its shell has a row gap; absorb the
-       left padding into the sidebar's own padding (content stays aligned), and drop the top gap. */
+    /* Layered cards: the header/nav sits on the dark outer shell, the body is the gap between
+       the shell and its panels, and each panel is a rounded card one layer lighter inward. */
     #layout-shell {
-        row-gap: 0 !important;  /* the layout writes gap: 8px inline; inline needs the flag */
+        row-gap: var(--rx-shell-gap) !important;  /* layout writes gap: 8px inline */
+        background-color: var(--rx-shell-bg);
+    }
+
+    #layout-header {
+        background-color: var(--rx-shell-bg);
     }
 
     #layout-body {
-        padding-inline: 0 var(--pad);
-        /* Keep the bottom-most control off the viewport edge; the chat composer otherwise
-           ends flush against the bottom of the shell. */
-        padding-bottom: var(--pad);
+        padding: 0 var(--rx-shell-gap) var(--rx-shell-gap);
+        gap: var(--rx-shell-gap) !important;
+        grid-template-columns: auto minmax(0, 1fr) auto !important;
+        background: transparent;
+    }
+
+    #layout-body > #layout-left { grid-column: 1; }
+    #layout-body > #layout-center { grid-column: 2; }
+    #layout-body > #layout-right { grid-column: 3; }
+
+    /* The main content panel: the lightest card; pages render inside it with their own padding. */
+    #layout-center {
+        background-color: var(--rx-card-bg);
+        border-radius: var(--rx-panel-radius);
+        padding: var(--pad);
+        overflow: hidden;
+        min-height: 0;
+        box-shadow: 0 1px 2px color-mix(in oklab, var(--fg) 10%, transparent);
+    }
+
+    /* The history panel is the middle layer: darker than the content card, lighter than the shell. */
+    #layout-body > #layout-left {
+        width: var(--rx-side-width);
+        background-color: var(--rx-side-bg);
+        border-radius: var(--rx-panel-radius);
+        overflow: hidden;
+        min-height: 0;
     }
 
     #channel-sidebar {
-        background-color: var(--rx-nav-active-bg);
-        padding-left: var(--pad);
-        padding-top: calc(var(--pad) * 0.75);
+        background-color: transparent;
+        padding: calc(var(--pad) * 0.75) var(--pad);
+        height: 100%;
     }
 
-    /* History belongs to the chat page only; on other routes the region stays empty. */
-    #layout-body:not(:has(#chat-page)) > #layout-left {
+    /* Chat has a history panel on the left and the content card on the right; the empty right
+       region takes no track (otherwise its gap becomes extra outer margin on the right). */
+    #layout-body:has(#chat-page) {
+        grid-template-columns: auto minmax(0, 1fr) !important;
+    }
+
+    #layout-body:has(#chat-page) > #layout-right {
         display: none;
+    }
+
+    /* History belongs to the chat page only: without it the centre panel takes the whole row. */
+    #layout-body:not(:has(#chat-page)) {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+
+    #layout-body:not(:has(#chat-page)) > #layout-left,
+    #layout-body:not(:has(#chat-page)) > #layout-right {
+        display: none;
+    }
+
+    #layout-body:not(:has(#chat-page)) > #layout-center {
+        grid-column: 1;
     }
 
     /* The input-template stack trait (fluxen ADR 0101) owns the textarea's flex sizing in both
