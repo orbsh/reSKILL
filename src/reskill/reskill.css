@@ -161,7 +161,7 @@
     }
 
     /* The LLM status marker is the composer frame's head; fluxen's `head_pos` attaches it to
-       the frame edge (bottom-left). Keep the marker's small inset and its own surface patch. */
+       the frame edge (top-left). Keep the marker's small inset and its own surface patch. */
     #composer-row > .frame-head {
         margin-left: 12px;
     }
@@ -195,17 +195,9 @@
         color: var(--error);
     }
 
-    /* Message rows are bubbles by light fill only: no border, no shadow. The person's row takes
-       a light tint of the theme colour and theme ink; the assistant's takes a neutral wash and
-       body ink, so the two rows read apart without an edge. */
-    .rx-message-user.primary,
-    .rx-message-assistant {
-        border-color: transparent !important;
-        box-shadow: none !important;
-        --border-color: transparent;
-        --shadow-color: transparent;
-    }
-
+    /* Message rows are bubbles by light fill only (their frame presets carry no border or shadow):
+       the person's row takes a light tint of the theme colour and theme ink; the assistant's takes a
+       neutral wash and body ink, so the two rows read apart without an edge. */
     .rx-message-user.primary {
         background-color: color-mix(in oklab, var(--primary) 10%, var(--bg));
         color: var(--primary);

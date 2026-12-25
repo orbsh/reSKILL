@@ -101,7 +101,7 @@ class TestChatPage(unittest.TestCase):
 
         row = find(node, "composer-row")
         assert row is not None
-        self.assertEqual(row["attrs"]["head_pos"], {"h": "left", "v": "bottom"})
+        self.assertEqual(row["attrs"]["head_pos"], {"h": "left", "v": "top"})
         self.assertNotIn("rx-corner-tl", row.get("head", {}).get("attrs", {}).get("class", []))
 
     def test_the_composer_hint_is_the_placeholder_not_a_line_below(self) -> None:
