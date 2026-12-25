@@ -194,11 +194,14 @@ class TestChatPage(unittest.TestCase):
         self.assertIn("本内容由AI生成", json.dumps(footer, ensure_ascii=False))
         self.assertIn("rx-stop-icon", json.dumps(footer, ensure_ascii=False))
         self.assertIn("reflux-copy", json.dumps(footer, ensure_ascii=False))
-        tail = footer["children"][1]
-        self.assertIn("rx-message-tail", tail["attrs"]["class"])
-        self.assertEqual(len(tail["children"]), 2)
-        self.assertIn("rx-stop-icon", json.dumps(tail["children"][0], ensure_ascii=False))
-        self.assertIn("本内容由AI生成", json.dumps(tail["children"][1], ensure_ascii=False))
+        actions = footer["children"][0]
+        self.assertIn("rx-message-actions", actions["attrs"]["class"])
+        self.assertEqual(len(actions["children"]), 2)
+        self.assertIn("reflux-copy", json.dumps(actions["children"][0], ensure_ascii=False))
+        self.assertIn("rx-stop-icon", json.dumps(actions["children"][1], ensure_ascii=False))
+        note = footer["children"][1]
+        self.assertIn("rx-message-note", note["attrs"]["class"])
+        self.assertIn("本内容由AI生成", json.dumps(note, ensure_ascii=False))
         self.assertIn("reflux-copy-text", json.dumps(bubble, ensure_ascii=False))
         self.assertIn("reflux-copy-scope", live["attrs"]["class"])
 

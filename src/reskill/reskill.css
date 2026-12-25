@@ -255,17 +255,17 @@
         min-width: 0;
     }
 
-    .rx-message-tail {
+    .rx-message-actions {
         display: flex;
         flex-direction: row;
         align-items: center;
         gap: 6px;
-        margin-left: auto;
     }
 
     .rx-message-note {
         font-size: var(--size-sm);
         color: var(--muted-fg);
+        margin-left: auto;
     }
 
     .rx-stop-icon.button,
@@ -305,12 +305,21 @@
         overflow-y: auto;
     }
 
-    .channel-row-shell {
+    .channel-row-shell,
+    .channel-row {
+        width: 100%;
+        max-width: 100%;
         min-width: 0;
     }
 
     .channel-row {
         align-items: center;
+    }
+
+    #channel-switch .picker {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
     }
 
     .channel-title {

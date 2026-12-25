@@ -99,27 +99,28 @@ def main() -> int:
                     " const icon = thinking && thinking.querySelector('.rx-thinking-icon');"
                     " const stop = footer && [...footer.querySelectorAll('button')].find(b => b.textContent.trim() === '■');"
                     " const copy = footer && footer.querySelector('.reflux-copy');"
-                    " const tail = footer && footer.querySelector('.rx-message-tail');"
+                    " const actions = footer && footer.querySelector('.rx-message-actions');"
                     " const composerStop = [...document.querySelectorAll('#composer-row button')].some(b => b.textContent.includes('停止'));"
-                    " if (!row || !bubble || !footer || !note || !icon || !stop || !copy || !tail) return null;"
+                    " if (!row || !bubble || !footer || !note || !icon || !stop || !copy || !actions) return null;"
                     " const fr = footer.getBoundingClientRect(), sr = stop.getBoundingClientRect(),"
-                    "   nr = note.getBoundingClientRect(), cr = copy.getBoundingClientRect(), tr = tail.getBoundingClientRect();"
+                    "   nr = note.getBoundingClientRect(), cr = copy.getBoundingClientRect(), ar = actions.getBoundingClientRect();"
                     " const mid = r => (r.top + r.bottom) / 2;"
                     " const sameLine = Math.abs(mid(sr) - mid(nr)) <= 2;"
-                    " const rightGroup = Math.abs(tr.right - fr.right) <= 1 && sr.left >= cr.right - 1"
-                    "   && nr.right <= fr.right + 1 && tr.left > fr.left + 2;"
+                    " const leftGroup = Math.abs(ar.left - fr.left) <= 1 && cr.left >= fr.left - 1"
+                    "   && sr.left >= cr.right - 1 && ar.right < nr.left;"
+                    " const noteRight = Math.abs(nr.right - fr.right) <= 1;"
                     " return {note: note.textContent, noteInBubble: !!note.closest('.rx-message-assistant'),"
                     "   stopInBubble: !!stop.closest('.rx-message-assistant'),"
                     "   stopText: stop.textContent.trim(), stopId: stop.id,"
                     "   anim: getComputedStyle(icon).animationName, composerStop,"
-                    "   sameLine, rightGroup, footerW: fr.width, tailLeft: tr.left - fr.left,"
-                    "   copyLeft: cr.left - fr.left, stopMid: mid(sr), noteMid: mid(nr),"
-                    "   stopH: sr.height, noteH: nr.height, tailH: tr.height};"
+                    "   sameLine, leftGroup, noteRight, footerW: fr.width,"
+                    "   copyLeft: cr.left - fr.left, stopLeft: sr.left - fr.left,"
+                    "   noteRightGap: fr.right - nr.right};"
                     "})()"
                 )
                 checks.append(
                     (
-                        "the live row has a square stop in its footer and the AI note outside the bubble",
+                        "the live row keeps copy and stop at the left and the AI note at the right",
                         bool(live)
                         and live["note"] == "本内容由AI生成"
                         and not live["noteInBubble"]
@@ -127,7 +128,8 @@ def main() -> int:
                         and live["stopText"] == "■"
                         and live["anim"] == "glyph-breathe"
                         and live["sameLine"]
-                        and live["rightGroup"]
+                        and live["leftGroup"]
+                        and live["noteRight"]
                         and live["copyLeft"] < 4
                         and live["footerW"] > 0,
                         repr(live),
@@ -178,6 +180,33 @@ def main() -> int:
                         "the copy action copies only the answer text, not the footer",
                         bool(copied) and cdp.eval("window.__copied") == "这是答案",
                         repr(cdp.eval("window.__copied")),
+                    )
+                )
+                after = cdp.eval(
+                    "(() => {"
+                    " const row = [...document.querySelectorAll('.rx-message-assistant-row')]"
+                    "   .find(r => (r.innerText || '').includes('这是答案'));"
+                    " const footer = row && row.querySelector('.rx-message-footer');"
+                    " const note = footer && footer.querySelector('.rx-message-note');"
+                    " const copy = footer && footer.querySelector('.reflux-copy');"
+                    " const actions = footer && footer.querySelector('.rx-message-actions');"
+                    " if (!footer || !note || !copy || !actions) return null;"
+                    " const fr = footer.getBoundingClientRect(), nr = note.getBoundingClientRect(),"
+                    "   cr = copy.getBoundingClientRect(), ar = actions.getBoundingClientRect();"
+                    " return {noStop: !footer.querySelector('.rx-stop-icon'),"
+                    "   noteRightGap: fr.right - nr.right, copyLeft: cr.left - fr.left,"
+                    "   actionsLeft: ar.left - fr.left, actionsRight: ar.right, noteLeft: nr.left};"
+                    "})()"
+                )
+                checks.append(
+                    (
+                        "the footer note stays on the right edge after stop disappears",
+                        bool(after)
+                        and after["noStop"]
+                        and abs(after["noteRightGap"] - live["noteRightGap"]) <= 1
+                        and after["copyLeft"] < 4
+                        and after["actionsLeft"] < 4,
+                        repr(after),
                     )
                 )
 
