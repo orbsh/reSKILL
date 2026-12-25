@@ -177,6 +177,8 @@
 - [x] 新增 `docs/wait-ui.md` 与 `docs/wait-ui.zh-CN.md`：每轮工作线程（即工具循环线程，`_drive_async` 空闲时还占一个默认执行器槽）、对其他用户的隔离、runtime 默认 300 秒（可逐次覆盖；`timeout=None` 回落默认，没有无限哨兵）、超时抛错但不撤回只活在本轮的表单、迟到提交不恢复技能、`send_ui` 仍在本轮 LLM 里，之后的 island/声明式点击直接跑业务逻辑，没有 chat runtime，也不开新 LLM 轮次。
 - [x] 同步 `docs/DESIGN*`、`docs/python-skills*`、`docs/PLAN*`、`README*`、`llms*` 与 `src/reskill/skills/python.py` docstring；全仓清除异步表单引用。验证：grep 干净，完整单测通过。
 
+- [x] Footer 流向左到右与停止后的置灰停止按钮：复制、实时停止、AI 说明排成一行（移除 `margin-left: auto`）。停止时不再往气泡答案里追加 `⏹`；该轮在 views 里存 `{"kind":"stopped"}` 标记，已保存行在 footer 相同位置画一个变暗、不可交互的停止方块（`rx-stop-done`）。`tools/gate_thinking.py` 20/20 验证左到右流、正常结束后说明左移、停止后停止方块相对位置不变（前后 `stopLeft` 都是 56.8，opacity 0.35，pointer-events none）；chat 单测通过。
+
 ## Footer 动作靠左与侧栏行宽度 — 2026-12-25
 
 - [x] `chat._assistant_footer`：复制和实时停止方块一起放在左侧 `rx-message-actions`，右侧只剩 `margin-left: auto` 的 AI 说明；轮次结束移除停止方块时说明不再位移。`tools/gate_thinking.py` 19/19 验证复制/停止靠左、说明贴右、停止消失前后说明右边距不变。

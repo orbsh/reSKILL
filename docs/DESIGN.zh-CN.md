@@ -175,7 +175,7 @@ async def reply(ctx, chat, text):
 - 事件到节点的映射在 `reskill/chat/`，不在 core。
 - 流式文本用 `patch` / `append` 追加；模型的思考（`ReasoningContentDeltaEvent`）和工具调用都是独立的 views 行——都画成小号灰字（失败调用保留 `danger`）——都不拼进 assistant 文本。思考与技能输出是一行折叠卡片，头部贴合预览文字：fluxen `glyph` 图标（思考 ring/breathe、工具 gear/spin）加最新一行，没有展开箭头；图标在流式 assistant 行带着显式的 `rx-message-live` 开关时播放（不看 fluxen 文本的 1 秒空闲定时器），行落库或停止后仍保留可见但静止；点击展开/收起全文，实时与历史用同一份数据源构造同一个 frame。
 - 停止请求取消当前 `asyncio.Task`；停止控件是实时 assistant 行底部 footer 里的方块图标（输入框只剩发送）。流式时再发一条会追加到该会话的 FIFO `Chat.queue`；下一条只在当前轮到达终态（成功或失败）后才启动，不在工具调用之间插入；手动停止会清空队列。
-- assistant footer 的复制控件是纯客户端动作：行带 `reflux-copy-scope`，答案文本带 `reflux-copy-text`，按钮带 `reflux-copy`；reflux 客户端 runtime 直接复制作用域文本并短暂设置 `data-copied`，不过 socket。footer 是一行：复制和实时停止方块放在左侧 `rx-message-actions`，灰色小字 AI 说明用 `margin-left: auto` 推到右侧，停止按钮消失时它不会移动；历史行没有停止按钮。
+- assistant footer 的复制控件是纯客户端动作：行带 `reflux-copy-scope`，答案文本带 `reflux-copy-text`，按钮带 `reflux-copy`；reflux 客户端 runtime 直接复制作用域文本并短暂设置 `data-copied`，不过 socket。footer 是一行左到右排列（`rx-message-actions` 之后接说明）：复制、实时停止方块、灰色小字 `本内容由AI生成`。停止的一轮在 views 里写入 `{"kind":"stopped"}` 标记而不往文本里加 `⏹`；它的已存储行在 footer 原位置保留同一个停止方块，置灰为不可点的控件（`rx-stop-done`，opacity 降低，pointer-events none）。正常完成的已存储行没有停止控件。
 - 消息列表是一个 `tiles`（变体 `chat`：`box ac-stretch gap scrolly`），所以它是可滚动、跟随尾部的流；行带 `selector` `user` 或 `assistant`，tiles 的两个 item 壳把发送方画成靠右的低彩度 primary 填充气泡、接收方画成透明壳，壳里的气泡卡是靠左的中性盒。assistant 行内 views（思考、工具行、卡片、技能视图）画在答案文本上方，实时与历史一致：它们是通向答案的过程与交互。assistant 气泡下方、卡片外面，行 footer 放着灰色小字 `本内容由AI生成`，流式时还有方块停止控件。图片保住宽高比：商品卡片不写死高度，样式表对写了高度的图片也加 `object-fit: contain`。
 - 错误在聊天页显示为错误气泡，并保留可重试状态；未处理异常写结构化日志。
 
