@@ -12,65 +12,87 @@
         --font-size: 1rem;
         /* Keep small labels readable after the base drop (0.6rem would be 9.6px). */
         --size-sm: 0.7rem;
-        /* One tint shared by the selected navigation entry and the history column; change this
-           value to retune both at once. */
-        --rx-nav-active-bg: color-mix(in oklab, var(--primary) 12%, var(--bg));
-        /* Layered-panel shell (Mattermost "panels"): the outer shell is deepest, the history panel
-           sits between it and the content card, and the content card is the lightest surface. */
+        /* One card on a muted outer canvas: low-chroma Morandi surfaces, darker outward, without
+           borrowing the saturated primary for large fills. */
         --rx-shell-gap: 3px;
         --rx-panel-radius: calc(var(--round) + 4px);
-        --rx-shell-bg: var(--primary);
-        --rx-side-bg: color-mix(in oklab, var(--primary) 68%, var(--bg));
-        --rx-card-bg: var(--bg);
-        --rx-side-width: 210px;
+        --rx-shell-bg: color-mix(in oklab, var(--primary) 16%, var(--secondary));
+        --rx-card-bg: color-mix(in oklab, var(--secondary) 12%, var(--bg));
+        --rx-side-bg: color-mix(in oklab, var(--secondary) 34%, var(--bg));
+        --rx-side-width: 220px;
     }
 }
 
 @layer reflux {
-    /* The selected nav entry and the history column share one background tint (`:root` above),
-       so the sidebar reads as the same surface family as the active navigation item. */
-    .nav-bar .link[aria-current="page"] {
-        background-color: var(--rx-nav-active-bg);
-        color: var(--primary);
+    /* Navigation is plain text: no pill, no button shell; the active entry is the only one in the
+       theme colour, and all entries are slightly bolder. */
+    .nav-bar .link {
+        background-color: transparent !important;
+        color: color-mix(in oklab, var(--fg) 78%, transparent);
+        font-weight: 600;
+        padding: 0.2em 0.4em;
+        border-radius: 0;
+        text-decoration: none;
     }
 
-    /* Layered cards: the header/nav sits on the dark outer shell, the body is the gap between
-       the shell and its panels, and each panel is a rounded card one layer lighter inward. */
+    .nav-bar .link::before {
+        display: none !important;
+    }
+
+    .nav-bar .link:hover {
+        color: var(--primary);
+        text-decoration: none;
+    }
+
+    .nav-bar .link[aria-current="page"] {
+        background-color: transparent !important;
+        color: var(--primary);
+        font-weight: 700;
+    }
+
+    /* The shell is one muted canvas; the header sits in the top gap and the body is one rounded
+       card. The sidebar (if a page has one) lives inside that card, not beside it. */
     #layout-shell {
         row-gap: var(--rx-shell-gap) !important;  /* layout writes gap: 8px inline */
         background-color: var(--rx-shell-bg);
     }
 
     #layout-header {
-        background-color: var(--rx-shell-bg);
+        background-color: transparent;
+        color: var(--fg);
     }
 
+    /* One card on the muted canvas: the body is that card; its left/centre/right regions are
+       contained inside it (flush inset, shared radius), never sibling cards. */
     #layout-body {
-        padding: 0 var(--rx-shell-gap) var(--rx-shell-gap);
-        gap: var(--rx-shell-gap) !important;
+        margin: 0 var(--rx-shell-gap) var(--rx-shell-gap);
+        padding: 0;
+        gap: 0 !important;
         grid-template-columns: auto minmax(0, 1fr) auto !important;
-        background: transparent;
+        background-color: var(--rx-card-bg);
+        border-radius: var(--rx-panel-radius);
+        overflow: hidden;
+        height: auto !important;
+        min-height: 0;
+        box-shadow: 0 1px 2px color-mix(in oklab, var(--fg) 10%, transparent);
     }
 
     #layout-body > #layout-left { grid-column: 1; }
     #layout-body > #layout-center { grid-column: 2; }
     #layout-body > #layout-right { grid-column: 3; }
 
-    /* The main content panel: the lightest card; pages render inside it with their own padding. */
     #layout-center {
-        background-color: var(--rx-card-bg);
-        border-radius: var(--rx-panel-radius);
         padding: var(--pad);
-        overflow: hidden;
+        min-width: 0;
         min-height: 0;
-        box-shadow: 0 1px 2px color-mix(in oklab, var(--fg) 10%, transparent);
+        overflow: hidden;
     }
 
-    /* The history panel is the middle layer: darker than the content card, lighter than the shell. */
+    /* The history column is an inset surface inside the card: flush top/left/bottom, neutral tint,
+       subtle divider; the chat page stays on the card's light surface. */
     #layout-body > #layout-left {
         width: var(--rx-side-width);
         background-color: var(--rx-side-bg);
-        border-radius: var(--rx-panel-radius);
         overflow: hidden;
         min-height: 0;
     }
@@ -79,10 +101,10 @@
         background-color: transparent;
         padding: calc(var(--pad) * 0.75) var(--pad);
         height: 100%;
+        box-shadow: inset -1px 0 0 color-mix(in oklab, var(--fg) 6%, transparent);
     }
 
-    /* Chat has a history panel on the left and the content card on the right; the empty right
-       region takes no track (otherwise its gap becomes extra outer margin on the right). */
+    /* Chat has an inset history region; the empty right region takes no track. */
     #layout-body:has(#chat-page) {
         grid-template-columns: auto minmax(0, 1fr) !important;
     }
@@ -91,7 +113,7 @@
         display: none;
     }
 
-    /* History belongs to the chat page only: without it the centre panel takes the whole row. */
+    /* Off the chat page the history region collapses and the card is one full-width surface. */
     #layout-body:not(:has(#chat-page)) {
         grid-template-columns: minmax(0, 1fr) !important;
     }

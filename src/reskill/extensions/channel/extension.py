@@ -277,7 +277,7 @@ def _refresh(ctx: Context) -> None:
         signal.value = _entries(ctx, str(ctx.data.get("channel_id") or ""))
 
 
-def sidebar(scope: Any) -> Accrete:
+def sidebar(scope: Any, props: dict[str, Any] | None = None) -> Accrete:
     """The left history list, bound to a keyed signal in the island's scope.
 
     The tree is the same for anonymous and signed-in users: the action button, hint and list are
@@ -376,5 +376,6 @@ def register(api) -> None:
     )
     chat.settings.channel_store = store
     chat.settings.channel_refresh = _refresh
-    # The channel sits in the layout's left region; CSS hides it off the chat page.
+    # The channel is an inset region inside the layout's one body card; CSS shows it only on the
+    # chat route. It is not a separate shell card.
     api.region("left", key="channel")(sidebar_region)

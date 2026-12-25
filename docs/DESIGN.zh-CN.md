@@ -9,7 +9,7 @@ reSKILL 是三层栈的顶层：reSKILL → reflux → fluxen。它是 agent 应
 - **一个进程。** reflux App + `reskill.core`（LLM 工具循环、事件流、会话绑定）+ extensions 跑在同一个 Python 进程里。没有 FastAPI 服务，没有独立的 React 前端，也没有新旧 UI 格式之间的兼容层。
 - **一套 UI 输出。** 页面、登录、会话列表、聊天，以及工具生成的 UI，全部变成 reflux 节点和 reflux 帧；旧结构化 block 那条路已经删除。
 - **微内核。** `build_app()` 只创建 reflux App 并应用扩展贡献，不认识具体页面或认证实现。内置扩展是 `layout`、`channel`、`chat`、`auth`、`cgi`、`filewatch`、`skills`、`skills_tree`、`skill_rbac`、`rbac_sql` 和 `settings`；项目可以按名字覆盖其中任何一个。
-- **区域，不是铁板一块。** 内置 `layout` 扩展拥有外壳：头部三区（左 `nav`、中 `status`、右 `profile`），下面是 `left` / `center` / `right` 三列，空 body 区域自动折叠。扩展用 `@api.region("left", key="...")` 把自己的 island 挂进对应区域，所以 `channel` 可以拥有会话侧栏而完全不需要认识 `chat`。
+- **区域，不是铁板一块。** 内置 `layout` 扩展拥有外壳：头部三区（左 `nav`、中 `status`、右 `profile`），下面是一张 body 卡片，内含 `left` / `center` / `right` 区域；空 body 区域自动折叠，侧栏是卡片内嵌的区域，不是并列的另一张卡片。扩展用 `@api.region("left", key="...")` 把自己的 island 挂进对应区域，所以 `channel` 可以拥有会话侧栏而完全不需要认识 `chat`。
 - **会话是存出来的，不是复制的。** `channel` 扩展默认把会话和消息存进 SQLite（PostgreSQL 是显式后端）；消息列表是 `VirtualSignal`，按窗口从存储读取，模型自己维护有界上下文窗口。
 - **技能是扩展点。** `skills_tree` 按目录构建层级：分支描述进入 system prompt，叶子名称进入但不带描述，叶子描述建 SQLite FTS5 索引，供 BM25 通过 `discover_skills` 按需发现。扁平的 `skills` provider 作为替代方案保留。用户级可见性是在这份启动期 catalog 上按请求做的投影；缝见 `docs/skill-permissions.zh-CN.md`，角色模型见 `docs/skill-rbac.zh-CN.md`。可选的 `filewatch` 扩展触发通用 `file.changed` 点，两个 provider 都订阅并只重载变化的技能目录（ADR 0009）。
 - **三种技能格式。** 受信任的 `skill.py` 进程内运行，通过 `@entry` 暴露工具，也可以用 `@app.island` 声明交互式视图；`SKILL.md` + `scripts/` 以子进程运行并按需读 references；`skill.php` 通过 `php-cgi` 运行，接既有 CGI/PHP 系统。
@@ -63,7 +63,7 @@ reflux 只接管第 2、3 件中的页面与连接部分。第 1 件的 API 面�
 
 ### 3.1 头部
 
-头部是一个 frame，分三区：`nav`（左）、`status`（中）、`profile`（右）。区域贡献是放进其中一个区的 island；`settings` 在 `profile`，`nav` 是导航。主体仍保留原来的 `left` / `center` / `right` 区域。
+头部是一个 frame，分三区：`nav`（左）、`status`（中）、`profile`（右）。区域贡献是放进其中一个区的 island；`settings` 在 `profile`，`nav` 是导航。主体是一张圆角卡片，`left` / `center` / `right` 区域包含在卡片内部。
 
 通知内容单独走 `notification` 区域。布局按 `[extension.layout]` 放置它：
 

@@ -8,14 +8,12 @@ extension seam:
 - `api.region("profile", key="...")` — the right profile / configuration zone;
 - `api.region("notification", key="...")` — a notification-layer contribution, placed either
   inside the header's status zone or in a floating layer (see `notification_position`);
-- `api.region("left", ...)`, `"center"`, `"right"` — islands in the body columns.
+- `api.region("left", ...)`, `"center"`, `"right"` — islands inside the single body card.
 
-The body columns are `tiles` slots (`layout.left`, `layout.center`, `layout.right`): a feature may
-append another island later without replacing the ones already there. Empty `tiles` nodes take no
-space; region contributions are static children of the same region, so an empty region is invisible.
-
-The page itself stays in reflux's `routes` slot in the center column. The layout never writes a
-page's slot; it only reads it.
+The body is one card, not a set of parallel panels: all regions and the page share the card's
+surface; the history column is an inset region inside it, never a sibling card. The page itself
+stays in reflux's `routes` slot in the centre column. The layout never writes a page's slot; it
+only reads it.
 """
 
 from __future__ import annotations
@@ -76,6 +74,14 @@ def _notification_nodes(ctx: Context) -> list[Accrete]:
     return [_component(ctx, region) for region in _claimed(ctx) if region.area == "notification"]
 
 
+def _nav_chat(scope: Any, props: dict[str, Any]) -> Accrete:
+    return h.link("对话", href="/chat", id="nav-chat", classes="is-hover-wash")
+
+
+def _nav_settings(scope: Any, props: dict[str, Any]) -> Accrete:
+    return h.link("设置", href="/settings", id="nav-settings", classes="is-hover-wash")
+
+
 def _region(ctx: Context, area: str) -> Accrete:
     nodes = [_component(ctx, region) for region in _claimed(ctx) if region.area == area]
     return h.tiles(
@@ -83,14 +89,6 @@ def _region(ctx: Context, area: str) -> Accrete:
         source=ctx.slot(f"layout.{area}"),
         id=f"layout-{area}",
     )
-
-
-def _nav_chat(scope: Any, props: dict[str, Any]) -> Accrete:
-    return h.link("对话", href="/chat", id="nav-chat", classes="is-hover-wash")
-
-
-def _nav_settings(scope: Any, props: dict[str, Any]) -> Accrete:
-    return h.link("设置", href="/settings", id="nav-settings", classes="is-hover-wash")
 
 
 def _header(ctx: Context) -> tuple[Accrete, Accrete | None]:
@@ -118,7 +116,7 @@ def _header(ctx: Context) -> tuple[Accrete, Accrete | None]:
 
 
 async def shell(ctx: Context) -> Accrete:
-    """The frame around every page: a three-zone header, three body columns, empty regions collapsed.
+    """The frame around every page: a three-zone header and one body card.
 
     The shell is drawn with the same tree for every user. Shell-buffered slot writes (page options,
     the channel list) are emitted by reflux as seed frames after the structure frame, so they never
@@ -157,7 +155,7 @@ async def shell(ctx: Context) -> Accrete:
         grid={
             "grid-template-columns": "auto minmax(0, 1fr) auto",
             "grid-template-rows": "minmax(0, 1fr)",
-            "gap": "8px",
+            "gap": "0",
             "height": "100%",
             "min-height": "0",
         },
