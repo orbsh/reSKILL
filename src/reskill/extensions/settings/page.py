@@ -233,7 +233,7 @@ PAPER_SLOT = "palettes.paper"
 PAPERS = ("white", "cream")
 PAPER_LABELS = {"white": "白色", "cream": "米白"}
 
-DEFAULTS: dict[str, Any] = {"sketch": False, "paper": "white"}  # tokens are not defaulted: unset means core's default
+DEFAULTS: dict[str, Any] = {"sketch": False, "paper": "cream"}  # tokens are not defaulted: unset means core's default
 
 
 def _bool(value: Any) -> bool | None:
