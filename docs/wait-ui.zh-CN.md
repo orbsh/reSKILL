@@ -30,7 +30,15 @@ loop 线程检查是有意的：`asyncio.get_running_loop()` 成功时 `wait_ui`
 
 `self.ctx.send_ui(...)` 是非阻塞输出调用：立即追加视图然后返回。技能方法继续执行，返回值仍作为工具结果回到 LLM，当前轮次继续下一次模型调用。只发 UI 的方法可以返回 `None` 或空 data；provider 把它变成空的工具内容，工具循环仍会进行下一次模型调用，而不是停在 UI 上。`send_ui` 没有等待期限，因为没有人在等。
 
-对 `@island` 表单或按钮的点击稍后发生在 reflux 连接上，不在原来的工具调用里。它的 sink 由 `@island` 装饰器包装，每次点击从 `scope.ctx` 和 `context.metadata` hook 重建连接级的 `SkillExecution`。回调可以读 `ctx.user` / `ctx.access_token`，做普通业务逻辑或更新 island 信号，但它没有聊天轮的 `ChatSkillRuntime`：`ctx.available` 为 false，`send_ui` / `wait_ui` 抛错。它的结果不会送回 LLM，也不会自动开一个新 LLM 轮次；点击本身没有内置超时。子进程技能的声明式 `{"view": {"kind": "form", ...}}` 在适配器提交后同理：`view_adapter.py` 用声明的 `argv` 和提交值再次执行技能，把结果画在表单的 note 里，而不是作为新的 LLM 轮次。
+对 `@island` 表单或按钮的点击稍后发生在 reflux 连接上，不在原来的工具调用里。它的 sink 由 `@island` 装饰器包装，每次点击从 `scope.ctx` 和 `context.metadata` hook 重建连接级的 `SkillExecution`。回调可以读 `ctx.user` / `ctx.access_token`，做普通业务逻辑或更新 island 信号，但它没有聊天轮的 `ChatSkillRuntime`：`ctx.available` 为 false，`send_ui` / `wait_ui` 抛错。它的结果不会送回 LLM，也不会自动开一个新 LLM 轮次；点击本身没有内置超时。
+
+### 哪些视图能留下来等点击
+
+- `wait_ui` 的表单只活在本轮：它直接 append 进本轮 views 槽，不写进消息信封。它有 runtime 默认 300 秒期限，刷新或 live 行被替换时就消失。
+- 通过 `send_ui` 发送的命名 `@island` 视图默认记录（`record=True`）：消息的 `views` 信封存 `{"kind": "island", "name", "key", "props"}`。轮次结束或页面刷新后，历史会用运行中 app 的组件按那个 key 和 props 重画，并把它的闭包 sink 命名为 `layout.*` landing。因此它的点击回调可以无限期晚到，没有 300 秒或其他内置期限，只要 reSKILL 进程还在服务、视图还能重画。
+- 原始节点或 `record=False` 的命名视图只活在本轮：轮次结束时 `chat._refresh_messages` 替换 live 行，视图就没了，无法等轮次后的点击。需要跨重画保留输入的表单应当用可从 props 重建状态的记录型 `@island`；否则 `record=False` 才是正确的只活本轮表单。
+- 子进程技能的声明式 `{"view": {"kind": "form", ...}}` 被 `view_adapter.py` 只 append 进 live 视图；提交时用声明的 `argv` 和提交值重新执行技能，把结果画在表单 note 里，而不是新开 LLM 轮次。它也不能当跨轮次的回调。
+- 回调注册在运行中的进程里，不是持久任务队列：历史重画用名字、key 和 props 重建组件回调，但原轮次的任意闭包状态在刷新或进程重启后都不会恢复。把持久状态放进 props 或外部存储；这样记录型视图可以无限期等待，而进程重启或连接消失就根本没有点击可收。
 
 只有 `wait_ui` 会恢复被挂起的技能调用并把结果带回同一个 LLM 轮次。`send_ui` 加之后的点击是一次发送加一个直接业务回调，不是挂起后的续跑。
 
