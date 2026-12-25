@@ -340,6 +340,9 @@
     .rx-thinking > .frame-head .glyph,
     .rx-skill > .frame-head .glyph {
         animation: none;
+        /* The head preview is 0.7rem; bump the mark to ~13px so an 8-tooth gear keeps
+           readable teeth and gaps at this size. */
+        font-size: 1.15em;
     }
 
     .rx-thinking:has(.rx-thinking-head.live) > .frame-head .glyph.breathe {
