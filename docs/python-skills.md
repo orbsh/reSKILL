@@ -16,7 +16,7 @@ skills/
         └── schema.md
 ```
 
-The Python format runs in the reSKILL host process. "In-process" here is literal: `PythonSkillFormat.load` imports the module with `importlib`, and `PythonSkill.execute` calls the selected method through `execute_sync`; `asyncio.to_thread` only moves that blocking call to a worker thread, not to a child process. The classic `SKILL.md` format (`subprocess.run`) and the CGI `skill.php` format are the subprocess-based formats.
+The Python format runs in the reSKILL host process. "In-process" here is literal: `PythonSkillFormat.load` imports the module with `importlib`, and the chat tool loop runs a synchronous method on the turn's worker thread; direct async hook paths may use `asyncio.to_thread`. Neither is a child process. The classic `SKILL.md` format (`subprocess.run`) and the CGI `skill.php` format are the subprocess-based formats.
 
 The class instance, module state, and registered reflux islands therefore share the host process. A Python skill must not crash or mutate global process state carelessly; the isolation boundary is the check/trust boundary, not an OS process boundary.
 
@@ -134,9 +134,9 @@ values = self.ctx.wait_ui(
 )
 ```
 
-`wait_ui` parks the skill's worker thread on a future resolved by the form's sink; it does not poll and does not block the reflux connection loop. When the timeout expires it raises `UISubmitTimeoutError` with a message suitable for the LLM, for example `用户没有操作，填写收件信息超时（300 秒），本次技能执行已中断`. A sync method can block its worker; an async method runs on its own event loop thread, so the chat connection still serves other requests.
+`wait_ui` parks the turn's own worker thread on a future resolved by the form's sink; it does not poll, and the reflux event loop keeps serving other users. The runtime default timeout is 300 seconds; `timeout=` overrides it per call, and `timeout=None` falls back to that default rather than waiting forever. When the timeout expires it raises `UISubmitTimeoutError` with a message suitable for the LLM, for example `用户没有操作，填写收件信息超时（300 秒），本次技能执行已中断`. The timeout does not withdraw the form, and a late submit is not consumed; a form waits in a synchronous method because `wait_ui` refuses to run on an event-loop thread. The full model is in [wait-ui.md](wait-ui.md).
 
-`self.ctx` is the `SkillExecution` for this code path. `self.ctx.user` and `self.ctx.access_token` come from the connection facts and `context.metadata` hooks, so an `@island` callback gets the same values as an `@entry` call (ADR 0008). `self.ctx.send_ui`, `self.ctx.wait_ui`, and `self.ctx.available` need a live chat turn: a CLI/direct provider call, a classic subprocess, a CGI skill, or a history-card callback outside any turn has no delivery; the methods raise a clear error instead of hanging and `available` is false. Returning `None` or an empty data value after sending only UI is ignored by the tool loop; the LLM receives no meaningless result.
+`self.ctx` is the `SkillExecution` for this code path. `self.ctx.user` and `self.ctx.access_token` come from the connection facts and `context.metadata` hooks, so an `@island` callback gets the same values as an `@entry` call (ADR 0008). `self.ctx.send_ui`, `self.ctx.wait_ui`, and `self.ctx.available` need a live chat turn: a CLI/direct provider call, a classic subprocess, a CGI skill, or a history-card callback outside any turn has no delivery; the methods raise a clear error instead of hanging and `available` is false. Returning `None` or an empty data value after sending only UI becomes empty tool content; the tool loop still continues to the next model call.
 
 ### Credentials in a Python skill
 

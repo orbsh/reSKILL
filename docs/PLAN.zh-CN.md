@@ -89,7 +89,7 @@
 - [x] 会话列表、重命名与删除（直接调用 history 扩展）— 2026-12-12：列表和“＋ 新对话”本来就有；现在一行带 ✎（内联重命名表单）与 ✕（内联删除确认），都是重画布局 island 的闭包 sink（经 `channel_refresh`）；两种后端的 `ChannelStore.rename/delete` 都实现了，消息先删再删会话（schema 没有级联）
 - [x] 历史对话里的空草稿不算历史 — 2026-12-17：`ensure` 优先有消息的会话而不是更新的空草稿；「＋ 新对话」在已有空草稿时复用、不重复创建；切换到别的会话时删掉空草稿；未选中的空会话不出现在列表里；删除当前会话后立刻选中回退会话；选中的 id 已不属于当前用户时回退到 `ensure`。测试在 `tests/test_channel.py`
 - [x] 技能树/技能详情页面（先做只读）— 2026-12-12：`/skills` 把可见 catalog 画成缩进树（自身没有 skill 的分支段是 muted 行），`nav-skills` 在头部；`/skills/{name:path}` 通过 `provider.load(name, 'instructions')` 读 `SKILL.md`，上限 20 000 字。页面处理器是同步的（reflux 在 loop 外调用），所以过滤器用 `visible_names_blocking` 过桥——阻塞桥带上了 `propagate`，坏掉的权限后端会抛错而不是打开 catalog
-- [x] 内部 ingress：子进程技能在 tool call 还开着时按 user/session 写节点 — 2026-12-12：`POST /internal/views`（`reskill/ingress.py`，在 `build_app` 里挂载）。内部前缀只答白名单上的对端——默认只有回环，`RESKILL_INGRESS_ALLOW` 用地址或 CIDR 放宽，`internal_only` 是将来 `/admin/*` 共用的守卫——检查读 `Request.peer`（socket 地址），转发头换不来访问权，读不出对端就拒绝；`chat.send` 把 `(user, session, turn)` 绑到该轮视图槽，`stream` 在 `finally` 解绑，结束的轮次拒绝写入。每个节点追加前经 `reflux.sdk.parse` 校验；方法/body 不对答 405/400。技能执行：协程方法由调用方 loop 直接 await（等待时不占线程），普通方法仍走 `asyncio.to_thread`；`wait_ui` 在 loop 线程上报错，`await ctx.wait_ui_async(...)` 是它的对应物。测试：`tests/test_ingress.py`（11 例，含一次真 aiohttp 服务），以及 `tests/test_skills.py` / `tests/test_skill_runtime.py` 里的 async 用例
+- [x] 内部 ingress：子进程技能在 tool call 还开着时按 user/session 写节点 — 2026-12-12：`POST /internal/views`（`reskill/ingress.py`，在 `build_app` 里挂载）。内部前缀只答白名单上的对端——默认只有回环，`RESKILL_INGRESS_ALLOW` 用地址或 CIDR 放宽，`internal_only` 是将来 `/admin/*` 共用的守卫——检查读 `Request.peer`（socket 地址），转发头换不来访问权，读不出对端就拒绝；`chat.send` 把 `(user, session, turn)` 绑到该轮视图槽，`stream` 在 `finally` 解绑，结束的轮次拒绝写入。每个节点追加前经 `reflux.sdk.parse` 校验；方法/body 不对答 405/400。技能执行：聊天工具循环在该轮的工作线程上运行技能方法；`wait_ui` 在 loop 线程上拒绝运行，所以阻塞表单要写成同步方法（async 方法用于非阻塞 I/O）。测试：`tests/test_ingress.py`（11 例，含一次真 aiohttp 服务），以及 `tests/test_skills.py` / `tests/test_skill_runtime.py` 里的用例
 - [x] 错误日志与 turn 关联 — 2026-12-12：失败的轮次通过 reflux 的 `logs.event` 写一条 `chat.turn.failed` 记录（level `error`；字段 `session`、`user`、`turn`、`kind`、`error`、`chars`），行与日志行按轮号对上。这一行保留半句回答并以卡片收尾（`⚠️ 模型出错（第 N 轮）：…`），有 store 时从 store 重画、否则从 `chat.turns` 重画；卡片说明日志在哪。失败轮次也进入窗口，所以下一轮上下文会说明模型出错。手动停止写 `chat.turn.stopped`，同样带轮号。浏览器门：`tools/gate_chat_error.py`（5 项检查）
 - [x] 删除 FastAPI `server/`、SSE/WS formatter、旧 push manager — 2026-12-11：`src/reskill/server/` 不存在，`pyproject.toml` 不列 fastapi/starlette/uvicorn，也没有任何地方 import `reskill.server`（下面的验收成立）
 - [x] 更新 SkillForge 文档中指向旧服务面的内容 — 2026-12-11：`~/world/skillforge` 的 markdown 从未提到 reSKILL；它写的是那个仓自己的 FastAPI 服务，没有要更新的地方
@@ -170,3 +170,9 @@
 - [x] 聊天探针折叠卡片改用 fluxen 生成的 `glyph` 节点：思考 `ring/breathe`、技能 `gear/spin`；预览文本设 `live=True`（不画尾标）；卡片贴合文字、去掉行尾箭头。`reskill.css` 在非 live 时暂停 glyph 动画。
 - [x] `tools/gate_thinking.py` 把答案选择器限定到 `#messages`，断言嵌套头部行、圆环 glyph、无箭头、贴合宽度，13/13 通过（含“停止后头部 glyph 停动画且仍可见”）。单测 `tests.test_chat`、`tests.test_layout`、`tests.test_settings_page` 共 30 个通过。
 - [x] 设置页 `DERIVED` 同步 fluxen 的 `fade-in-out-color`；DESIGN 与 llms（中英）描述 glyph 头部。
+
+## 阻塞表单说明与异步孪生移除 — 2026-12-25
+
+- [x] 移除异步等待孪生（连同助手与测试）；`wait_ui` 保持唯一表单 API，其 loop 线程报错指向同步方法。async 技能方法保留用于非阻塞 I/O，不能调用 `wait_ui`。
+- [x] 新增 `docs/wait-ui.md` 与 `docs/wait-ui.zh-CN.md`：每轮工作线程（即工具循环线程，`_drive_async` 空闲时还占一个默认执行器槽）、对其他用户的隔离、runtime 默认 300 秒（可逐次覆盖；`timeout=None` 回落默认，没有无限哨兵）、超时抛错但不撤回只活在本轮的表单、迟到提交不恢复技能、`send_ui` 仍在本轮 LLM 里，之后的 island/声明式点击直接跑业务逻辑，没有 chat runtime，也不开新 LLM 轮次。
+- [x] 同步 `docs/DESIGN*`、`docs/python-skills*`、`docs/PLAN*`、`README*`、`llms*` 与 `src/reskill/skills/python.py` docstring；全仓清除异步表单引用。验证：grep 干净，完整单测通过。

@@ -16,7 +16,7 @@ skills/
         └── schema.md
 ```
 
-Python 格式在 reSKILL 宿主进程内运行。这里的“进程内”是字面意思：`PythonSkillFormat.load` 用 `importlib` 导入模块，`PythonSkill.execute` 通过 `execute_sync` 调用选中的方法；`asyncio.to_thread` 只是把阻塞调用移到工作线程，不是子进程。经典 `SKILL.md` 格式（`subprocess.run`）和 CGI `skill.php` 格式才是子进程格式。
+Python 格式在 reSKILL 宿主进程内运行。这里的“进程内”是字面意思：`PythonSkillFormat.load` 用 `importlib` 导入模块，聊天工具循环在该轮的工作线程上运行同步方法；直接走 async hook 的路径可能使用 `asyncio.to_thread`。两者都不是子进程。经典 `SKILL.md` 格式（`subprocess.run`）和 CGI `skill.php` 格式才是子进程格式。
 
 类实例、模块状态和注册的 reflux island 因此都共享宿主进程。Python 技能不能随意崩溃或修改全局进程状态；隔离边界是校验/信任边界，不是操作系统进程边界。
 
@@ -134,9 +134,9 @@ values = self.ctx.wait_ui(
 )
 ```
 
-`wait_ui` 把技能 worker 线程停在表单 sink 解析的 future 上；它不轮询，也不阻塞 reflux 连接循环。超时后抛 `UISubmitTimeoutError`，消息可以直接给 LLM，例如 `用户没有操作，填写收件信息超时（300 秒），本次技能执行已中断`。同步方法可以阻塞自己的 worker；异步方法运行在独立事件循环线程里，chat 连接仍能服务其他请求。
+`wait_ui` 把这一轮自己的 worker 线程停在表单 sink 解析的 future 上；它不轮询，reflux 事件循环继续服务其他用户。runtime 默认超时 300 秒；`timeout=` 逐次覆盖，`timeout=None` 回落到这个默认值，而不是无限等待。超时后抛 `UISubmitTimeoutError`，消息可以直接给 LLM，例如 `用户没有操作，填写收件信息超时（300 秒），本次技能执行已中断`。超时不会撤回表单，迟到的提交也不会被消费；表单要写在同步方法里，因为 `wait_ui` 在事件循环线程上拒绝运行。完整模型见 [wait-ui.zh-CN.md](wait-ui.zh-CN.md)。
 
-`self.ctx` 是当前代码路径的 `SkillExecution`。`self.ctx.user` 和 `self.ctx.access_token` 来自连接事实与 `context.metadata` hooks，所以 `@island` 回调和 `@entry` 调用拿到同样的值（ADR 0008）。`self.ctx.send_ui`、`self.ctx.wait_ui`、`self.ctx.available` 需要活跃的 chat turn：CLI/直接 provider 调用、classic 子进程、CGI 技能，以及 turn 之外的历史卡片回调都没有 delivery；这些方法会抛出明确错误，而不是挂起，`available` 为 false。只发送 UI 后返回 `None` 或空 data，tool loop 会忽略，LLM 不会收到无意义的结果。
+`self.ctx` 是当前代码路径的 `SkillExecution`。`self.ctx.user` 和 `self.ctx.access_token` 来自连接事实与 `context.metadata` hooks，所以 `@island` 回调和 `@entry` 调用拿到同样的值（ADR 0008）。`self.ctx.send_ui`、`self.ctx.wait_ui`、`self.ctx.available` 需要活跃的 chat turn：CLI/直接 provider 调用、classic 子进程、CGI 技能，以及 turn 之外的历史卡片回调都没有 delivery；这些方法会抛出明确错误，而不是挂起，`available` 为 false。只发送 UI 后返回 `None` 或空 data 会变成空的工具内容，工具循环仍会继续下一次模型调用。
 
 ### Python 技能里的凭据
 

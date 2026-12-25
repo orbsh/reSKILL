@@ -76,7 +76,7 @@ path = ["skills"]
 
 | 目录里有 | 格式 | 执行 | 说明 |
 |:--|:--|:--|:--|
-| `skill.py` | Python 类（`format = "python"`） | **受信任、进程内**（`importlib`，方法经 `asyncio.to_thread`） | `@entry` 操作、`@island` 视图、`self.ctx` |
+| `skill.py` | Python 类（`format = "python"`） | **受信任、进程内**（`importlib`；聊天工具循环在该轮工作线程上运行方法） | `@entry` 操作、`@island` 视图、`self.ctx` |
 | `SKILL.md` / `skill.md` | classic、语言中立（`format = "classic"`） | 子进程（`[sys.executable, script, ...]`） | `scripts/`、`references/`、声明式 `view` 表单 |
 | `skill.php` | CGI/PHP（`cgi` 扩展） | 子进程（`php-cgi ...`） | `SKILL.md` 可并存作元数据；入口由 `[extension.cgi] entry` 配置 |
 
@@ -121,8 +121,8 @@ class OrderLookup(Skill):
 `self.ctx` 是按执行注入的 `SkillCtx`（属性，绝不是 schema 参数），暴露 `available`（仅在活跃聊天回合内为 True）、`user`、`access_token`、`send_ui(...)`、`wait_ui(...)`。
 
 - **`self.ctx.send_ui(view=None, *, key=None, props=None, record=True)`** 立即发一个视图，可重复调用。`view` 可以是 `@island` 组件、原始 reflux 节点/列表，或视图引用 `{"island": "name", "key": ..., "props": {...}}`。`record=False` 让带名字的视图只活在本轮（照常画出来，但不写进历史信封——表单用它，因为存下的 props 只会是初始值）。`self.ctx.wait_ui(view=None, *, fields=None, title="", submit="提交", timeout=None, key=None, props=None)` 是阻塞表单，返回提交值 dict；超时抛 `UISubmitTimeoutError`，消息面向 LLM。两者都只在聊天回合内可用；别处清晰报错（`available` 为 False）。
-- 普通同步方法跑在 worker 线程（`asyncio.to_thread`），可以在 `wait_ui` 里阻塞；`async` 方法在调用方的 loop 上 await（等待期间不占线程）。`wait_ui` 在 loop 线程上按设计报错——异步孪生是 `ChatSkillRuntime.wait_ui_async`（`reskill/skill_runtime.py`）；永远不要移除这个 loop 线程检查。
-- **返回值只给 LLM。** 同一次调用里绝不要把节点或 `views` 变体放进返回。`send_ui` 发过卡片后，返回一句点名发了什么的确认（如 `商品卡片已经发给用户，不要再复述商品内容`），而不是载荷；只发 UI 的方法可以返回 `None`/空，工具循环不会给 LLM 发无意义结果。
+- 普通同步方法可以在 `wait_ui` 里阻塞：当前引擎的工具循环就在该轮的工作线程上运行，所以等的只是这一轮，不占主事件循环，也不挡其他连接。`wait_ui` 在 loop 线程上仍然抛错；async 方法可用于非阻塞 I/O，但不能调用 `wait_ui`——需要表单就写同步方法。没有异步表单孪生。执行、超时与 `send_ui` 回调模型见 `docs/wait-ui.zh-CN.md`。
+- **返回值只给 LLM。** 同一次调用里绝不要把节点或 `views` 变体放进返回。`send_ui` 发过卡片后，返回一句点名发了什么的确认（如 `商品卡片已经发给用户，不要再复述商品内容`），而不是载荷；只发 UI 的方法可以返回 `None`/空，provider 会把它变成空的工具内容，工具循环仍会继续下一次模型调用。
 - **表单字段**（`wait_ui(fields=...)`）：每个字段是名字或 `{name, label, kind, ...}` dict。`kind` 为 `text`（默认）、`password`、`number`、`bool`（带 `labels`）、`color` 或 `picker`（带 `options`）。未知 kind 会被连支持的列表一起拒绝，绝不画成文本框。技能自己拥有表单标记时传 `view=<h.frame/h.loom 节点>`，运行时把等待器接到它的 sink 上。
 
 **卡片。** `from reskill.skills import show_table, show_chart, show_image`（模块级助手，使用当前执行；`ask` 是阻塞表单的兼容别名）：
@@ -299,8 +299,8 @@ reSKILL 的点与 reflux 的同一棵树（`src/reskill/hooks.py`，类 `AppHook
 - `skill.py` 是受信任的进程内代码（worker 线程，不是子进程）；classic/CGI 是子进程但跑在同一 OS 用户、同环境/文件系统/网络下——两者都不是沙箱。
 - 凭证：Python 技能在 `@entry` 方法和 `@island` 回调里都读 `self.ctx.access_token` / `self.ctx.user`。绝不要在 Python 技能里从 `os.environ` 读 `CONTEXT_METADATA_ACCESS_TOKEN`（那是给子进程的部署常量），绝不把 token 放进 `props` 或 island，绝不把 header 凭证放进 query string。
 - 只有 `@entry` 标记的方法才是操作；未标记的是助手。不要把 `ctx` 当参数传——`self.ctx` 是属性。
-- `send_ui`/`wait_ui` 需要活跃聊天回合（CLI/直接调 provider、classic/CGI、回合外的历史卡片回调都没有）。在 loop 线程上 `wait_ui` 会抛错；用 `ChatSkillRuntime.wait_ui_async`（`reskill/skill_runtime.py`）。
-- 返回值只给 LLM；`send_ui` 之后返回点名发了什么的确认，不是载荷。发过 UI 后的空/None 结果会被工具循环忽略。
+- `send_ui`/`wait_ui` 需要活跃聊天回合（CLI/直接调 provider、classic/CGI、回合外的历史卡片回调都没有）。在 loop 线程上 `wait_ui` 会抛错；需要表单就暴露同步方法（没有异步表单孪生；见 `docs/wait-ui.zh-CN.md`）。
+- 返回值只给 LLM；`send_ui` 之后返回点名发了什么的确认，不是载荷。发过 UI 后的空/None 结果会变成空的工具内容，工具循环仍会继续下一次模型调用。
 - 页面处理器必须是 `def` 不是 `async def`（`Match.resolve` 同步调用）；需要 await 的处理器用阻塞桥（`visible_names_blocking`），桥必须带 `propagate=(Exception,)`。
 - `ctx.slot` 是页面级的；island 内用 `scope.signal(...)`。直写之前页面树里必须已有同名的 `source=` 引用；没有 view 的槽只收节点；列表槽用 `append` 起手，清除靠记录行 id 再 `remove`（不能 `set([])`）。
 - `h.island` 只在页面绘制期间有效；处理器里用 `ctx.island(...)`。island 组件是同步的，必须返回节点。

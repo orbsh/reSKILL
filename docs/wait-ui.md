@@ -1,0 +1,33 @@
+# Waiting for the user: `wait_ui` and `send_ui`
+
+English | [简体中文](wait-ui.zh-CN.md)
+
+This note records how a Python skill's forms and views meet a chat turn: where the waiting happens, what the timeout does, and why `send_ui` is a single delivery rather than a resumable loop. The authoring API lives in [`python-skills.md`](python-skills.md); the engine notes here explain the mechanics behind it.
+
+## One turn, one thread, one process
+
+Python skills run in the reSKILL host process. The chat engine drives its synchronous tool loop in a per-turn worker thread: `LLMAgent._drive_async` starts a `threading.Thread` around `_run_loop_sync`, and `_tool_run_script` calls `execute_sync`, so the skill method runs on that thread. `wait_ui` does not start a process or another thread; it parks the turn's own thread on `concurrent.futures.Future.result(timeout)`.
+
+The reflux event loop stays free, and other turns have their own threads, so one waiting form does not block other users' turns or connections. It still consumes resources while it waits: the turn thread is parked, and `_drive_async` waits for the next event through `loop.run_in_executor(None, q.get)`, which holds one default-executor worker while the turn is idle. Many concurrent waiting forms can exhaust the default executor and delay other turns' skill and event work. The default timeout bounds how long one wait can occupy those threads.
+
+The loop-thread guard is deliberate: `wait_ui` raises `RuntimeError` when `asyncio.get_running_loop()` succeeds, because blocking an event loop would stop every other request on it. A method that needs a form is therefore written as a synchronous `def`; an `async def` method is for non-blocking I/O and cannot call `wait_ui`.
+
+## The wait contract
+
+`self.ctx.wait_ui(view=None, *, fields=None, title="", submit="提交", timeout=None, key=None, props=None)` has a `ChatSkillRuntime` default timeout of 300 seconds. `timeout=None` means "use the runtime default", not "wait forever"; `timeout=` overrides it per call. There is no infinite-wait sentinel in the current API. A wait that never returns would keep the turn, its worker thread and the event-queue reader parked indefinitely.
+
+The form node is appended to the turn's `views` slot before the thread parks. When the deadline passes, `wait_ui` raises `UISubmitTimeoutError` with an LLM-facing message such as `用户没有操作，填写收件信息超时（300 秒），本次技能执行已中断`. The timeout does not remove or withdraw the form node: there is no removal step in the runtime. The form is live-only — `wait_ui` appends it directly to the turn slot and never records it in the message's `views` envelope, so history replay or a reload does not recreate it.
+
+A submit that arrives after the timeout does not resume the interrupted skill. The synchronous `Future` remains pending after `Future.result(timeout)` raises, so the sink can still complete it and the form's own callback can change its note to `已提交` if the node is still drawn, but no skill execution consumes that value. Treat a timed-out form as closed.
+
+## `send_ui` and later clicks
+
+`self.ctx.send_ui(...)` is the non-blocking output call: it appends views immediately and returns. The skill method continues, its return value still goes back to the LLM as the tool result, and the current turn continues to the next model call. A UI-only method may return `None` or empty data; the provider turns that into empty tool content, and the tool loop still runs the next model call rather than ending at the UI. There is no wait deadline on `send_ui` because nothing is waiting.
+
+A click on an `@island` form or button runs later on the reflux connection, outside the original tool call. Its sink is wrapped by the `@island` decorator to rebuild a connection-level `SkillExecution` from `scope.ctx` and the `context.metadata` hooks. The callback can read `ctx.user` / `ctx.access_token` and perform ordinary business logic or update island signals, but it has no chat-turn `ChatSkillRuntime`: `ctx.available` is false, and `send_ui` / `wait_ui` raise. Its result is not sent back to the LLM and it does not automatically start a new LLM turn; the click itself has no built-in timeout. A subprocess skill's declarative `{"view": {"kind": "form", ...}}` behaves the same way after the adapter's submit: `view_adapter.py` executes the skill again with the declared `argv` and submitted values and draws the outcome in the form's note, not as a new LLM turn.
+
+Only `wait_ui` resumes the suspended skill call and carries its result back into the same LLM turn. `send_ui` plus a later click is a single delivery followed by a direct business-logic callback; it is not a suspended continuation.
+
+## No async twin
+
+There is no async wait method on `ChatSkillRuntime` or `SkillCtx`. The current chat engine already runs the tool loop on the per-turn worker thread, so an async wait would park the same thread inside an event loop and only add a loop, futures settling across threads and a second API path. If the engine ever moves the tool loop onto a shared event loop where blocking would stop other turns, that architectural change is the point to introduce an async form API; do not add one as a convenience before then.

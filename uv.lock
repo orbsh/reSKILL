@@ -1676,7 +1676,7 @@ wheels = [
 
 [[package]]
 name = "reflux"
-version = "0.6.10"
+version = "0.6.11"
 source = { editable = "../reflux" }
 dependencies = [
     { name = "aiohttp" },
