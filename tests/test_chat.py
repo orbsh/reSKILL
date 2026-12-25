@@ -196,8 +196,11 @@ class TestChatPage(unittest.TestCase):
         self.assertIn("reflux-copy", json.dumps(footer, ensure_ascii=False))
         actions = footer["children"][0]
         self.assertIn("rx-message-actions", actions["attrs"]["class"])
+        self.assertIn("nogrow", actions["attrs"]["class"])
         self.assertEqual(len(actions["children"]), 2)
+        self.assertIn("nogrow", actions["children"][0]["attrs"]["class"])
         self.assertIn("reflux-copy", json.dumps(actions["children"][0], ensure_ascii=False))
+        self.assertIn("nogrow", actions["children"][1]["attrs"]["class"])
         self.assertIn("rx-stop-icon", json.dumps(actions["children"][1], ensure_ascii=False))
         note = footer["children"][1]
         self.assertIn("rx-message-note", note["attrs"]["class"])

@@ -113,9 +113,9 @@ def main() -> int:
                     "   stopInBubble: !!stop.closest('.rx-message-assistant'),"
                     "   stopText: stop.textContent.trim(), stopId: stop.id,"
                     "   anim: getComputedStyle(icon).animationName, composerStop,"
-                    "   sameLine, flow, footerW: fr.width,"
+                    "   sameLine, flow, footerW: fr.width, actionsW: ar.width,"
                     "   copyLeft: cr.left - fr.left, stopLeft: sr.left - fr.left,"
-                    "   noteGap: nr.left - ar.right};"
+                    "   noteGap: nr.left - ar.right, noteRightGap: fr.right - nr.right};"
                     "})()"
                 )
                 checks.append(
@@ -130,6 +130,8 @@ def main() -> int:
                         and live["sameLine"]
                         and live["flow"]
                         and live["copyLeft"] < 4
+                        and live["actionsW"] < 80
+                        and live["noteRightGap"] > 20
                         and live["footerW"] > 0,
                         repr(live),
                     )
@@ -194,6 +196,7 @@ def main() -> int:
                     "   cr = copy.getBoundingClientRect(), ar = actions.getBoundingClientRect();"
                     " return {noStop: !footer.querySelector('.rx-stop-icon'),"
                     "   noteGap: nr.left - ar.right, copyLeft: cr.left - fr.left,"
+                    "   actionsW: ar.width, noteRightGap: fr.right - nr.right,"
                     "   actionsLeft: ar.left - fr.left, actionsRight: ar.right, noteLeft: nr.left};"
                     "})()"
                 )
@@ -204,7 +207,9 @@ def main() -> int:
                         and after["noStop"]
                         and after["copyLeft"] < 4
                         and after["actionsLeft"] < 4
-                        and 0 <= after["noteGap"] <= 12,
+                        and after["actionsW"] < 40
+                        and 0 <= after["noteGap"] <= 12
+                        and after["noteRightGap"] > 20,
                         repr(after),
                     )
                 )
