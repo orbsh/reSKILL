@@ -17,8 +17,6 @@
            of their own, and auxiliary content (the sidebar) sits in the exposed gap. */
         --rx-shell-margin: 6px;
         --rx-panel-radius: calc(var(--round) + 4px);
-        /* Fields follow the configured corner radius unless the separate input-round token is set. */
-        --input-round: var(--round);
         /* Only the outermost background is coloured: the theme colour with its chroma scaled by a
            ratio (never a fixed subtraction), so a low-chroma theme keeps its tint. Upper layers
            are paper: white or cream, selected by settings (`data-paper` on the mount). */
@@ -30,6 +28,13 @@
 }
 
 @layer reflux {
+    /* Fields follow the configured corner radius (`--input-round` must resolve on the mount that
+       carries the settings tokens, not on :root where `--round` is still its initial value); an
+       explicit input-round token is written inline on the same mount and wins. */
+    #main {
+        --input-round: var(--round);
+    }
+
     #main[data-canvas] {
         --rx-shell-bg: var(--canvas);
     }
@@ -195,9 +200,10 @@
         color: var(--error);
     }
 
-    /* Message rows are bubbles by light fill only (their frame presets carry no border or shadow):
-       the person's row takes a light tint of the theme colour and theme ink; the assistant's takes a
-       neutral wash and body ink, so the two rows read apart without an edge. */
+    /* Message rows are cards too (the frame presets carry `is-card`: surface, corner, soft shadow,
+       no border); each side keeps its own light fill so the two speakers read apart: the person's row
+       takes a light tint of the theme colour and theme ink, the assistant's a neutral wash and body
+       ink. */
     .rx-message-user.primary {
         background-color: color-mix(in oklab, var(--primary) 10%, var(--bg));
         color: var(--primary);
