@@ -38,6 +38,7 @@ loop 线程检查是有意的：`asyncio.get_running_loop()` 成功时 `wait_ui`
 - 通过 `send_ui` 发送的命名 `@island` 视图默认记录（`record=True`）：消息的 `views` 信封存 `{"kind": "island", "name", "key", "props"}`。轮次结束或页面刷新后，历史会用运行中 app 的组件按那个 key 和 props 重画，并把它的闭包 sink 命名为 `layout.*` landing。因此它的点击回调可以无限期晚到，没有 300 秒或其他内置期限，只要 reSKILL 进程还在服务、视图还能重画。
 - 原始节点或 `record=False` 的命名视图只活在本轮：轮次结束时 `chat._refresh_messages` 替换 live 行，视图就没了，无法等轮次后的点击。需要跨重画保留输入的表单应当用可从 props 重建状态的记录型 `@island`；否则 `record=False` 才是正确的只活本轮表单。
 - 子进程技能的声明式 `{"view": {"kind": "form", ...}}` 被 `view_adapter.py` 只 append 进 live 视图；提交时用声明的 `argv` 和提交值重新执行技能，把结果画在表单 note 里，而不是新开 LLM 轮次。它也不能当跨轮次的回调。
+- 历史回放不会冻结记录型 island，也不会把表单标记为已提交：记录下来的表单会用存下的初始 props 重画成一个仍可操作的表单，刷新后可以再次提交。一次性操作用途的表单因此必须只活本轮（`wait_ui` 或 `send_ui(..., record=False)`）；历史里保留文本或只读卡片。`record=True` 留给重放后点击仍然有意义的交互卡片和按钮。
 - 回调注册在运行中的进程里，不是持久任务队列：历史重画用名字、key 和 props 重建组件回调，但原轮次的任意闭包状态在刷新或进程重启后都不会恢复。把持久状态放进 props 或外部存储；这样记录型视图可以无限期等待，而进程重启或连接消失就根本没有点击可收。
 
 清除时机是明确的：每次页面绘制（`App._draw`）都会清掉该连接 `device.landings` 里非 `layout.*` 的条目，再登记当前页自己的闭包；`layout.*` 条目在清空前保存、清空后恢复，所以 shell 和历史重画的 island 回调（`ctx.island(..., path="layout")`）能跨页面切换存活。hybrid 导航快路径同理，只保留 `layout.*`。断线或 `app.evict` 会移除整个 `Device` 及其 landings 表；重连得到空表，历史重画再把记录型 island 登记进 `layout.*`。进程重启丢掉所有内存里的 landings 和闭包。仅轮次结束不会调用 `landings.clear()`：它把只活本轮的视图从 DOM 去掉，并把记录型历史视图登记为 `layout.*`；残留的 live landing 可能在 dict 里留到下次页面绘制，但页面上已经没有可点的按钮了。
