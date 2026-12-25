@@ -2,7 +2,7 @@
 
 English | [简体中文](wait-ui.zh-CN.md)
 
-This note records how a Python skill's forms and views meet a chat turn: where the waiting happens, what the timeout does, and why `send_ui` is a single delivery rather than a resumable loop. The authoring API lives in [`python-skills.md`](python-skills.md); the engine notes here explain the mechanics behind it.
+This note records the reSKILL side of a Python skill's forms and views: `wait_ui` / `send_ui` are `SkillCtx` APIs, where the skill call waits, what the timeout does, and why `send_ui` is a single delivery rather than a resumable loop. The generic connection-level mechanics (island callbacks, landing tables, when a page draw or disconnect clears them, and what a history redraw can rebuild) live in reflux's [`docs/view-lifetime.md`](../../reflux/docs/view-lifetime.md). The authoring API lives in [`python-skills.md`](python-skills.md).
 
 ## The author's two shapes
 
@@ -41,9 +41,7 @@ A click on an `@island` form or button runs later on the reflux connection, outs
 - History replay does not freeze a recorded island or mark a form submitted: a recorded form is redrawn active with its stored initial props, so it can be submitted again after a reload. One-shot action forms must therefore stay live-only (`wait_ui` or `send_ui(..., record=False)`); history should keep the outcome as text or a read-only card. `record=True` is for interactive cards and buttons whose click is meaningful again after replay.
 - Callback registration is in the running process, not a durable job queue: a history redraw rebuilds the component callback from its name, key and props, but arbitrary closure state from the original turn is not restored after a reload or process restart. Keep durable state in props or an external store; then a recorded view can wait indefinitely, while a process restart or a gone connection means there is no click to receive.
 
-The clearing moments are concrete: every page draw (`App._draw`) clears the non-`layout.*` entries of the connection's `device.landings` table and registers the page's own closures; `layout.*` entries are saved and restored around that clear, which is why shell and history-redrawn island callbacks (`ctx.island(..., path="layout")`) survive page turns. The hybrid navigation fast path does the same and keeps only `layout.*`. A disconnect or `app.evict` removes the whole `Device`, and its landing table with it; a reconnect starts with an empty table and history redraws recorded islands into `layout.*` again. A process restart loses all in-memory landings and closures. Turn end alone does not call `landings.clear()`: it removes a live-only view from the DOM and registers recorded history views as `layout.*`; a dangling live landing may remain in the dict until the next page draw, but there is no button left to click.
-
-Only `wait_ui` resumes the suspended skill call and carries its result back into the same LLM turn. `send_ui` plus a later click is a single delivery followed by a direct business-logic callback; it is not a suspended continuation.
+Connection-level landing lifetime (page draws, hybrid navigation, disconnect/evict, and process restart) is reflux's mechanism, documented in reflux's [`docs/view-lifetime.md`](../../reflux/docs/view-lifetime.md). A turn ending does not call `landings.clear()` itself; it replaces live-only rows and redraws recorded history views as `layout.*` islands. Only `wait_ui` resumes the suspended skill call and carries its result back into the same LLM turn. `send_ui` plus a later click is a single delivery followed by a direct business-logic callback; it is not a suspended continuation.
 
 ## No async twin
 

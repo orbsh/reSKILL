@@ -181,3 +181,13 @@ Design principle recorded in `~/.hermes/wiki/ui-interaction-layering.md` §11 (r
 
 - [x] `src/reskill/reskill.css`: the thinking/skill header glyph is `font-size: 1.15em` (~12.875px at the 0.7rem head) so the thinner 8-tooth gear keeps readable teeth and gaps; head height stays line-bound (`16.8px`), width still hugs the preview text.
 - [x] Verified against the rebuilt fluxen 36fcbde bundle: `tools/gate_thinking.py` 13/13, glyph `width=12.875px`, `animationName=none` after stop, no console errors.
+
+## Assistant footer, live-row motion gate and session-title tool — 2026-12-25
+
+- [x] `chat._bubbles()` keeps the user bubble template but makes the assistant tile template a transparent shell; `_message_node` now builds the assistant row as an inner bubble card plus a footer outside it carrying the small muted `本内容由AI生成` note, a square-icon-only live stop control, and `rx-message-live` on the streaming row. The composer's old stop button is removed.
+- [x] Glyph motion is gated by the explicit `rx-message-live` switch on the streaming row instead of fluxen's 1 s text-idle timer; stored/history rows keep the glyph visible but static.
+- [x] `src/reskill/extensions/channel/extension.py` contributes the built-in LLM tool `set_session_title` (with an `llm.system_prompt` instruction for topic changes); title changes go through `ChannelStore.rename`.
+- [x] Split view-lifetime docs: generic island/landing lifetime lives in reflux `docs/view-lifetime.md`; reSKILL `docs/wait-ui*.md` keeps the `SkillCtx` contract and links to reflux.
+- [x] Synced `docs/DESIGN*`, `llms*`, PLAN entries and `tests/*`; fixed the stale status-line check in `tools/gate_live_model.py` for the compact `● 就绪` marker.
+- [x] Verified: full unittest suite 243 tests OK; `tools/gate_thinking.py` 17/17 (live stop icon, AI note outside bubble, live ring/gear animation, no composer stop), `gate_cards.py` 6/6, `gate_chat_error.py` 5/5, `gate_live_model.py` 5/5.
+- [ ] Copy / like message actions are not present in the current tree and need a client-side clipboard/feedback mechanism; the footer shell is in place for them.

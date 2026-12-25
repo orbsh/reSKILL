@@ -2,7 +2,7 @@
 
 [English](wait-ui.md) | 简体中文
 
-本文记录 Python 技能的视图和表单如何与一个聊天轮次相接：等待发生在哪里、超时做了什么，以及为什么 `send_ui` 是一次发送而不是可恢复的循环。面向技能作者的 API 在 [`python-skills.zh-CN.md`](python-skills.zh-CN.md)，这里记的是引擎机制。
+本文记录 Python 技能的视图和表单在 reSKILL 这一侧的契约：`wait_ui` / `send_ui` 是 `SkillCtx` 的 API，等待发生在哪里、超时做了什么，以及为什么 `send_ui` 是一次发送而不是可恢复的循环。连接级的通用机制（island 回调、落点表、换页或断线时何时清除、历史重画能重建什么）属于 reflux，见 [`docs/view-lifetime.md`](../../reflux/docs/view-lifetime.md)。面向技能作者的 API 在 [`python-skills.zh-CN.md`](python-skills.zh-CN.md)。
 
 ## 作者的两种写法
 
@@ -41,9 +41,7 @@ loop 线程检查是有意的：`asyncio.get_running_loop()` 成功时 `wait_ui`
 - 历史回放不会冻结记录型 island，也不会把表单标记为已提交：记录下来的表单会用存下的初始 props 重画成一个仍可操作的表单，刷新后可以再次提交。一次性操作用途的表单因此必须只活本轮（`wait_ui` 或 `send_ui(..., record=False)`）；历史里保留文本或只读卡片。`record=True` 留给重放后点击仍然有意义的交互卡片和按钮。
 - 回调注册在运行中的进程里，不是持久任务队列：历史重画用名字、key 和 props 重建组件回调，但原轮次的任意闭包状态在刷新或进程重启后都不会恢复。把持久状态放进 props 或外部存储；这样记录型视图可以无限期等待，而进程重启或连接消失就根本没有点击可收。
 
-清除时机是明确的：每次页面绘制（`App._draw`）都会清掉该连接 `device.landings` 里非 `layout.*` 的条目，再登记当前页自己的闭包；`layout.*` 条目在清空前保存、清空后恢复，所以 shell 和历史重画的 island 回调（`ctx.island(..., path="layout")`）能跨页面切换存活。hybrid 导航快路径同理，只保留 `layout.*`。断线或 `app.evict` 会移除整个 `Device` 及其 landings 表；重连得到空表，历史重画再把记录型 island 登记进 `layout.*`。进程重启丢掉所有内存里的 landings 和闭包。仅轮次结束不会调用 `landings.clear()`：它把只活本轮的视图从 DOM 去掉，并把记录型历史视图登记为 `layout.*`；残留的 live landing 可能在 dict 里留到下次页面绘制，但页面上已经没有可点的按钮了。
-
-只有 `wait_ui` 会恢复被挂起的技能调用并把结果带回同一个 LLM 轮次。`send_ui` 加之后的点击是一次发送加一个直接业务回调，不是挂起后的续跑。
+连接级落点的生命周期（页面绘制、hybrid 导航、断线/evict、进程重启）属于 reflux 的机制，见 reflux 的 [`docs/view-lifetime.md`](../../reflux/docs/view-lifetime.md)。轮次结束本身不会调用 `landings.clear()`；它替换只活本轮的视图，并把记录型历史视图重画为 `layout.*` island。只有 `wait_ui` 会恢复被挂起的技能调用并把结果带回同一个 LLM 轮次。`send_ui` 加之后的点击是一次发送加一个直接业务回调，不是挂起后的续跑。
 
 ## 没有异步孪生
 

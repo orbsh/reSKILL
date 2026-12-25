@@ -181,3 +181,13 @@
 
 - [x] `src/reskill/reskill.css`：思考/技能头部 glyph 设为 `font-size: 1.15em`（0.7rem 头部下约 12.875px），让更细的 8 齿轮廓保留可读的齿和间隙；头部高度仍受行高约束（16.8px），宽度继续贴合预览文字。
 - [x] 在重建的 fluxen 36fcbde bundle 上验证：`tools/gate_thinking.py` 13/13，glyph `width=12.875px`，停止后 `animationName=none`，控制台零错误。
+
+## assistant 底部 footer、实时行动画开关与会话标题工具 — 2026-12-25
+
+- [x] `chat._bubbles()` 保留用户气泡模板，把 assistant 的 tiles 模板改成透明壳；`_message_node` 现在把 assistant 行构造成内层气泡卡加气泡外的 footer，footer 里有灰色小字 `本内容由AI生成`、仅图标（方块）的实时停止控件，流式行带 `rx-message-live`。输入框原来的停止按钮移除。
+- [x] glyph 动画改由流式行上的显式 `rx-message-live` 开关控制，不再看 fluxen 的 1 秒文本空闲定时器；落库/历史行仍保留 glyph 但静止。
+- [x] `src/reskill/extensions/channel/extension.py` 提供内置 LLM 工具 `set_session_title`（并加 `llm.system_prompt` 提示主题变化时调用）；标题变更走 `ChannelStore.rename`。
+- [x] 视图生命周期文档拆分：通用 island/落点生命周期放进 reflux `docs/view-lifetime.md`；reSKILL `docs/wait-ui*.md` 保留 `SkillCtx` 契约并链接 reflux。
+- [x] 同步 `docs/DESIGN*`、`llms*`、PLAN 与 `tests/*`；修正 `tools/gate_live_model.py` 对紧凑 `● 就绪` 标记的过期状态行检查。
+- [x] 验证：完整单测 243 例通过；`tools/gate_thinking.py` 17/17（实时方块停止图标、AI 说明在气泡外、实时圆环/齿轮动画、输入框无停止），`gate_cards.py` 6/6，`gate_chat_error.py` 5/5，`gate_live_model.py` 5/5。
+- [ ] 复制 / 点赞消息动作在当前代码里不存在，需要客户端剪贴板/反馈机制；footer 容器已经留好位置。

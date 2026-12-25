@@ -55,7 +55,7 @@ path = ["skills"]
 | 扩展 | 声明 / 提供 | 关键默认值 |
 |:--|:--|:--|
 | `layout` | reflux shell 缝 + `nav`/`profile` 入口；区域 `left`/`center`/`right` | `notification_position = "floating"`、`login_dismiss = false` |
-| `channel` | `layout.left` 侧栏；持久化对话（`ChannelStore`） | `backend = "sqlite"`、`path = ".reskill/channels.sqlite3"`、`dsn = ""` |
+| `channel` | `layout.left` 侧栏；持久化对话（`ChannelStore`）；提供 `set_session_title` 的 `llm.tools` + `llm.system_prompt` | `backend = "sqlite"`、`path = ".reskill/channels.sqlite3"`、`dsn = ""` |
 | `chat` | `/chat` 页面、composer island、uplink `chat.send` / `chat.stop` / `disconnect` | — |
 | `auth` | `api.login` 缝 + 登录视图；`mode = token \| static \| dev` | `[extension.auth]` |
 | `auth_sso` | 从握手 cookie 取身份的 reflux 链方法；`context.metadata`——仅在 `ctx.user` 有值时把 cookie 复制成 `access_token` | `[extension.auth_sso]`（`api_url`、`verify_as`、`path`） |
@@ -279,7 +279,7 @@ reSKILL 的点与 reflux 的同一棵树（`src/reskill/hooks.py`，类 `AppHook
 
 ## 9. agent 回合、记忆与认证
 
-- `reskill/model.py` 的 `ReskillModel.reply(context)` 是通向 agent 引擎的唯一缝：构造提示（仅在没有记忆处理器拥有历史时附上滚动转录），用**连接**的 ctx 把 `context.metadata` 派发进一个新 dict，为子进程技能算出 `base_url`，构造 `AgentContext`，并消费 `LLMAgent.arun()`——它是返回事件生成器的协程，必须先 `await` 再 `async for`。`RunContentEvent` 块变成助手文本；`ReasoningContentDeltaEvent` 在 views 槽里变成一个小号灰字的思考折叠卡片（不混进答案文本，按 `{"kind":"thinking","text":…}` 存储）；`ToolCallStartedEvent`/`ToolCallCompletedEvent` 变成小号灰字的工具状态行；思考/技能头部带 fluxen `glyph`（ring/breathe、gear/spin）和最新一行预览，并设 `live=True`，预览更新时图标播放动画、停止后仍可见；失败以错误卡片收尾并写一条 `chat.turn.failed` 日志；手动停止写 `chat.turn.stopped`。
+- `reskill/model.py` 的 `ReskillModel.reply(context)` 是通向 agent 引擎的唯一缝：构造提示（仅在没有记忆处理器拥有历史时附上滚动转录），用**连接**的 ctx 把 `context.metadata` 派发进一个新 dict，为子进程技能算出 `base_url`，构造 `AgentContext`，并消费 `LLMAgent.arun()`——它是返回事件生成器的协程，必须先 `await` 再 `async for`。`RunContentEvent` 块变成助手文本；`ReasoningContentDeltaEvent` 在 views 槽里变成一个小号灰字的思考折叠卡片（不混进答案文本，按 `{"kind":"thinking","text":…}` 存储）；`ToolCallStartedEvent`/`ToolCallCompletedEvent` 变成小号灰字的工具状态行；思考/技能头部带 fluxen `glyph`（ring/breathe、gear/spin）和最新一行预览，并设 `live=True`；图标在流式行显式带着 `rx-message-live` 状态时播放（不看文本的 1 秒空闲定时器），轮次落库或停止后仍保留可见但静止；assistant 行底部 footer 在气泡外面，放着灰色小字 `本内容由AI生成`，实时时还有方块停止控件（输入框只剩发送）；失败以错误卡片收尾并写一条 `chat.turn.failed` 日志；手动停止写 `chat.turn.stopped`。
 - `memory_pg` 是挂在 `memory.open`、`memory.task.gate`、`llm.tools` 后的可选扩展，代码在 `src/reskill/extensions/memory_pg/`；启用需 `memory_pg` + `[memory] enabled = true` 并 `uv sync --extra memory-pg`。没有它对话就是普通历史。
 - **认证有三种模式，前两种可同时启用**（`auth` = 表单 → 外部验证器 → 浏览器保管的 token；`auth_sso` = 嵌入站点已设置的 cookie，握手时读取并按同一账号服务经 `TokenConfig` 验证；`mode="dev"` = 这条连接在握手时就是某个静态身份，没有门）。登录缝归 auth 扩展；只有 `api.login(...)` 会安装它。`[extensions] enabled` 里的顺序决定胜者（后来者覆盖前者）。连接期方法回答的是身份；技能能看到的凭证是**投影**，每回合由 `context.metadata` 写入（`access_token`），Python 技能读 `self.ctx.access_token`，classic 技能读 `CONTEXT_METADATA_ACCESS_TOKEN`。未验证的 cookie 不是凭证：`auth_sso` 只在 `ctx.user` 有值时复制。匿名连接：`ctx.user` 为 None，内置策略会把所有技能都藏起来。
 

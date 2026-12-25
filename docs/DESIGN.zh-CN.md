@@ -10,7 +10,7 @@ reSKILL 是三层栈的顶层：reSKILL → reflux → fluxen。它是 agent 应
 - **一套 UI 输出。** 页面、登录、会话列表、聊天，以及工具生成的 UI，全部变成 reflux 节点和 reflux 帧；旧结构化 block 那条路已经删除。
 - **微内核。** `build_app()` 只创建 reflux App 并应用扩展贡献，不认识具体页面或认证实现。内置扩展是 `layout`、`channel`、`chat`、`auth`、`cgi`、`filewatch`、`skills`、`skills_tree`、`skill_rbac`、`rbac_sql` 和 `settings`；项目可以按名字覆盖其中任何一个。
 - **区域，不是铁板一块。** 内置 `layout` 扩展拥有外壳：头部三区（左 `nav`、中 `status`、右 `profile`），下面是一张 body 卡片，内含 `left` / `center` / `right` 区域；空 body 区域自动折叠，侧栏是卡片内嵌的区域，不是并列的另一张卡片。扩展用 `@api.region("left", key="...")` 把自己的 island 挂进对应区域，所以 `channel` 可以拥有会话侧栏而完全不需要认识 `chat`。
-- **会话是存出来的，不是复制的。** `channel` 扩展默认把会话和消息存进 SQLite（PostgreSQL 是显式后端）；消息列表是 `VirtualSignal`，按窗口从存储读取，模型自己维护有界上下文窗口。
+- **会话是存储出来的，不是复制的。** `channel` 扩展默认用 SQLite 持久化会话和消息（PostgreSQL 是显式后端）；消息列表是 `VirtualSignal`，按窗口从 store 读，模型自己保留有界的上下文窗口。`channel` 扩展还提供内置 LLM 工具 `set_session_title`：对话主题明显变化时，模型可以重命名当前会话；同一扩展附带提示指令，标题通过 `ChannelStore.rename` 持久化。
 - **技能是扩展点。** `skills_tree` 按目录构建层级：分支描述进入 system prompt，叶子名称进入但不带描述，叶子描述建 SQLite FTS5 索引，供 BM25 通过 `discover_skills` 按需发现。扁平的 `skills` provider 作为替代方案保留。用户级可见性是在这份启动期 catalog 上按请求做的投影；缝见 `docs/skill-permissions.zh-CN.md`，角色模型见 `docs/skill-rbac.zh-CN.md`。可选的 `filewatch` 扩展触发通用 `file.changed` 点，两个 provider 都订阅并只重载变化的技能目录（ADR 0009）。
 - **三种技能格式。** 受信任的 `skill.py` 进程内运行，通过 `@entry` 暴露工具，也可以用 `@app.island` 声明交互式视图；`SKILL.md` + `scripts/` 以子进程运行并按需读 references；`skill.php` 通过 `php-cgi` 运行，接既有 CGI/PHP 系统。
 - **非目标。** 不提供 OpenAI 兼容的 REST/SSE API，不作为组件嵌进现有 React/Vue 页面，也不维护第二个前端。reSKILL 接管整个 reflux 应用页面。
@@ -173,9 +173,9 @@ async def reply(ctx, chat, text):
 
 - agent 不知道 reflux，也不 import 任何 `reskill` 模块。
 - 事件到节点的映射在 `reskill/chat/`，不在 core。
-- 流式文本用 `patch` / `append` 追加；模型的思考（`ReasoningContentDeltaEvent`）和工具调用都是独立的 views 行——都画成小号灰字（失败调用保留 `danger`）——都不拼进 assistant 文本。思考与技能输出是一行折叠卡片，头部贴合预览文字：fluxen `glyph` 图标（思考 ring/breathe、工具 gear/spin）加最新一行，没有展开箭头；图标只在 fluxen 文本的 `live` 状态期间播放，停止后仍保留可见；点击展开/收起全文，实时与历史用同一份数据源构造同一个 frame。
-- 停止请求取消当前 `asyncio.Task`，与 reflux 示例聊天页的单飞机制一致。
-- 消息列表是一个 `tiles`（变体 `chat`：`box ac-stretch gap scrolly`），所以它是可滚动、跟随尾部的流；行带 `selector` `user` 或 `assistant`，tiles 的两个 item 壳把发送方画成靠右的低彩度 primary 填充气泡、接收方画成靠左的中性描边盒。assistant 行内 views（思考、工具行、卡片、技能视图）画在答案文本上方，实时与历史一致：它们是通向答案的过程与交互。图片保住宽高比：商品卡片不写死高度，样式表对写了高度的图片也加 `object-fit: contain`。
+- 流式文本用 `patch` / `append` 追加；模型的思考（`ReasoningContentDeltaEvent`）和工具调用都是独立的 views 行——都画成小号灰字（失败调用保留 `danger`）——都不拼进 assistant 文本。思考与技能输出是一行折叠卡片，头部贴合预览文字：fluxen `glyph` 图标（思考 ring/breathe、工具 gear/spin）加最新一行，没有展开箭头；图标在流式 assistant 行带着显式的 `rx-message-live` 开关时播放（不看 fluxen 文本的 1 秒空闲定时器），行落库或停止后仍保留可见但静止；点击展开/收起全文，实时与历史用同一份数据源构造同一个 frame。
+- 停止请求取消当前 `asyncio.Task`；停止控件是实时 assistant 行底部 footer 里的方块图标（输入框只剩发送）。
+- 消息列表是一个 `tiles`（变体 `chat`：`box ac-stretch gap scrolly`），所以它是可滚动、跟随尾部的流；行带 `selector` `user` 或 `assistant`，tiles 的两个 item 壳把发送方画成靠右的低彩度 primary 填充气泡、接收方画成透明壳，壳里的气泡卡是靠左的中性盒。assistant 行内 views（思考、工具行、卡片、技能视图）画在答案文本上方，实时与历史一致：它们是通向答案的过程与交互。assistant 气泡下方、卡片外面，行 footer 放着灰色小字 `本内容由AI生成`，流式时还有方块停止控件。图片保住宽高比：商品卡片不写死高度，样式表对写了高度的图片也加 `object-fit: contain`。
 - 错误在聊天页显示为错误气泡，并保留可重试状态；未处理异常写结构化日志。
 
 ## 6. 认证
