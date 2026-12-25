@@ -271,8 +271,14 @@ def _bubbles() -> list[Accrete]:
     ]
 
 
-def _assistant_footer(row_id: str, *, live: bool = False, ctx: Any = None) -> Accrete:
-    """What sits under the assistant bubble: copy + stop on the left, the AI note on the right."""
+def _assistant_footer(
+    row_id: str,
+    *,
+    live: bool = False,
+    stopped: bool = False,
+    ctx: Any = None,
+) -> Accrete:
+    """What sits under the assistant bubble, left to right: copy, stop, then the AI note."""
     actions: list[Accrete] = [
         h.loom(
             h.button("⧉", classes=["rx-copy", "reflux-copy"]),
@@ -287,6 +293,13 @@ def _assistant_footer(row_id: str, *, live: bool = False, ctx: Any = None) -> Ac
                 sink=sink,
                 submit=["button"],
                 id=f"{row_id}-stop",
+            )
+        )
+    elif stopped:
+        actions.append(
+            h.loom(
+                h.button("■", classes=["rx-stop-icon", "rx-stop-done"]),
+                submit=["button"],
             )
         )
     return h.frame(
@@ -305,6 +318,7 @@ def _assistant_row(
     row_id: str,
     *,
     live: bool = False,
+    stopped: bool = False,
     ctx: Any = None,
 ) -> Accrete:
     """The assistant row: bubble card plus the footer outside it, under the tile template shell."""
@@ -313,10 +327,24 @@ def _assistant_row(
         classes.append("rx-message-live")
     return h.frame(
         bubble,
-        _assistant_footer(row_id, live=live, ctx=ctx),
+        _assistant_footer(row_id, live=live, stopped=stopped, ctx=ctx),
         id=row_id,
         selector="assistant",
         classes=classes,
+    )
+
+
+def _message_stopped(item: Any) -> bool:
+    """A stopped turn leaves a marker in its views so its row keeps the disabled stop control."""
+    raw = getattr(item, "views", "")
+    if not raw:
+        return False
+    try:
+        rows = json.loads(raw)
+    except ValueError:
+        return False
+    return isinstance(rows, list) and any(
+        isinstance(row, dict) and row.get("kind") == "stopped" for row in rows
     )
 
 
@@ -384,7 +412,7 @@ def _message_node(item: Any, row_id: str, *, ctx: Any = None) -> Accrete:
     if selector == "user":
         return row(*children, id=row_id, selector=selector)
     bubble = h.frame(*children, variant="message-assistant", classes=["rx-message-assistant"])
-    return _assistant_row(bubble, row_id, ctx=ctx)
+    return _assistant_row(bubble, row_id, stopped=_message_stopped(item), ctx=ctx)
 
 
 ERROR_HEAD = "⚠️ 模型出错"
@@ -566,14 +594,17 @@ def _tool_data(tool: Any, state: str) -> dict[str, Any]:
     }
 
 
-def _views_json(chat: Chat, calls: list[dict[str, Any]]) -> str:
+def _views_json(chat: Chat, calls: list[dict[str, Any]], *, stopped: bool = False) -> str:
     """What the message keeps: the model's thinking, finished tool calls, then the cards the skill drew.
 
     A card is data (`kind` plus what that kind needs), so history redraws it with the running build.
+    A stopped turn adds a `stopped` marker so its footer keeps the disabled stop control in place.
     """
     finished = [call for call in calls if call.get("state") != "running"]
     thinking = [{"kind": "thinking", "text": chat.thinking}] if chat.thinking else []
     rows = thinking + finished + list(chat.cards)
+    if stopped:
+        rows.append({"kind": "stopped"})
     return json.dumps(rows, ensure_ascii=False) if rows else ""
 
 
@@ -603,6 +634,8 @@ def _history_views(item: Any, row_id: str, *, ctx: Any = None) -> Accrete | None
 
     for index, row in enumerate(rows):
         if not isinstance(row, dict):
+            continue
+        if row.get("kind") == "stopped":
             continue
         if row.get("kind") == "thinking":
             flush_tools()
@@ -732,7 +765,7 @@ def launch(coro: Any) -> Any:
 
 def _save(ctx: Context, chat: Chat, role: str, text: str, *, views: str = "") -> None:
     """Persist one message; a storage failure stays a chat failure, not a lost turn."""
-    if not text or settings.channel_store is None or not ctx.user or not chat.session_id:
+    if (not text and not views) or settings.channel_store is None or not ctx.user or not chat.session_id:
         return
     try:
         settings.channel_store.append(chat.session_id, ctx.user, role, text, views)
@@ -916,11 +949,11 @@ async def stream(
             turn=seq,
             chars=len("".join(pieces)),
         )
+        views_json = _views_json(chat, calls, stopped=True)
         with ctx.turn():
-            reply.patch(TEXT_VALUE, " ⏹", op="append")
             _set_status(ctx, chat, f"已停止 · {chat.total} 轮")
-        _save(ctx, chat, "assistant", "".join(pieces) + " ⏹", views=_views_json(chat, calls))
-        chat.record("assistant", "".join(pieces) + " ⏹", _views_json(chat, calls))
+        _save(ctx, chat, "assistant", "".join(pieces), views=views_json)
+        chat.record("assistant", "".join(pieces), views_json)
         chat.live = None
         _refresh_messages(ctx, chat)
         return

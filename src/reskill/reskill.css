@@ -265,7 +265,12 @@
     .rx-message-note {
         font-size: var(--size-sm);
         color: var(--muted-fg);
-        margin-left: auto;
+    }
+
+    .rx-stop-done.button {
+        opacity: 0.35;
+        pointer-events: none;
+        cursor: default;
     }
 
     .rx-stop-icon.button,

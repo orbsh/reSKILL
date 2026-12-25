@@ -106,21 +106,21 @@ def main() -> int:
                     "   nr = note.getBoundingClientRect(), cr = copy.getBoundingClientRect(), ar = actions.getBoundingClientRect();"
                     " const mid = r => (r.top + r.bottom) / 2;"
                     " const sameLine = Math.abs(mid(sr) - mid(nr)) <= 2;"
-                    " const leftGroup = Math.abs(ar.left - fr.left) <= 1 && cr.left >= fr.left - 1"
-                    "   && sr.left >= cr.right - 1 && ar.right < nr.left;"
-                    " const noteRight = Math.abs(nr.right - fr.right) <= 1;"
+                    " const flow = Math.abs(ar.left - fr.left) <= 1 && cr.left >= fr.left - 1"
+                    "   && sr.left >= cr.right - 1 && nr.left >= ar.right - 1"
+                    "   && nr.left - ar.right <= 12;"
                     " return {note: note.textContent, noteInBubble: !!note.closest('.rx-message-assistant'),"
                     "   stopInBubble: !!stop.closest('.rx-message-assistant'),"
                     "   stopText: stop.textContent.trim(), stopId: stop.id,"
                     "   anim: getComputedStyle(icon).animationName, composerStop,"
-                    "   sameLine, leftGroup, noteRight, footerW: fr.width,"
+                    "   sameLine, flow, footerW: fr.width,"
                     "   copyLeft: cr.left - fr.left, stopLeft: sr.left - fr.left,"
-                    "   noteRightGap: fr.right - nr.right};"
+                    "   noteGap: nr.left - ar.right};"
                     "})()"
                 )
                 checks.append(
                     (
-                        "the live row keeps copy and stop at the left and the AI note at the right",
+                        "the live row flows copy, stop, then the AI note from the left",
                         bool(live)
                         and live["note"] == "本内容由AI生成"
                         and not live["noteInBubble"]
@@ -128,8 +128,7 @@ def main() -> int:
                         and live["stopText"] == "■"
                         and live["anim"] == "glyph-breathe"
                         and live["sameLine"]
-                        and live["leftGroup"]
-                        and live["noteRight"]
+                        and live["flow"]
                         and live["copyLeft"] < 4
                         and live["footerW"] > 0,
                         repr(live),
@@ -194,18 +193,18 @@ def main() -> int:
                     " const fr = footer.getBoundingClientRect(), nr = note.getBoundingClientRect(),"
                     "   cr = copy.getBoundingClientRect(), ar = actions.getBoundingClientRect();"
                     " return {noStop: !footer.querySelector('.rx-stop-icon'),"
-                    "   noteRightGap: fr.right - nr.right, copyLeft: cr.left - fr.left,"
+                    "   noteGap: nr.left - ar.right, copyLeft: cr.left - fr.left,"
                     "   actionsLeft: ar.left - fr.left, actionsRight: ar.right, noteLeft: nr.left};"
                     "})()"
                 )
                 checks.append(
                     (
-                        "the footer note stays on the right edge after stop disappears",
+                        "the footer flows left to right after stop disappears",
                         bool(after)
                         and after["noStop"]
-                        and abs(after["noteRightGap"] - live["noteRightGap"]) <= 1
                         and after["copyLeft"] < 4
-                        and after["actionsLeft"] < 4,
+                        and after["actionsLeft"] < 4
+                        and 0 <= after["noteGap"] <= 12,
                         repr(after),
                     )
                 )
@@ -302,6 +301,72 @@ def main() -> int:
                 checks.append(("the head glyph stops after the stream and stays visible",
                     bool(stopped) and not stopped["live"] and stopped["anim"] == "none"
                     and float(stopped["opacity"]) > 0.9 and stopped["width"] > 0, repr(stopped)))
+
+                Thinker.release.clear()
+                Thinker.tool_release.clear()
+                cdp.eval(
+                    "(() => {"
+                    " const input = document.querySelector('textarea');"
+                    " input.value = 'stop me';"
+                    " input.dispatchEvent(new Event('input', {bubbles: true}));"
+                    " return input.value;"
+                    "})()"
+                )
+                cdp.click_js("[...document.querySelectorAll('button')].find(b => b.textContent.trim() === '发送')")
+                live_ready = wait_for(lambda: bool(cdp.eval("!!document.querySelector('.rx-message-live .rx-thinking-head')")))
+                live_pos = cdp.eval(
+                    "(() => {"
+                    " const row = document.querySelector('.rx-message-live');"
+                    " const footer = row && row.querySelector('.rx-message-footer');"
+                    " const stop = footer && [...footer.querySelectorAll('button')].find(b => b.textContent.trim() === '■');"
+                    " if (!footer || !stop) return null;"
+                    " const fr = footer.getBoundingClientRect(), sr = stop.getBoundingClientRect();"
+                    " return {stopLeft: sr.left - fr.left};"
+                    "})()"
+                )
+                cdp.click_js("[...document.querySelectorAll('.rx-message-live .rx-message-footer button')].find(b => b.textContent.trim() === '■')")
+                wait_for(lambda: "停止中" in (cdp.eval("document.body.innerText") or ""))
+                Thinker.release.set()
+                Thinker.tool_release.set()
+                stop_done = wait_for(lambda: bool(cdp.eval("!!document.querySelector('.rx-stop-done')")))
+                stopped_row = cdp.eval(
+                    "(() => {"
+                    " const row = [...document.querySelectorAll('.rx-message-assistant-row')]"
+                    "   .find(r => r.querySelector('.rx-stop-done'));"
+                    " const bubble = row && row.querySelector('.rx-message-assistant');"
+                    " const footer = row && row.querySelector('.rx-message-footer');"
+                    " const stop = row && row.querySelector('.rx-stop-done');"
+                    " const note = footer && footer.querySelector('.rx-message-note');"
+                    " const copy = footer && footer.querySelector('.reflux-copy');"
+                    " if (!row || !bubble || !footer || !stop || !note || !copy) return null;"
+                    " const fr = footer.getBoundingClientRect(), sr = stop.getBoundingClientRect(),"
+                    "   nr = note.getBoundingClientRect(), cr = copy.getBoundingClientRect();"
+                    " return {stopText: stop.textContent.trim(),"
+                    "   inBubble: !!stop.closest('.rx-message-assistant'),"
+                    "   markerInBubble: (bubble.innerText || '').includes('⏹'),"
+                    "   opacity: parseFloat(getComputedStyle(stop).opacity),"
+                    "   pointer: getComputedStyle(stop).pointerEvents,"
+                    "   stopLeft: sr.left - fr.left,"
+                    "   order: cr.right <= sr.left + 1 && sr.right <= nr.left + 1};"
+                    "})()"
+                )
+                checks.append(
+                    (
+                        "stopping keeps a disabled stop in place in the footer, not in the bubble",
+                        bool(live_pos)
+                        and bool(live_ready)
+                        and bool(stop_done)
+                        and bool(stopped_row)
+                        and not stopped_row["markerInBubble"]
+                        and not stopped_row["inBubble"]
+                        and stopped_row["stopText"] == "■"
+                        and stopped_row["opacity"] <= 0.5
+                        and stopped_row["pointer"] == "none"
+                        and stopped_row["order"]
+                        and abs(stopped_row["stopLeft"] - live_pos["stopLeft"]) <= 1,
+                        repr({"live": live_pos, "stopped": stopped_row}),
+                    )
+                )
 
                 noise = "<svg> attribute viewBox: Unexpected end of attribute"
                 errors = [error for error in console_errors(cdp) if noise not in error]

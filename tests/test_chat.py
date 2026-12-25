@@ -441,7 +441,14 @@ class TestChatPage(unittest.TestCase):
 
         run_sync(scenario())
         self.assertEqual(len(model.contexts), 1)
-        self.assertEqual([turn.text for turn in state.turns], ["first", " ⏹"])
+        self.assertEqual([turn.text for turn in state.turns], ["first", ""])
+        self.assertEqual(json.loads(state.turns[-1].views)[-1], {"kind": "stopped"})
+        node = dump(chat._message_node(state.turns[-1], "stopped-row"))
+        bubble, footer = node["children"]
+        self.assertNotIn("⏹", json.dumps(node, ensure_ascii=False))
+        self.assertIn("rx-stop-done", json.dumps(footer, ensure_ascii=False))
+        self.assertNotIn("■", json.dumps(bubble, ensure_ascii=False))
+        self.assertIn("rx-message-note", json.dumps(footer, ensure_ascii=False))
         self.assertEqual(state.queue, [])
 
 
