@@ -407,10 +407,17 @@ def _thinking_node(source: Any, *, preview: Any = None, id: str | None = None) -
             variant="muted",
             classes=["text-sm", "rx-thinking-body"],
         ),
-        head=h.text(
-            source=preview,
-            variant="muted",
-            classes=["text-sm", "rx-thinking-head"],
+        head=h.frame(
+            h.glyph(shape="ring", effect="breathe", classes=["rx-thinking-icon"]),
+            h.text(
+                source=preview,
+                format="plain",
+                variant="muted",
+                live=True,
+                classes=["text-sm", "rx-thinking-head"],
+            ),
+            horizontal=True,
+            classes=["rx-probe-head"],
         ),
         open={"toggle": False},
         classes=["rx-thinking", "is-card"],
@@ -429,10 +436,17 @@ def _skill_node(
     body = _views(source if source is not None else rows)
     return h.frame(
         body,
-        head=h.text(
-            source=preview,
-            variant="muted",
-            classes=["text-sm", "rx-skill-head"],
+        head=h.frame(
+            h.glyph(shape="gear", effect="spin", classes=["rx-skill-icon"]),
+            h.text(
+                source=preview,
+                format="plain",
+                variant="muted",
+                live=True,
+                classes=["text-sm", "rx-skill-head"],
+            ),
+            horizontal=True,
+            classes=["rx-probe-head"],
         ),
         open={"toggle": False},
         classes=["rx-skill", "is-card"],

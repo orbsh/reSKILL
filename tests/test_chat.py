@@ -246,9 +246,15 @@ class TestChatPage(unittest.TestCase):
         self.assertEqual(node["attrs"]["class"], ["rx-thinking", "is-card"])
         self.assertEqual(node["open"], {"toggle": False})
         body = node["children"][0]
-        head = node["head"]
+        head_row = node["head"]
+        icon, head = head_row["children"]
+        self.assertEqual(icon["type"], "glyph")
+        self.assertEqual(icon["attrs"]["shape"], "ring")
+        self.assertEqual(icon["attrs"]["effect"], "breathe")
+        self.assertIn("rx-thinking-icon", icon["attrs"]["class"])
         self.assertIn("rx-muted", head["attrs"]["class"])
         self.assertIn("text-sm", head["attrs"]["class"])
+        self.assertTrue(head["attrs"]["live"])
         self.assertEqual(head["source"]["slot"], f"{reply}.thinking-preview")
         self.assertEqual(body["source"]["slot"], f"{reply}.thinking")
         self.assertIn("rx-muted", body["attrs"]["class"])
@@ -268,9 +274,11 @@ class TestChatPage(unittest.TestCase):
         frame = _find(dump(stored), lambda item: "rx-thinking" in item.get("attrs", {}).get("class", []))
         assert frame is not None
         self.assertEqual(frame["open"], {"toggle": False})
-        self.assertEqual(frame["head"]["source"]["default"], "先想一下")
+        icon, head = frame["head"]["children"]
+        self.assertEqual(icon["attrs"]["shape"], "ring")
+        self.assertEqual(head["source"]["default"], "先想一下")
         self.assertEqual(frame["children"][0]["source"]["default"], "先想一下")
-        self.assertIn("rx-thinking-head", frame["head"]["attrs"]["class"])
+        self.assertIn("rx-thinking-head", head["attrs"]["class"])
         self.assertIn("rx-thinking-body", frame["children"][0]["attrs"]["class"])
 
     def test_tool_rows_draw_small_and_muted(self) -> None:

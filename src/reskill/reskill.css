@@ -286,18 +286,23 @@
     }
 
     /* Probe disclosures (thinking and skill output) are light cards, one line high when folded:
-       the head (click target) carries the live latest-line preview with no label, the body owns
-       the full content and appears on open. */
+       the head (click target) carries a fluxen glyph and the live latest-line preview with no
+       label; the body owns the full content and appears on open. The card hugs its text instead
+       of widening to the row. The glyph's motion stops when the preview stops updating (`live`
+       from fluxen's text), while the glyph itself stays visible. */
     .rx-thinking,
     .rx-skill {
         padding: 0.35em 0.6em;
         gap: 2px;
+        width: fit-content;
+        max-width: 100%;
     }
 
-    /* These cards span the whole views grid track instead of taking one auto-fill card column. */
+    /* These cards take their own full row in the views grid but hug their content. */
     .rx-views > .rx-thinking,
     .rx-views > .rx-skill {
         grid-column: 1 / -1;
+        justify-self: start;
     }
 
     .rx-thinking > .frame-head,
@@ -308,12 +313,41 @@
         cursor: pointer;
         font-size: var(--size-sm);
         min-width: 0;
+        max-width: 100%;
     }
 
-    .rx-thinking > .frame-head > .text,
-    .rx-skill > .frame-head > .text {
-        flex: 1;
+    .rx-thinking > .frame-head > .rx-probe-head,
+    .rx-skill > .frame-head > .rx-probe-head {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 4px;
+        width: fit-content;
+        max-width: 100%;
         min-width: 0;
+    }
+
+    .rx-thinking > .frame-head > .rx-probe-head > .text,
+    .rx-skill > .frame-head > .rx-probe-head > .text {
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: 100%;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .rx-thinking > .frame-head .glyph,
+    .rx-skill > .frame-head .glyph {
+        animation: none;
+    }
+
+    .rx-thinking:has(.rx-thinking-head.live) > .frame-head .glyph.breathe {
+        animation: glyph-breathe 1.6s ease-in-out infinite;
+    }
+
+    .rx-skill:has(.rx-skill-head.live) > .frame-head .glyph.spin {
+        animation: glyph-spin 1.4s linear infinite;
     }
 
     .rx-thinking > .frame-head p,
@@ -322,18 +356,6 @@
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-    }
-
-    .rx-thinking > .frame-head::after,
-    .rx-skill > .frame-head::after {
-        content: "▸";
-        color: var(--muted-fg);
-        flex: 0 0 auto;
-    }
-
-    .rx-thinking:has(> .frame-body:not([style*="display: none"])) > .frame-head::after,
-    .rx-skill:has(> .frame-body:not([style*="display: none"])) > .frame-head::after {
-        content: "▾";
     }
 
     .rx-thinking > .frame-body,

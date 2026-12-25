@@ -122,6 +122,7 @@ DERIVED: dict[str, str] = {
     "gloss": "玻璃的绝对白",
     "shadow-color": "var(--ink)",
     "shadow-ink": "shadow-color 按 --shadow-opacity 的透明覆盖",
+    "fade-in-out-color": "bg 派生的挂载区域闪动色（可覆盖）",
     "pad-sm": "pad 的 20% 留白台阶",
     "pad-md": "pad 的 60% 留白台阶",
     "size-sm": "类型刻度的固定台阶：设置项只给一个字号，整条 scale 不逐项开放",

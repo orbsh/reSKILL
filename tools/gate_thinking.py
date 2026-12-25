@@ -86,21 +86,26 @@ def main() -> int:
                 state_js = (
                     "(() => {"
                     " const frame = document.querySelector('.rx-thinking');"
-                    " const answer = document.querySelector('.text.col.markdown:not(.text-sm)');"
+                    " const answer = document.querySelector('#messages .text.col.markdown:not(.text-sm)');"
                     " if (!frame || !answer) return null;"
                     " const head = frame.querySelector(':scope > .frame-head');"
                     " const body = frame.querySelector(':scope > .frame-body');"
                     " const headText = head && head.querySelector('.rx-thinking-head');"
                     " const bodyText = body && body.querySelector('.rx-thinking-body');"
-                    " if (!headText || !bodyText) return null;"
+                    " const icon = head && head.querySelector('.rx-thinking-icon');"
+                    " if (!headText || !bodyText || !icon) return null;"
                     " const hs = getComputedStyle(head); const bs = getComputedStyle(body);"
                     " const hts = getComputedStyle(headText); const acs = getComputedStyle(answer);"
-                    " const hr = head.getBoundingClientRect(); const tr = headText.getBoundingClientRect();"
+                    " const hr = head.getBoundingClientRect(); const fr = frame.getBoundingClientRect();"
+                    " const row = head.querySelector('.rx-probe-head'); const rr = row && row.getBoundingClientRect();"
+                    " const ics = getComputedStyle(icon);"
                     " return {frameCls: frame.className, headCls: headText.className,"
                     "  bodyCls: bodyText.className, headSize: hts.fontSize, answerSize: acs.fontSize,"
                     "  headColor: hts.color, answerColor: acs.color, bodyDisplay: bs.display,"
                     "  headHeight: hr.height, headLine: parseFloat(hs.lineHeight),"
-                    "  headBottom: hr.bottom, textBottom: tr.bottom, textHeight: tr.height,"
+                    "  frameW: fr.width, rowW: rr ? rr.width : 0, headW: hr.width, textW: headText.getBoundingClientRect().width,"
+                    "  arrow: getComputedStyle(head, '::after').content,"
+                    "  glyphCls: icon.getAttribute('class'), glyphAnim: ics.animationName, glyphWidth: icon.getBoundingClientRect().width,"
                     "  headText: headText.textContent, bodyText: bodyText.textContent};"
                     "})()"
                 )
@@ -111,12 +116,15 @@ def main() -> int:
                     and "rx-muted" in info["bodyCls"] and "text-sm" in info["bodyCls"], repr(info)))
                 checks.append(("it draws smaller than the answer", bool(info) and info["headSize"] != info["answerSize"], repr(info)))
                 checks.append(("it draws muted against the answer", bool(info) and info["headColor"] != info["answerColor"], repr(info)))
-                checks.append(("collapsed shows one clipped latest line",
+                checks.append(("collapsed shows one clipped latest line with the ring glyph and no arrow",
                     bool(info) and info["bodyDisplay"] == "none"
-                    and info["headHeight"] <= info["headLine"] + 1
-                    and info["textHeight"] > info["headHeight"] + 1
-                    and abs(info["textBottom"] - info["headBottom"]) <= 1
-                    and "最新一行思考" in info["headText"], repr(info)))
+                    and info["headHeight"] <= info["headLine"] + 2
+                    and "最新一行思考" in info["headText"]
+                    and "ring" in info["glyphCls"] and "breathe" in info["glyphCls"]
+                    and info["glyphWidth"] > 0
+                    and info["arrow"] in ("none", "normal", "")
+                    and info["frameW"] >= info["rowW"]
+                    and info["frameW"] - info["rowW"] < 40, repr(info)))
 
                 cdp.eval("(() => { const h = document.querySelector('.rx-thinking > .frame-head'); h && h.click(); return !!h; })()")
                 opened = wait_for(lambda: cdp.eval(
@@ -140,7 +148,7 @@ def main() -> int:
                 row = cdp.eval(
                     "(() => {"
                     " const el = [...document.querySelectorAll('.text')].find(d => d.textContent.trim() === '✓ search · rust');"
-                    " const answer = document.querySelector('.text.col.markdown:not(.text-sm)');"
+                    " const answer = document.querySelector('#messages .text.col.markdown:not(.text-sm)');"
                     " if (!el || !answer) return null;"
                     " const cs = getComputedStyle(el);"
                     " const acs = getComputedStyle(answer);"
@@ -151,6 +159,22 @@ def main() -> int:
                 checks.append(("the skill action row carries text-sm + rx-muted", bool(row) and "rx-muted" in row["cls"] and "text-sm" in row["cls"], repr(row)))
                 checks.append(("the action row draws smaller than the answer", bool(row) and row["size"] != row["ansSize"], repr(row)))
                 checks.append(("the action row draws muted against the answer", bool(row) and row["color"] != row["ansColor"], repr(row)))
+
+                time.sleep(1.25)
+                stopped = cdp.eval(
+                    "(() => {"
+                    " const frame = document.querySelector('.rx-thinking');"
+                    " const head = frame && frame.querySelector('.rx-thinking-head');"
+                    " const icon = frame && frame.querySelector('.rx-thinking-icon');"
+                    " if (!head || !icon) return null;"
+                    " const cs = getComputedStyle(icon);"
+                    " return {live: head.classList.contains('live'), anim: cs.animationName,"
+                    "   opacity: cs.opacity, width: icon.getBoundingClientRect().width};"
+                    "})()"
+                )
+                checks.append(("the head glyph stops after the stream and stays visible",
+                    bool(stopped) and not stopped["live"] and stopped["anim"] == "none"
+                    and float(stopped["opacity"]) > 0.9 and stopped["width"] > 0, repr(stopped)))
 
                 noise = "<svg> attribute viewBox: Unexpected end of attribute"
                 errors = [error for error in console_errors(cdp) if noise not in error]
