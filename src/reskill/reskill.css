@@ -215,9 +215,9 @@
     }
 
     .rx-message-assistant {
-        /* A warm off-white sheet for the model's answer: the page endpoint lowered one step in
-           lightness and given a light cream chroma/hue, so it follows a light or dark page. */
-        background-color: oklch(from var(--bg) calc(l - 0.035) 0.02 92);
+        /* The model's answer is the palest warm sheet: lighter than the user's tinted bubble,
+           with only a trace of cream chroma; dark mode keeps a warm near-surface tone. */
+        background-color: light-dark(oklch(0.985 0.012 92), oklch(0.21 0.008 92));
         color: var(--fg);
     }
 

@@ -114,7 +114,7 @@ TOKENS: dict[str, str] = {
 }
 
 DERIVED: dict[str, str] = {
-    "surface": "从 bg / fg 混出来的层",
+    "surface": "从 bg 变淡的层（提明度、降彩度）",
     "muted-fg": "fg 与 bg 的 55% 混合：弱化文字",
     "wash": "fg 的 12% 覆盖：指针停留的底色",
     "ring": "fg 的 18% 覆盖：焦点环的颜色",
@@ -198,7 +198,7 @@ CORE: dict[str, str] = {
     "border-color": "0.93 0 0",
     "canvas": "0.89 0.066 182.49",
     "fg": "0.18 0 0",
-    "bg": "1 0 0",
+    "bg": "0.975 0.016 92",
     "font-size": "20（1.25rem）",
     "font-family": "Helvetica Neue, Tahoma, Arial, PingFangSC-Regular, Hiragino Sans GB, Microsoft Yahei, sans-serif",
     "line-height": "1.5",
