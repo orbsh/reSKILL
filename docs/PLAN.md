@@ -177,6 +177,12 @@ Design principle recorded in `~/.hermes/wiki/ui-interaction-layering.md` §11 (r
 - [x] Added `docs/wait-ui.md` and `docs/wait-ui.zh-CN.md`: per-turn worker thread (the tool loop's thread, one default-executor slot in `_drive_async`), other-user isolation, 300 s runtime default (per-call override; `timeout=None` falls back, no infinite sentinel), timeout raises without withdrawing the live-only form, late submit never resumes the skill, `send_ui` stays in the LLM turn while a later island/declarative click runs direct business logic without a chat runtime or new LLM turn.
 - [x] Synced `docs/DESIGN*`, `docs/python-skills*`, `docs/PLAN*`, `README*`, `llms*`, and `src/reskill/skills/python.py` docstrings; async form references removed repo-wide. Verification: grep clean, full unittest suite green.
 
+## Footer actions left and sidebar row width — 2026-12-25
+
+- [x] `chat._assistant_footer`: copy and the live stop square now sit together at the left in `rx-message-actions`; only the AI note stays at the right (`margin-left: auto`). Removing stop when a turn ends no longer changes the note's position. `tools/gate_thinking.py` 19/19 verifies copy/stop left, note right, and the note's right-edge gap staying the same after stop disappears.
+- [x] Sidebar history delete button was clipped: a long conversation title made the picker row 229px wide inside the 204px `#channel-switch` column, so the rightmost `✕` fell outside `layout-left` (overflow hidden) and hit-testing landed on `messages`; only `✎` stayed visible. `reskill.css` now gives `.channel-row-shell`, `.channel-row`, and `#channel-switch .picker` `width: 100%; max-width: 100%; min-width: 0` so the row shrinks to the sidebar width. Verified in the running local app via CDP: row/picker 204px (14→218) and both button centers hit their `<button>`.
+- [x] Kept the footer/AI note wording in `docs/DESIGN*` and `llms*` in sync; chat tests pass (15).
+
 ## Channel query point and sidebar/store online — 2026-12-25
 
 - [x] Merged the useful parts of company-skills `wxd` (`028d91e`, `d56cbef`, `3ea2cb2`, `8de3cdd`) into the built-in `channel` extension: new `extensions/channel/contract.py` declares `channel.store` (`mode="first"`), the built-in SQLite/PostgreSQL store registers as a priority-1000 fallback, and a query extension registers its own provider at normal priority without copying sidebar/chat logic. The store is bound once at startup (`bind_store`) and `close()` runs on shutdown.

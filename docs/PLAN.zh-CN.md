@@ -177,6 +177,12 @@
 - [x] 新增 `docs/wait-ui.md` 与 `docs/wait-ui.zh-CN.md`：每轮工作线程（即工具循环线程，`_drive_async` 空闲时还占一个默认执行器槽）、对其他用户的隔离、runtime 默认 300 秒（可逐次覆盖；`timeout=None` 回落默认，没有无限哨兵）、超时抛错但不撤回只活在本轮的表单、迟到提交不恢复技能、`send_ui` 仍在本轮 LLM 里，之后的 island/声明式点击直接跑业务逻辑，没有 chat runtime，也不开新 LLM 轮次。
 - [x] 同步 `docs/DESIGN*`、`docs/python-skills*`、`docs/PLAN*`、`README*`、`llms*` 与 `src/reskill/skills/python.py` docstring；全仓清除异步表单引用。验证：grep 干净，完整单测通过。
 
+## Footer 动作靠左与侧栏行宽度 — 2026-12-25
+
+- [x] `chat._assistant_footer`：复制和实时停止方块一起放在左侧 `rx-message-actions`，右侧只剩 `margin-left: auto` 的 AI 说明；轮次结束移除停止方块时说明不再位移。`tools/gate_thinking.py` 19/19 验证复制/停止靠左、说明贴右、停止消失前后说明右边距不变。
+- [x] 侧栏历史删除按钮被裁掉：长标题把 picker 行撑到 229px，而 `#channel-switch` 列只有 204px，最右的 `✕` 落到 `layout-left`（overflow hidden）外且命中测试落到 `messages`，只剩 `✎` 可见。`reskill.css` 给 `.channel-row-shell`、`.channel-row`、`#channel-switch .picker` 加 `width: 100%; max-width: 100%; min-width: 0`，行收缩到侧栏宽度。在运行中的本地应用用 CDP 验证：行/picker 为 204px（14→218），两个按钮中心都命中自己的 `<button>`。
+- [x] 同步 `docs/DESIGN*`、`llms*` 的 footer/AI 说明；chat 单测 15 例通过。
+
 ## 频道查询点与侧栏/store 优化 — 2026-12-25
 
 - [x] 把 company-skills `wxd`（`028d91e`、`d56cbef`、`3ea2cb2`、`8de3cdd`）的有用部分合并进内置 `channel` 扩展：新增 `extensions/channel/contract.py` 声明 `channel.store`（`mode="first"`），内置 SQLite/PostgreSQL store 以优先级 1000 注册为兜底，查询扩展用普通优先级注册自己的 provider，不必复制侧栏/聊天逻辑。store 在启动时绑定一次（`bind_store`），关闭时调用 `close()`。
