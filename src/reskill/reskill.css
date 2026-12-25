@@ -348,7 +348,6 @@
         align-items: stretch;
         height: 100%;
         gap: 0;
-        border-radius: calc(var(--round) * 0.4);
         overflow: hidden;
         opacity: 0;
         pointer-events: none;
