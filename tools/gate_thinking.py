@@ -145,6 +145,26 @@ def main() -> int:
                 Thinker.tool_release.set()
                 answered = wait_for(lambda: "这是答案" in (cdp.eval("document.body.innerText") or ""))
                 checks.append(("the answer lands after the stream resumes", bool(answered), ""))
+                cdp.eval(
+                    "(() => { window.__copied = null;"
+                    " Object.defineProperty(navigator, 'clipboard', {configurable: true,"
+                    " value: {writeText: (text) => { window.__copied = text; return Promise.resolve(); }}});"
+                    " return true; })()"
+                )
+                cdp.eval(
+                    "(() => { const row = [...document.querySelectorAll('.rx-message-assistant-row')]"
+                    " .find(r => (r.innerText || '').includes('这是答案'));"
+                    " const button = row && row.querySelector('.reflux-copy');"
+                    " if (button) button.click(); return !!button; })()"
+                )
+                copied = wait_for(lambda: cdp.eval("window.__copied") == "这是答案")
+                checks.append(
+                    (
+                        "the copy action copies only the answer text, not the footer",
+                        bool(copied) and cdp.eval("window.__copied") == "这是答案",
+                        repr(cdp.eval("window.__copied")),
+                    )
+                )
 
                 state_js = (
                     "(() => {"

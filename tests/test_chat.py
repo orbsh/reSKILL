@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import unittest
 
@@ -192,15 +193,20 @@ class TestChatPage(unittest.TestCase):
         self.assertEqual(bubble["children"][1]["source"]["slot"], reply.name)
         self.assertIn("本内容由AI生成", json.dumps(footer, ensure_ascii=False))
         self.assertIn("rx-stop-icon", json.dumps(footer, ensure_ascii=False))
+        self.assertIn("reflux-copy", json.dumps(footer, ensure_ascii=False))
+        self.assertIn("reflux-copy-text", json.dumps(bubble, ensure_ascii=False))
+        self.assertIn("reflux-copy-scope", live["attrs"]["class"])
 
         rows = json.dumps([{"kind": "thinking", "text": "先想一下"}])
         history = dump(chat._message_node(Turn("assistant", "答完了", rows), "m-1"))
         self.assertNotIn("rx-message-live", history["attrs"]["class"])
+        self.assertIn("reflux-copy-scope", history["attrs"]["class"])
         bubble, footer = history["children"]
         first, second = bubble["children"]
         self.assertIn("先想一下", json.dumps(first, ensure_ascii=False))
         self.assertNotIn("答完了", json.dumps(first, ensure_ascii=False))
         self.assertIn("答完了", json.dumps(second, ensure_ascii=False))
+        self.assertIn("reflux-copy-text", json.dumps(second, ensure_ascii=False))
         self.assertIn("本内容由AI生成", json.dumps(footer, ensure_ascii=False))
 
     def test_the_ai_note_lives_outside_the_bubble_and_the_composer_has_no_stop(self) -> None:
@@ -339,6 +345,96 @@ class TestChatPage(unittest.TestCase):
         self.assertEqual(state.total, 0)
         self.assertIsNone(state.task)
         self.assertIn("空消息", state.status_text)
+
+    def test_send_while_busy_queues_the_next_message_until_the_turn_settles(self) -> None:
+        class GatedModel:
+            name = "gated"
+
+            def __init__(self) -> None:
+                self.started = asyncio.Event()
+                self.release = asyncio.Event()
+                self.contexts: list[list] = []
+
+            async def reply(self, context):
+                self.contexts.append(list(context))
+                last = context[-1].text if context else ""
+                if last == "first":
+                    self.started.set()
+                    await self.release.wait()
+                yield f"answer:{last}"
+
+        model = GatedModel()
+        chat.settings.model_factory = lambda ctx: model
+        app = build_app(auth=False)
+        device = FakeDevice(path="/chat", app=app)
+        run_sync(app._draw(device))
+        ctx = app.context(device)
+        state = chat.state(ctx)
+
+        async def scenario() -> None:
+            await chat.send(ctx, state, "first")
+            await asyncio.wait_for(model.started.wait(), 2)
+            await chat.on_send(ctx, {"data": {"text": "second"}})
+            self.assertTrue(state.busy)
+            self.assertEqual(state.queue, ["second"])
+            self.assertEqual([turn.text for turn in state.turns], ["first"])
+            self.assertIn("已排队 1 条", state.status_text)
+            model.release.set()
+            for _ in range(10):
+                task = state.task
+                if task is not None and not task.done():
+                    await task
+                if not state.busy and not state.queue:
+                    break
+
+        run_sync(scenario())
+        self.assertFalse(state.busy)
+        self.assertEqual(state.queue, [])
+        self.assertEqual(
+            [turn.text for turn in state.turns],
+            ["first", "answer:first", "second", "answer:second"],
+        )
+        self.assertEqual(model.contexts[1][-1].text, "second")
+
+    def test_stop_clears_the_queue_and_does_not_start_the_next_message(self) -> None:
+        class GatedModel:
+            name = "gated"
+
+            def __init__(self) -> None:
+                self.started = asyncio.Event()
+                self.release = asyncio.Event()
+                self.contexts: list[list] = []
+
+            async def reply(self, context):
+                self.contexts.append(list(context))
+                last = context[-1].text if context else ""
+                if last == "first":
+                    self.started.set()
+                    await self.release.wait()
+                yield f"answer:{last}"
+
+        model = GatedModel()
+        chat.settings.model_factory = lambda ctx: model
+        app = build_app(auth=False)
+        device = FakeDevice(path="/chat", app=app)
+        run_sync(app._draw(device))
+        ctx = app.context(device)
+        state = chat.state(ctx)
+
+        async def scenario() -> None:
+            await chat.send(ctx, state, "first")
+            await asyncio.wait_for(model.started.wait(), 2)
+            await chat.on_send(ctx, {"data": {"text": "second"}})
+            self.assertEqual(state.queue, ["second"])
+            await chat.on_stop(ctx, {})
+            self.assertEqual(state.queue, [])
+            model.release.set()
+            await state.task
+
+        run_sync(scenario())
+        self.assertEqual(len(model.contexts), 1)
+        self.assertEqual([turn.text for turn in state.turns], ["first", " ⏹"])
+        self.assertEqual(state.queue, [])
 
 
 class TestTurnMetadata(unittest.TestCase):

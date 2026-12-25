@@ -265,7 +265,8 @@
         color: var(--muted-fg);
     }
 
-    .rx-stop-icon.button {
+    .rx-stop-icon.button,
+    .rx-copy.button {
         background: transparent;
         border: 0;
         box-shadow: none;
@@ -276,9 +277,15 @@
         font-size: 0.95em;
     }
 
-    .rx-stop-icon.button:hover {
+    .rx-stop-icon.button:hover,
+    .rx-copy.button:hover,
+    .rx-copy.button[data-copied] {
         color: var(--fg);
         background: transparent;
+    }
+
+    .rx-copy.button[data-copied] {
+        color: var(--primary);
     }
 
     /* History rows are menu entries (Picker rows): the shared items shell is the menu chrome,

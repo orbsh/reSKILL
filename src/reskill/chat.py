@@ -106,6 +106,8 @@ class Chat:
     seq: int = 0
     busy: bool = False
     stop: asyncio.Event = field(default_factory=asyncio.Event)
+    # Messages typed while a turn is streaming, sent one at a time after the turn settles.
+    queue: list[str] = field(default_factory=list)
     task: Any = None
     messages: Any = None
     live: Live | None = None
@@ -270,29 +272,32 @@ def _bubbles() -> list[Accrete]:
 
 
 def _assistant_footer(row_id: str, *, live: bool = False, ctx: Any = None) -> Accrete:
-    """What sits under the assistant bubble: live stop square (while running) and the AI note."""
-    children: list[Accrete] = []
+    """What sits under the assistant bubble: copy, live stop, and the AI note."""
+    actions: list[Accrete] = [
+        h.loom(
+            h.button("⧉", classes=["rx-copy", "reflux-copy"]),
+            submit=["button"],
+        )
+    ]
     if live:
         sink = ctx.slot / "chat" / "stop" if ctx is not None else Slot("chat.stop")
-        children.append(
-            h.frame(
-                h.loom(
-                    h.button("■", classes=["rx-stop-icon"]),
-                    sink=sink,
-                    submit=["button"],
-                    id=f"{row_id}-stop",
-                ),
-                classes=["rx-message-actions"],
+        actions.append(
+            h.loom(
+                h.button("■", classes=["rx-stop-icon"]),
+                sink=sink,
+                submit=["button"],
+                id=f"{row_id}-stop",
             )
         )
-    children.append(
+    return h.frame(
+        h.frame(*actions, classes=["rx-message-actions"]),
         h.text(
             "本内容由AI生成",
             variant="muted",
             classes=["text-sm", "rx-message-note"],
-        )
+        ),
+        classes=["rx-message-footer"],
     )
-    return h.frame(*children, classes=["rx-message-footer"])
 
 
 def _assistant_row(
@@ -303,7 +308,7 @@ def _assistant_row(
     ctx: Any = None,
 ) -> Accrete:
     """The assistant row: bubble card plus the footer outside it, under the tile template shell."""
-    classes = ["rx-message-assistant-row"]
+    classes = ["rx-message-assistant-row", "reflux-copy-scope"]
     if live:
         classes.append("rx-message-live")
     return h.frame(
@@ -353,7 +358,7 @@ def _message_node(item: Any, row_id: str, *, ctx: Any = None) -> Accrete:
     if isinstance(item, Live):
         bubble = h.frame(
             _views(item.views),
-            h.text(source=item.reply, format="md"),
+            h.text(source=item.reply, format="md", classes=["reflux-copy-text"]),
             variant="message-assistant",
             classes=["rx-message-assistant"],
         )
@@ -370,7 +375,12 @@ def _message_node(item: Any, row_id: str, *, ctx: Any = None) -> Accrete:
     extra = _history_views(item, row_id, ctx=ctx)
     if extra is not None:
         children.append(extra)
-    children.append(h.text(text, format="md" if role == "assistant" else None))
+    answer = h.text(
+        text,
+        format="md" if role == "assistant" else None,
+        classes=["reflux-copy-text"] if selector == "assistant" else None,
+    )
+    children.append(answer)
     if selector == "user":
         return row(*children, id=row_id, selector=selector)
     bubble = h.frame(*children, variant="message-assistant", classes=["rx-message-assistant"])
@@ -402,7 +412,11 @@ def _error_row(
     if body.strip():
         children.append(h.text(body.strip()))
     children.append(h.text("这一轮的日志已记录（chat.turn.failed）", variant="muted"))
-    bubble = h.frame(*children, variant="message-assistant", classes=["rx-message-assistant"])
+    bubble = h.frame(
+        *children,
+        variant="message-assistant",
+        classes=["rx-message-assistant", "reflux-copy-text"],
+    )
     return _assistant_row(bubble, row_id, ctx=ctx)
 
 
@@ -739,7 +753,8 @@ async def send(ctx: Context, chat: Chat, text: str) -> None:
         _set_status(ctx, chat, f"太长：{len(text)} 字 > {settings.max_chars} 字上限")
         return
     if chat.busy:
-        _set_status(ctx, chat, "上一条还在流：按「停止」或等它结束")
+        chat.queue.append(text)
+        _set_status(ctx, chat, f"正在回答…（已排队 {len(chat.queue)} 条）")
         return
 
     chat.busy = True
@@ -799,6 +814,15 @@ def _fail(
     chat.record("assistant", text, _views_json(chat, calls))
     chat.live = None
     _refresh_messages(ctx, chat)
+
+
+async def _drain_queue(ctx: Context, chat: Chat) -> None:
+    """Start the next queued message after the current turn has fully settled."""
+    while chat.queue:
+        text = chat.queue.pop(0)
+        await send(ctx, chat, text)
+        if chat.busy:
+            return
 
 
 async def stream(
@@ -881,8 +905,10 @@ async def stream(
 
     if failure is not None:
         _fail(ctx, chat, reply, failure, pieces, seq, calls)
+        await _drain_queue(ctx, chat)
         return
     if chat.stop.is_set():
+        chat.queue.clear()
         log_event(
             "chat.turn.stopped",
             session=chat.session_id,
@@ -903,6 +929,7 @@ async def stream(
     chat.live = None
     _refresh_messages(ctx, chat)
     _set_status(ctx, chat, chat.status())
+    await _drain_queue(ctx, chat)
 
 
 async def on_send(ctx: Context, frame: dict) -> None:
@@ -920,6 +947,7 @@ async def on_stop(ctx: Context, frame: dict) -> None:
         _set_status(ctx, chat, "没有正在进行的回答")
         return
     chat.stop.set()
+    chat.queue.clear()
     _set_status(ctx, chat, "正在停止…")
 
 
