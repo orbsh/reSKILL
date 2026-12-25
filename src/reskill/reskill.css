@@ -46,11 +46,10 @@
         padding-top: calc(var(--pad) * 0.75);
     }
 
+    /* The input-template stack trait (fluxen ADR 0101) owns the textarea's flex sizing in both
+       directions; a fixed zero width here would fight its `width: 100%` when the box stacks and
+       wrap one character per line. Keep only the shrink floor. */
     #composer-row textarea.input-inner {
-        /* `field-sizing: content` makes the textarea contribute its longest line as max-content;
-           inside the horizontal template that shoved the row (and its buttons) past the viewport.
-           A zero inline width lets flex-grow take the available width and wrap the text. */
-        width: 0;
         min-width: 0;
     }
 
