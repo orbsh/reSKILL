@@ -49,30 +49,6 @@ class TestChatSkillRuntime(unittest.TestCase):
         self.assertFalse(worker.is_alive())
         self.assertEqual(answer, [{"receiver": "Alice"}])
 
-    def test_wait_ui_async_waits_without_parking_the_loop(self) -> None:
-        app = build_app(auth=False)
-        device = FakeDevice(path="/chat", app=app)
-        ctx = app.context(device)
-        runtime = ChatSkillRuntime(ctx, ctx.slot("reply.test.views"))
-        answer: list[dict[str, Any]] = []
-
-        async def asker() -> None:
-            answer.append(await runtime.wait_ui_async(fields=["receiver"], title="收件人"))
-
-        async def scenario() -> None:
-            task = asyncio.ensure_future(asker())
-            deadline = time.monotonic() + 2
-            while not device.landings and time.monotonic() < deadline:
-                await asyncio.sleep(0.01)
-            self.assertTrue(device.landings, "the form was not emitted before the wait")
-            sink = next((fn for fn, _ in device.landings.values()), None)
-            assert sink is not None
-            sink({"receiver": "Alice"})
-            await task
-
-        asyncio.run(scenario())
-        self.assertEqual(answer, [{"receiver": "Alice"}])
-
     def test_wait_ui_refuses_to_park_the_loop(self) -> None:
         app = build_app(auth=False)
         ctx = app.context(FakeDevice(path="/chat", app=app))

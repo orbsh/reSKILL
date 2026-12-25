@@ -1,9 +1,9 @@
 """The Python skill format: a `skill.py` module with one class.
 
 The class docstring is the skill description. Public method docstrings and signatures become the
-interface. This format runs in the host process (the method call is moved to a worker thread by
-`asyncio.to_thread`) and is therefore trusted code; the classic `SKILL.md` format remains the
-default for untrusted/third-party skills.
+interface. This format runs in the host process (the chat tool loop runs the method on the turn's
+worker thread; direct async hook paths may use `asyncio.to_thread`) and is therefore trusted code;
+the classic `SKILL.md` format remains the default for untrusted/third-party skills.
 """
 
 from __future__ import annotations
@@ -501,9 +501,8 @@ class PythonSkill:
     ) -> dict[str, Any]:
         """A coroutine method runs on this loop; a plain one goes to a worker thread.
 
-        Async is the efficient form for a skill that waits (`await ctx.wait_ui_async(...)`, I/O): it
-        holds no thread while it waits. Sync methods stay supported — that is the common case and the
-        one every existing skill uses.
+        Async is for non-blocking I/O. A method that needs a blocking form uses a plain `def`:
+        `ctx.wait_ui(...)` parks the calling thread and refuses to run on an event-loop thread.
         """
         resolved = self._resolve(script, args, params, context)
         if isinstance(resolved, dict):
