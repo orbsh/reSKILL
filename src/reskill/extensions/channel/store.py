@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+import time
 import uuid
+from collections import OrderedDict
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -20,6 +22,14 @@ from reskill.channel import Channel, ChannelMessage
 __all__ = ["PostgresChannelStore", "SQLiteChannelStore", "build_store"]
 
 _TITLE_MAX_CHARS = 40
+# Read-through caches for the remote PostgreSQL backend: a page render asks for the same
+# conversation's messages and sidebar more than once, and the sidebar is re-rendered on every
+# route change. Local writes invalidate immediately; other instances show up within the TTL.
+_MESSAGE_CACHE_SECONDS = 2.0
+_SIDEBAR_CACHE_SECONDS = 30.0
+_MAX_CACHED_USERS = 64
+_MAX_CACHED_SIDEBAR_ROWS = 5000
+_MAX_CACHED_MESSAGES = 64
 
 
 def _now() -> str:
@@ -131,6 +141,30 @@ class SQLiteChannelStore:
             ).fetchall()
         return [self._row(row) for row in rows]
 
+    def list_for_sidebar(self, user_id: str, selected: str | None) -> list[Channel]:
+        """History rows in one query: non-empty channels plus the selected empty draft."""
+        with self._connection() as conn:
+            rows = conn.execute(
+                "SELECT c.id, c.title FROM channels c WHERE c.user_id = ? AND ("
+                "c.id = ? OR EXISTS (SELECT 1 FROM channel_messages m "
+                "WHERE m.channel_id = c.id AND m.user_id = c.user_id)) "
+                "ORDER BY COALESCE(c.last_message_at, c.created_at) DESC, c.id DESC",
+                (user_id, selected or ""),
+            ).fetchall()
+        return [self._row(row) for row in rows]
+
+    def has_messages(self, channel_id: str, user_id: str) -> bool:
+        with self._connection() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM channel_messages WHERE channel_id = ? AND user_id = ? LIMIT 1",
+                (channel_id, user_id),
+            ).fetchone()
+        return row is not None
+
+    def close(self) -> None:
+        """Nothing to release for the short-lived SQLite connections."""
+        return None
+
     def messages(
         self, channel_id: str, user_id: str, limit: int
     ) -> list[ChannelMessage]:
@@ -200,7 +234,13 @@ class SQLiteChannelStore:
 
 
 class PostgresChannelStore:
-    """The same contract on PostgreSQL; `psycopg` is imported only when this backend is selected."""
+    """The same contract on PostgreSQL with a warm connection and short read-through caches.
+
+    `psycopg` is imported only when this backend is selected. One autocommit connection is kept
+    under a lock (a fresh connection to a remote host pays TLS/auth per query), and the sidebar
+    and message reads use small LRU/TTL caches because a page render asks for them repeatedly.
+    Mutations invalidate their affected caches immediately.
+    """
 
     def __init__(self, dsn: str, title_max_chars: int = _TITLE_MAX_CHARS) -> None:
         try:
@@ -214,15 +254,85 @@ class PostgresChannelStore:
         self._dict_row = dict_row
         self.dsn = dsn
         self.title_max_chars = title_max_chars
+        self._lock = threading.RLock()
+        self._cache_lock = threading.RLock()
+        self._conn: Any = None
+        self._messages_cache: OrderedDict[
+            tuple[str, str, int], tuple[float, tuple[ChannelMessage, ...]]
+        ] = OrderedDict()
+        # user_id -> (stored_at, rows); rows carry `has_messages` so the sidebar can filter
+        # empty drafts without another query.
+        self._sidebar_cache: OrderedDict[
+            str, tuple[float, tuple[dict[str, Any], ...]]
+        ] = OrderedDict()
+        # Bumped on every sidebar mutation so an in-flight SELECT cannot repopulate stale rows.
+        self._sidebar_versions: dict[str, int] = {}
         self._init()
 
-    def _execute(self, sql: str, params: tuple[Any, ...] = (), *, fetch: bool = False) -> list[Any]:
-        with self._psycopg.connect(self.dsn, row_factory=self._dict_row) as conn:
-            with conn.cursor() as cur:
-                cur.execute(sql, params)
-                rows = cur.fetchall() if fetch and cur.description is not None else []
-            conn.commit()
-            return rows
+    def _close_quietly(self) -> None:
+        conn, self._conn = self._conn, None
+        close = getattr(conn, "close", None)
+        if callable(close):
+            try:
+                close()
+            except Exception:
+                pass
+
+    def close(self) -> None:
+        """Release the long-lived connection on app shutdown."""
+        with self._lock:
+            self._close_quietly()
+
+    def _connection(self) -> Any:
+        conn = self._conn
+        if conn is None or getattr(conn, "closed", False):
+            conn = self._psycopg.connect(
+                self.dsn, row_factory=self._dict_row, autocommit=True
+            )
+            self._conn = conn
+        return conn
+
+    def _execute(
+        self, sql: str, params: tuple[Any, ...] = (), *, fetch: bool = False
+    ) -> list[Any]:
+        with self._lock:
+            conn = self._connection()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(sql, params)
+                    rows = cur.fetchall() if fetch and cur.description is not None else []
+                return rows
+            except Exception:
+                self._close_quietly()
+                raise
+
+    def _invalidate_messages(self, user_id: str, channel_id: str) -> None:
+        with self._cache_lock:
+            for key in list(self._messages_cache):
+                if key[0] == user_id and key[1] == channel_id:
+                    self._messages_cache.pop(key, None)
+
+    def _touch_sidebar(self, user_id: str) -> None:
+        self._sidebar_versions[user_id] = self._sidebar_versions.get(user_id, 0) + 1
+
+    def _invalidate_sidebar(self, user_id: str) -> None:
+        with self._cache_lock:
+            self._sidebar_cache.pop(user_id, None)
+            self._touch_sidebar(user_id)
+
+    def _store_sidebar_cache(
+        self, user_id: str, rows: tuple[dict[str, Any], ...]
+    ) -> None:
+        """Insert a sidebar snapshot as most-recently-used and evict over the caps."""
+        self._sidebar_cache.pop(user_id, None)
+        self._sidebar_cache[user_id] = (time.monotonic(), rows)
+        self._sidebar_cache.move_to_end(user_id)
+        while len(self._sidebar_cache) > _MAX_CACHED_USERS:
+            self._sidebar_cache.popitem(last=False)
+        total_rows = sum(len(entry[1]) for entry in self._sidebar_cache.values())
+        while len(self._sidebar_cache) > 1 and total_rows > _MAX_CACHED_SIDEBAR_ROWS:
+            _, (_, evicted) = self._sidebar_cache.popitem(last=False)
+            total_rows -= len(evicted)
 
     def _init(self) -> None:
         self._execute(
@@ -255,103 +365,164 @@ class PostgresChannelStore:
     def _row(self, row: dict[str, Any]) -> Channel:
         return Channel(id=row["id"], title=row["title"] or "新对话")
 
+    def _sidebar_rows(self, user_id: str) -> tuple[dict[str, Any], ...]:
+        """All live channels for a user in one batch snapshot (one query, cached briefly)."""
+        now = time.monotonic()
+        with self._cache_lock:
+            cached = self._sidebar_cache.get(user_id)
+            if cached is not None and now - cached[0] < _SIDEBAR_CACHE_SECONDS:
+                self._sidebar_cache.move_to_end(user_id)
+                return cached[1]
+            version = self._sidebar_versions.get(user_id, 0)
+        rows = self._execute(
+            "SELECT c.id, c.title, "
+            "EXISTS (SELECT 1 FROM channel_messages m "
+            "  WHERE m.channel_id = c.id AND m.user_id = c.user_id) AS has_messages "
+            "FROM channels c WHERE c.user_id = %s "
+            "ORDER BY COALESCE(c.last_message_at, c.created_at) DESC, c.id DESC",
+            (user_id,),
+            fetch=True,
+        )
+        normalized = tuple(
+            {
+                "id": row["id"],
+                "title": row.get("title") or "新对话",
+                "has_messages": bool(row.get("has_messages")),
+            }
+            for row in rows
+        )
+        with self._cache_lock:
+            if self._sidebar_versions.get(user_id, 0) == version:
+                self._store_sidebar_cache(user_id, normalized)
+        return normalized
+
     def create(self, user_id: str, title: str = "新对话", *, channel_id: str | None = None) -> Channel:
         channel_id = channel_id or uuid.uuid4().hex
         self._execute(
             "INSERT INTO channels (id, user_id, title) VALUES (%s, %s, %s)",
             (channel_id, user_id, _stored_title(title, self.title_max_chars)),
         )
+        self._invalidate_sidebar(user_id)
         return Channel(id=channel_id, title=title[: self.title_max_chars])
 
     def ensure(self, user_id: str) -> Channel:
-        rows = self._execute(
-            "SELECT id, title FROM channels WHERE user_id = %s "
-            "ORDER BY (last_message_at IS NULL), "
-            "COALESCE(last_message_at, created_at) DESC, id DESC LIMIT 1",
-            (user_id,),
-            fetch=True,
-        )
-        return self._row(rows[0]) if rows else self.create(user_id)
+        rows = self._sidebar_rows(user_id)
+        if not rows:
+            return self.create(user_id)
+        # A channel with messages wins over a newer empty draft; stable sort keeps the SQL
+        # activity order inside each group.
+        ordered = sorted(rows, key=lambda row: 0 if row["has_messages"] else 1)
+        return self._row(ordered[0])
 
     def list(self, user_id: str) -> list[Channel]:
-        rows = self._execute(
-            "SELECT id, title FROM channels WHERE user_id = %s "
-            "ORDER BY COALESCE(last_message_at, created_at) DESC, id DESC",
-            (user_id,),
-            fetch=True,
-        )
-        return [self._row(row) for row in rows]
+        return [self._row(row) for row in self._sidebar_rows(user_id)]
+
+    def list_for_sidebar(self, user_id: str, selected: str | None) -> list[Channel]:
+        """Non-empty channels plus the selected empty draft, from one cached snapshot."""
+        return [
+            self._row(row)
+            for row in self._sidebar_rows(user_id)
+            if row["has_messages"] or row["id"] == selected
+        ]
+
+    def has_messages(self, channel_id: str, user_id: str) -> bool:
+        for row in self._sidebar_rows(user_id):
+            if row["id"] == channel_id:
+                return bool(row["has_messages"])
+        return False
 
     def messages(
         self, channel_id: str, user_id: str, limit: int
     ) -> list[ChannelMessage]:
-        rows = self._execute(
-            "SELECT id, role, content, views FROM channel_messages "
-            "WHERE channel_id = %s AND user_id = %s ORDER BY id DESC LIMIT %s",
-            (channel_id, user_id, max(1, int(limit))),
-            fetch=True,
-        )
-        return [
-            ChannelMessage(
-                role=row["role"],
-                content=row["content"],
-                id=str(row["id"]),
-                views=row.get("views") or "",
+        limit = max(1, int(limit))
+        key = (user_id, channel_id, limit)
+        with self._cache_lock:
+            cached = self._messages_cache.get(key)
+            if cached is not None and time.monotonic() - cached[0] < _MESSAGE_CACHE_SECONDS:
+                self._messages_cache.move_to_end(key)
+                return list(cached[1])
+        with self._lock:
+            with self._cache_lock:
+                cached = self._messages_cache.get(key)
+                if cached is not None and time.monotonic() - cached[0] < _MESSAGE_CACHE_SECONDS:
+                    self._messages_cache.move_to_end(key)
+                    return list(cached[1])
+            rows = self._execute(
+                "SELECT id, role, content, views FROM channel_messages "
+                "WHERE channel_id = %s AND user_id = %s ORDER BY id DESC LIMIT %s",
+                (channel_id, user_id, limit),
+                fetch=True,
             )
-            for row in reversed(rows)
-        ]
+            result = tuple(
+                ChannelMessage(
+                    role=row["role"],
+                    content=row["content"],
+                    id=str(row["id"]),
+                    views=row.get("views") or "",
+                )
+                for row in reversed(rows)
+            )
+            with self._cache_lock:
+                self._messages_cache.pop(key, None)
+                self._messages_cache[key] = (time.monotonic(), result)
+                self._messages_cache.move_to_end(key)
+                while len(self._messages_cache) > _MAX_CACHED_MESSAGES:
+                    self._messages_cache.popitem(last=False)
+            return list(result)
 
     def append(
         self, channel_id: str, user_id: str, role: str, content: str, views: str = ""
     ) -> None:
+        fallback_title = _title(content, self.title_max_chars) if role == "user" else ""
+        # One data-modifying CTE does the insert and the channel's title/activity bump.
+        sql = (
+            "WITH target AS ("
+            "  SELECT id FROM channels WHERE id = %s AND user_id = %s"
+            "), inserted AS ("
+            "  INSERT INTO channel_messages (channel_id, user_id, role, content, views) "
+            "  SELECT id, %s, %s, %s, %s FROM target RETURNING channel_id"
+            ") "
+            "UPDATE channels s SET title = COALESCE(NULLIF(s.title, ''), %s), "
+            "  last_message_at = now() "
+            "WHERE s.id = %s AND EXISTS (SELECT 1 FROM inserted) RETURNING s.id"
+        )
         rows = self._execute(
-            "SELECT title FROM channels WHERE id = %s AND user_id = %s",
-            (channel_id, user_id),
+            sql,
+            (channel_id, user_id, user_id, role, content, views or "", fallback_title, channel_id),
             fetch=True,
         )
         if not rows:
             raise ValueError("channel does not belong to this user")
-        title = rows[0]["title"] or (_title(content, self.title_max_chars) if role == "user" else "")
-        self._execute(
-            "INSERT INTO channel_messages (channel_id, user_id, role, content, views) "
-            "VALUES (%s, %s, %s, %s, %s)",
-            (channel_id, user_id, role, content, views or ""),
-        )
-        self._execute(
-            "UPDATE channels SET title = %s, last_message_at = now() WHERE id = %s",
-            (title, channel_id),
-        )
+        self._invalidate_messages(user_id, channel_id)
+        self._invalidate_sidebar(user_id)
 
     def rename(self, channel_id: str, user_id: str, title: str) -> None:
-        """Retitle an owned channel; `psycopg` has no rowcount here, so ownership is checked first."""
-        owned = self._execute(
-            "SELECT 1 FROM channels WHERE id = %s AND user_id = %s",
-            (channel_id, user_id),
+        """Retitle an owned channel and invalidate the cached sidebar snapshot."""
+        rows = self._execute(
+            "UPDATE channels SET title = %s WHERE id = %s AND user_id = %s RETURNING id",
+            (_stored_title(title, self.title_max_chars), channel_id, user_id),
             fetch=True,
         )
-        if not owned:
+        if not rows:
             raise ValueError("channel does not belong to this user")
-        self._execute(
-            "UPDATE channels SET title = %s WHERE id = %s AND user_id = %s",
-            (_stored_title(title, self.title_max_chars), channel_id, user_id),
-        )
+        self._invalidate_sidebar(user_id)
 
     def delete(self, channel_id: str, user_id: str) -> None:
-        """Delete a channel and its messages (two statements: the schema has no cascade)."""
-        owned = self._execute(
-            "SELECT 1 FROM channels WHERE id = %s AND user_id = %s",
-            (channel_id, user_id),
-            fetch=True,
+        """Delete a channel and its messages in one data-modifying CTE."""
+        sql = (
+            "WITH target AS ("
+            "  DELETE FROM channels WHERE id = %s AND user_id = %s RETURNING id"
+            "), removed AS ("
+            "  DELETE FROM channel_messages WHERE channel_id = %s AND user_id = %s "
+            "  AND EXISTS (SELECT 1 FROM target)"
+            ") SELECT id FROM target"
         )
-        if not owned:
-            raise ValueError("channel does not belong to this user")
-        self._execute(
-            "DELETE FROM channel_messages WHERE channel_id = %s AND user_id = %s",
-            (channel_id, user_id),
-        )
-        self._execute(
-            "DELETE FROM channels WHERE id = %s AND user_id = %s", (channel_id, user_id)
-        )
+        with self._lock:
+            rows = self._execute(sql, (channel_id, user_id, channel_id, user_id), fetch=True)
+            if not rows:
+                raise ValueError("channel does not belong to this user")
+            self._invalidate_messages(user_id, channel_id)
+            self._invalidate_sidebar(user_id)
 
 
 def build_store(backend: str, *, path: str, dsn: str, title_max_chars: int) -> Any:

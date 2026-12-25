@@ -39,7 +39,13 @@ class ChannelMessage:
 
 
 class ChannelStore(Protocol):
-    """What the chat page needs from a channel backend."""
+    """What the chat page needs from a channel backend.
+
+    A store may optionally answer two sidebar fast paths: `has_messages(channel_id, user_id) ->
+    bool` and `list_for_sidebar(user_id, selected) -> list[Channel]`. The channel extension uses
+    them when present (built-in stores and legacy query extensions implement both) so rendering
+    the sidebar never probes every conversation one by one.
+    """
 
     def ensure(self, user_id: str) -> Channel:
         """Return the most recent channel for `user_id`, creating one when none exists."""

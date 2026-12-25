@@ -29,6 +29,7 @@ from reskill import chat
 from reskill.channel import ChannelStore
 from reskill.core.ext.tools import ToolSpec
 
+from .contract import ChannelHook
 from .store import build_store
 
 __all__ = ["ChannelConfig", "register", "sidebar"]
@@ -50,6 +51,9 @@ def _has_messages(ctx: Context, channel_id: str) -> bool:
     if store is None or not ctx.user:
         return False
     try:
+        check = getattr(store, "has_messages", None)
+        if callable(check):
+            return bool(check(channel_id, ctx.user))
         return bool(store.messages(channel_id, ctx.user, 1))
     except Exception:
         return True
@@ -255,12 +259,12 @@ def _entries(ctx: Context, selected: str) -> list[tuple[str, tuple[str, str, boo
         return []
     edit = _edit_state(ctx)
     rows: list[tuple[str, tuple[str, str, bool, str]]] = []
-    for channel in store.list(ctx.user):
+    # A store may answer the sidebar question in one batch (built-in stores and the legacy query
+    # extension do); never probe `_has_messages` per row when it cannot — that was an N+1 storm.
+    sidebar = getattr(store, "list_for_sidebar", None)
+    channels = sidebar(ctx.user, selected) if callable(sidebar) else store.list(ctx.user)
+    for channel in channels:
         is_selected = channel.id == selected
-        # The history list only lists conversations that have something in them; the selected
-        # empty draft is the one exception, so clicking 新对话 still shows its row.
-        if not is_selected and not _has_messages(ctx, channel.id):
-            continue
         mode = edit[0] if edit is not None and edit[1] == channel.id else ""
         # The keyed list adds/moves/removes; it does not rewrite a row in place. Every displayed
         # field therefore belongs in the key, so a title, a marker or an edit state is a fresh row.
@@ -365,18 +369,40 @@ def sidebar_region(scope: Any, props: dict[str, Any]) -> Accrete:
 
 def register(api) -> None:
     global store
+    api.hooks.extend("channel", ChannelHook)
     config = api.config(ChannelConfig)
-    dsn = config.dsn
-    if config.backend == "postgres" and not dsn:
-        postgres = getattr(api.settings, "postgres", None)
-        dsn = getattr(postgres, "conninfo", "") if postgres is not None else ""
-    store = build_store(
-        config.backend,
-        path=config.path,
-        dsn=dsn,
-        title_max_chars=config.title_max_chars,
-    )
-    chat.settings.channel_store = store
+
+    @api.hooks.channel.store(priority=1000)
+    async def default_store() -> ChannelStore:
+        """The built-in store, used when no query extension registers a higher-priority provider."""
+        dsn = config.dsn
+        if config.backend == "postgres" and not dsn:
+            postgres = getattr(api.settings, "postgres", None)
+            dsn = getattr(postgres, "conninfo", "") if postgres is not None else ""
+        return build_store(
+            config.backend,
+            path=config.path,
+            dsn=dsn,
+            title_max_chars=config.title_max_chars,
+        )
+
+    async def bind_store() -> None:
+        global store
+        found = await api.hooks.channel.store[()]
+        if found is None:
+            raise RuntimeError("channel.store returned no store")
+        store = found
+        chat.settings.channel_store = store
+
+    def close_store() -> None:
+        close = getattr(store, "close", None)
+        if callable(close):
+            close()
+
+    # The provider is resolved on startup (after every enabled extension is loaded), so a query
+    # extension may be listed after this one and the UI still finds its synchronous store.
+    api.app.startup(bind_store)
+    api.app.shutdown(close_store)
     chat.settings.channel_refresh = _refresh
     # The channel is an inset region inside the layout's one body card; CSS shows it only on the
     # chat route. It is not a separate shell card.

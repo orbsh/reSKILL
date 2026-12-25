@@ -7,17 +7,19 @@ import json
 import sqlite3
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from reskill import chat
 from reskill.app import build_app
 from reskill.core.context import AgentContext
 from reskill.core.events import ToolCallCompletedEvent, ToolCallStartedEvent
 from reskill.extensions.channel import extension as channel
-from reskill.extensions.channel.store import SQLiteChannelStore
-from tests.fakes import FakeDevice, all_ids, all_texts, run_sync
+from reskill.extensions.channel.store import PostgresChannelStore, SQLiteChannelStore
+from tests.fakes import FakeDevice, all_ids, run_sync
 
 
 class FakeModel:
@@ -114,6 +116,22 @@ class TestChannelStore(unittest.TestCase):
             self.assertEqual([message.content for message in messages], ["old"])
             self.assertEqual(messages[0].views, "")
 
+    def test_sidebar_fast_paths_share_one_query_and_hide_unselected_drafts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            store = SQLiteChannelStore(Path(tmp) / "channels.sqlite3")
+            occupied = store.ensure("u1")
+            store.append(occupied.id, "u1", "user", "hello")
+            draft = store.create("u1")
+            self.assertTrue(store.has_messages(occupied.id, "u1"))
+            self.assertFalse(store.has_messages(draft.id, "u1"))
+            self.assertEqual(
+                [c.id for c in store.list_for_sidebar("u1", None)], [occupied.id]
+            )
+            self.assertEqual(
+                {c.id for c in store.list_for_sidebar("u1", draft.id)},
+                {occupied.id, draft.id},
+            )
+
     def test_delete_removes_the_channel_and_its_messages(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             store = SQLiteChannelStore(Path(tmp) / "channels.sqlite3")
@@ -126,6 +144,110 @@ class TestChannelStore(unittest.TestCase):
             self.assertEqual(store.messages(first.id, "u1", 10), [])
             with self.assertRaises(ValueError):
                 store.delete(first.id, "u1")
+
+
+class TestPostgresChannelStore(unittest.TestCase):
+    def test_warm_connection_caches_and_invalidation(self) -> None:
+        calls: list[str] = []
+
+        def handler(sql: str, params: tuple) -> list[dict] | None:
+            if "FROM channels c WHERE c.user_id" in sql:
+                return [
+                    {"id": "c1", "title": "有消息", "has_messages": True},
+                    {"id": "c2", "title": "", "has_messages": False},
+                ]
+            if "ORDER BY id DESC LIMIT" in sql:
+                return [{"id": 1, "role": "user", "content": "hello", "views": ""}]
+            if "INSERT INTO channel_messages" in sql:
+                return [{"id": "c1"}]
+            return None
+
+        class Cursor:
+            def __init__(self, conn: Connection) -> None:
+                self.conn = conn
+                self.rows: list[dict] = []
+                self.description = None
+
+            def __enter__(self) -> Cursor:
+                return self
+
+            def __exit__(self, *_exc: object) -> bool:
+                return False
+
+            def execute(self, sql: str, params: tuple = ()) -> None:
+                self.conn.conn.calls.append(sql)
+                result = self.conn.conn.handler(sql, params)
+                if result is None:
+                    self.rows = []
+                    self.description = None
+                else:
+                    self.rows = list(result)
+                    self.description = [("col",)]
+
+            def fetchall(self) -> list[dict]:
+                return list(self.rows)
+
+        class Connection:
+            def __init__(self, conn: FakePsycopg) -> None:
+                self.conn = conn
+                self.closed = False
+
+            def cursor(self) -> Cursor:
+                return Cursor(self)
+
+            def close(self) -> None:
+                self.closed = True
+
+        class FakePsycopg:
+            def __init__(self, handler):
+                self.handler = handler
+                self.calls = calls
+                self.connections: list[Connection] = []
+
+            def connect(self, *_args, **_kwargs) -> Connection:
+                conn = Connection(self)
+                self.connections.append(conn)
+                return conn
+
+        fake_pg = FakePsycopg(handler)
+        psycopg_mod = types.ModuleType("psycopg")
+        rows_mod = types.ModuleType("psycopg.rows")
+        rows_mod.dict_row = lambda *_args, **_kwargs: None
+        psycopg_mod.connect = fake_pg.connect  # type: ignore[attr-defined]
+        psycopg_mod.rows = rows_mod  # type: ignore[attr-defined]
+        with mock.patch.dict(sys.modules, {"psycopg": psycopg_mod, "psycopg.rows": rows_mod}):
+            store = PostgresChannelStore("host=unused")
+        self.assertEqual(len(fake_pg.connections), 1, "init uses the warm connection")
+
+        self.assertEqual([c.id for c in store.list("u1")], ["c1", "c2"])
+        self.assertEqual(store.ensure("u1").id, "c1")
+        self.assertTrue(store.has_messages("c1", "u1"))
+        self.assertFalse(store.has_messages("c2", "u1"))
+        self.assertEqual([c.id for c in store.list_for_sidebar("u1", None)], ["c1"])
+        self.assertEqual(
+            [c.id for c in store.list_for_sidebar("u1", "c2")], ["c1", "c2"]
+        )
+        self.assertEqual(len(fake_pg.connections), 1, "reads reuse the warm connection")
+        self.assertEqual(
+            sum("FROM channels c WHERE c.user_id" in sql for sql in calls),
+            1,
+            "the sidebar reads one batch snapshot from cache",
+        )
+
+        self.assertEqual(len(store.messages("c1", "u1", 5)), 1)
+        self.assertEqual(len(store.messages("c1", "u1", 5)), 1)
+        self.assertEqual(sum("ORDER BY id DESC LIMIT" in sql for sql in calls), 1)
+        store.append("c1", "u1", "user", "next")
+        self.assertEqual(len(store.list("u1")), 2)
+        self.assertEqual(
+            sum("FROM channels c WHERE c.user_id" in sql for sql in calls),
+            2,
+            "a write invalidates the sidebar snapshot",
+        )
+        store.messages("c1", "u1", 5)
+        self.assertEqual(sum("ORDER BY id DESC LIMIT" in sql for sql in calls), 2)
+        store.close()
+        self.assertTrue(fake_pg.connections[0].closed)
 
 
 class TestChannelPage(unittest.TestCase):
@@ -154,6 +276,61 @@ class TestChannelPage(unittest.TestCase):
         device.data["user"] = user
         run_sync(self.app._draw(device))
         return device
+
+    def test_sidebar_reads_the_batch_method_without_per_row_probes(self) -> None:
+        class SpyStore(SQLiteChannelStore):
+            def __init__(self, path: Path) -> None:
+                super().__init__(path)
+                self.calls: list[object] = []
+
+            def list(self, user_id: str):
+                self.calls.append("list")
+                return super().list(user_id)
+
+            def has_messages(self, channel_id: str, user_id: str) -> bool:
+                self.calls.append("has_messages")
+                return super().has_messages(channel_id, user_id)
+
+            def list_for_sidebar(self, user_id: str, selected: str | None):
+                self.calls.append(("sidebar", selected))
+                return super().list_for_sidebar(user_id, selected)
+
+        spy = SpyStore(Path(self.tmp.name) / "spy.sqlite3")
+        channel.store = spy
+        chat.settings.channel_store = spy
+        occupied = spy.ensure("u1")
+        spy.append(occupied.id, "u1", "user", "hello")
+        spy.create("u1")
+        device = self._draw()
+        ctx = self.app.context(device)
+        spy.calls.clear()
+
+        rows = channel._entries(ctx, occupied.id)
+        self.assertEqual(spy.calls, [("sidebar", occupied.id)])
+        self.assertEqual([row[1][0] for row in rows], [occupied.id])
+
+    def test_query_extension_provider_overrides_the_builtin_default(self) -> None:
+        async def provider():
+            return self.store
+
+        self.app.hooks.channel.store(provider)
+
+        async def choose():
+            return await self.app.hooks.channel.store[()]
+
+        self.assertIs(run_sync(choose()), self.store)
+        # The startup binder resolves the point once, so the sidebar and chat use the override.
+        self.ext.store = None
+        chat.settings.channel_store = None
+        binders = [
+            hook
+            for hook in self.app._startup
+            if getattr(hook, "__name__", "") == "bind_store"
+        ]
+        self.assertEqual(len(binders), 1)
+        run_sync(binders[0]())
+        self.assertIs(self.ext.store, self.store)
+        self.assertIs(chat.settings.channel_store, self.store)
 
     def test_the_builtin_tool_renames_the_current_session(self) -> None:
         device = self._draw()
