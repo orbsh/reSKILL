@@ -276,9 +276,21 @@
         background: transparent;
     }
 
-    /* Probe disclosures (thinking and skill output): the head is only a label; the body owns
-       the rows. Collapsed keeps the body as a one-line window anchored to its bottom, so the
-       last line stays visible instead of hiding the whole content. */
+    /* Probe disclosures (thinking and skill output) are light cards, one line high when folded:
+       the head (click target) carries the live latest-line preview with no label, the body owns
+       the full content and appears on open. */
+    .rx-thinking,
+    .rx-skill {
+        padding: 0.35em 0.6em;
+        gap: 2px;
+    }
+
+    /* These cards span the whole views grid track instead of taking one auto-fill card column. */
+    .rx-views > .rx-thinking,
+    .rx-views > .rx-skill {
+        grid-column: 1 / -1;
+    }
+
     .rx-thinking > .frame-head,
     .rx-skill > .frame-head {
         display: flex;
@@ -286,12 +298,28 @@
         gap: 4px;
         cursor: pointer;
         font-size: var(--size-sm);
+        min-width: 0;
+    }
+
+    .rx-thinking > .frame-head > .text,
+    .rx-skill > .frame-head > .text {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .rx-thinking > .frame-head p,
+    .rx-skill > .frame-head p {
+        margin: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
     .rx-thinking > .frame-head::after,
     .rx-skill > .frame-head::after {
         content: "▸";
         color: var(--muted-fg);
+        flex: 0 0 auto;
     }
 
     .rx-thinking:has(> .frame-body:not([style*="display: none"])) > .frame-head::after,
@@ -299,12 +327,8 @@
         content: "▾";
     }
 
-    .rx-thinking > .frame-body[style*="display: none"],
-    .rx-skill > .frame-body[style*="display: none"] {
-        display: flex !important;
-        flex-direction: column;
-        justify-content: flex-end;
-        max-height: calc(var(--line-height, 1.5) * var(--size-sm, 0.7rem));
-        overflow: hidden;
+    .rx-thinking > .frame-body,
+    .rx-skill > .frame-body {
+        margin-top: 4px;
     }
 }

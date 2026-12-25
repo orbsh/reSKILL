@@ -365,6 +365,25 @@ def _tool_row(seq: int, index: int) -> str:
     return f"tool-{seq}-{index}"
 
 
+def _last_line(text: Any, limit: int = 120) -> str:
+    """The last non-empty line of a probe body, tail-clipped so a wrapped tail fits one line."""
+    lines = [line.strip() for line in str(text or "").splitlines() if line.strip()]
+    line = lines[-1] if lines else ""
+    return ("…" + line[-limit:]) if len(line) > limit else line
+
+
+def _tool_preview(data: dict[str, Any]) -> str:
+    """The bottom-most line of a tool row: its brief when present, else its label/status."""
+    state = str(data.get("state") or "running")
+    label = str(data.get("label") or "tool")
+    if state == "running":
+        return f"🔧 {label} · 调用中…"
+    brief = str(data.get("brief") or "").strip()
+    if brief:
+        return _last_line(brief)
+    return f"{'✕' if state == 'error' else '✓'} {label}"
+
+
 def _thinking_row(seq: int) -> str:
     return f"thinking-{seq}"
 
@@ -373,13 +392,14 @@ def _skill_row(seq: int) -> str:
     return f"skills-{seq}"
 
 
-def _thinking_node(source: Any, *, id: str | None = None) -> Accrete:
-    """The model's thinking as a disclosure whose head is only a marker.
+def _thinking_node(source: Any, *, preview: Any = None, id: str | None = None) -> Accrete:
+    """The model's thinking as a disclosure card: a one-line live preview in the head, full body.
 
-    All thinking text belongs to the body; the head carries the label/chevron so expanding never
-    shows a duplicated header line. Live updates patch the body slot; history rebuilds the same
-    node from the stored string.
+    The head is the click target and shows the latest line (no label); the body owns all thinking
+    text. Live updates patch both slots; history rebuilds the same node from the stored string.
     """
+    if preview is None:
+        preview = _last_line(source) if isinstance(source, str) else ""
     return h.frame(
         h.text(
             source=source,
@@ -388,32 +408,34 @@ def _thinking_node(source: Any, *, id: str | None = None) -> Accrete:
             classes=["text-sm", "rx-thinking-body"],
         ),
         head=h.text(
-            "思考",
+            source=preview,
             variant="muted",
             classes=["text-sm", "rx-thinking-head"],
         ),
         open={"toggle": False},
-        classes=["rx-thinking"],
+        classes=["rx-thinking", "is-card"],
         id=id,
     )
 
 
-def _skill_node(rows: Any = None, *, source: Any = None, id: str | None = None) -> Accrete:
-    """The skill/tool calls of one turn as a disclosure, like the model's thinking.
+def _skill_node(
+    rows: Any = None, *, source: Any = None, preview: Any = "", id: str | None = None
+) -> Accrete:
+    """The skill/tool calls of one turn as a disclosure card, like the model's thinking.
 
-    The head is only the label; the rows live in the body. Collapsed shows the bottom-most line
-    of the body (the stylesheet keeps a one-line bottom window instead of hiding the body).
+    The head is the click target showing the latest tool line (no label); the rows live in the
+    body. Live updates append to the inner slot and patch the preview; history rebuilds both.
     """
     body = _views(source if source is not None else rows)
     return h.frame(
         body,
         head=h.text(
-            "技能输出",
+            source=preview,
             variant="muted",
             classes=["text-sm", "rx-skill-head"],
         ),
         open={"toggle": False},
-        classes=["rx-skill"],
+        classes=["rx-skill", "is-card"],
         id=id,
     )
 
@@ -477,24 +499,34 @@ def _history_views(item: Any, row_id: str, *, ctx: Any = None) -> Accrete | None
         return None
     nodes: list[Accrete] = []
     tools: list[Accrete] = []
+    last_tool: dict[str, Any] | None = None
 
     def flush_tools() -> None:
+        nonlocal last_tool
         if tools:
-            nodes.append(_skill_node(list(tools), id=f"{row_id}-skills-{len(nodes)}"))
+            preview = _tool_preview(last_tool) if last_tool is not None else ""
+            nodes.append(
+                _skill_node(list(tools), preview=preview, id=f"{row_id}-skills-{len(nodes)}")
+            )
             tools.clear()
+            last_tool = None
 
     for index, row in enumerate(rows):
         if not isinstance(row, dict):
             continue
         if row.get("kind") == "thinking":
             flush_tools()
-            nodes.append(_thinking_node(str(row.get("text") or ""), id=f"{row_id}-thinking-{index}"))
+            text = str(row.get("text") or "")
+            nodes.append(
+                _thinking_node(text, preview=_last_line(text), id=f"{row_id}-thinking-{index}")
+            )
         elif row.get("kind"):
             flush_tools()
             card = card_node(row, id=f"{row_id}-card-{index}", ctx=ctx)
             if card is not None:
                 nodes.append(card)
         else:
+            last_tool = row
             tools.append(_tool_node(row, f"{row_id}-tool-{index}"))
     flush_tools()
     # A mix of tool rows and product cards: the same wrapping row the live turn uses.
@@ -712,7 +744,9 @@ async def stream(
     calls: list[dict[str, Any]] = []
     thinking: list[str] = []
     thinking_slot = _reply_slot(ctx, chat, seq, "thinking")
+    thinking_preview = _reply_slot(ctx, chat, seq, "thinking-preview")
     skill_slot = _reply_slot(ctx, chat, seq, "skills")
+    skill_preview = _reply_slot(ctx, chat, seq, "skills-preview")
     thinking_started = False
     skill_started = False
 
@@ -721,7 +755,8 @@ async def stream(
         if skill_started:
             return
         skill_started = True
-        views.append(_skill_node(source=skill_slot, id=_skill_row(seq)))
+        skill_preview.set(h.text(""))
+        views.append(_skill_node(source=skill_slot, preview=skill_preview, id=_skill_row(seq)))
     try:
         async for item in chat.model.reply(context):
             if chat.stop.is_set():
@@ -733,14 +768,19 @@ async def stream(
                 if not thinking_started:
                     thinking_started = True
                     thinking_slot.set(h.text(""))
-                    views.append(_thinking_node(thinking_slot, id=_thinking_row(seq)))
+                    thinking_preview.set(h.text(""))
+                    views.append(
+                        _thinking_node(thinking_slot, preview=thinking_preview, id=_thinking_row(seq))
+                    )
                 thinking.append(piece)
                 thinking_slot.patch(TEXT_VALUE, piece, op="append")
+                thinking_preview.patch(TEXT_VALUE, _last_line("".join(thinking)))
                 continue
             if isinstance(item, ToolCallStartedEvent):
                 ensure_skill_group()
                 calls.append(_tool_data(item.tool, "running"))
                 skill_slot.append(_tool_node(calls[-1], _tool_row(seq, len(calls) - 1)))
+                skill_preview.patch(TEXT_VALUE, _tool_preview(calls[-1]))
                 continue
             if isinstance(item, ToolCallCompletedEvent):
                 if not calls:
@@ -752,6 +792,7 @@ async def stream(
                 # The finished call replaces its started row at the same id: one row per call.
                 skill_slot.remove(_tool_row(seq, index))
                 skill_slot.append(_tool_node(calls[index], _tool_row(seq, index)))
+                skill_preview.patch(TEXT_VALUE, _tool_preview(calls[index]))
                 continue
             if not isinstance(item, str):
                 continue
