@@ -369,6 +369,10 @@ def _thinking_row(seq: int) -> str:
     return f"thinking-{seq}"
 
 
+def _skill_row(seq: int) -> str:
+    return f"skills-{seq}"
+
+
 def _thinking_node(source: Any, *, id: str | None = None) -> Accrete:
     """The model's thinking as a disclosure whose head is only a marker.
 
@@ -390,6 +394,26 @@ def _thinking_node(source: Any, *, id: str | None = None) -> Accrete:
         ),
         open={"toggle": False},
         classes=["rx-thinking"],
+        id=id,
+    )
+
+
+def _skill_node(rows: Any = None, *, source: Any = None, id: str | None = None) -> Accrete:
+    """The skill/tool calls of one turn as a disclosure, like the model's thinking.
+
+    The head is only the label; the rows live in the body. Collapsed shows the bottom-most line
+    of the body (the stylesheet keeps a one-line bottom window instead of hiding the body).
+    """
+    body = _views(source if source is not None else rows)
+    return h.frame(
+        body,
+        head=h.text(
+            "技能输出",
+            variant="muted",
+            classes=["text-sm", "rx-skill-head"],
+        ),
+        open={"toggle": False},
+        classes=["rx-skill"],
         id=id,
     )
 
@@ -452,17 +476,27 @@ def _history_views(item: Any, row_id: str, *, ctx: Any = None) -> Accrete | None
     if not isinstance(rows, list):
         return None
     nodes: list[Accrete] = []
+    tools: list[Accrete] = []
+
+    def flush_tools() -> None:
+        if tools:
+            nodes.append(_skill_node(list(tools), id=f"{row_id}-skills-{len(nodes)}"))
+            tools.clear()
+
     for index, row in enumerate(rows):
         if not isinstance(row, dict):
             continue
         if row.get("kind") == "thinking":
+            flush_tools()
             nodes.append(_thinking_node(str(row.get("text") or ""), id=f"{row_id}-thinking-{index}"))
         elif row.get("kind"):
+            flush_tools()
             card = card_node(row, id=f"{row_id}-card-{index}", ctx=ctx)
             if card is not None:
                 nodes.append(card)
         else:
-            nodes.append(_tool_node(row, f"{row_id}-tool-{index}"))
+            tools.append(_tool_node(row, f"{row_id}-tool-{index}"))
+    flush_tools()
     # A mix of tool rows and product cards: the same wrapping row the live turn uses.
     return _views(nodes, id=f"{row_id}-views") if nodes else None
 
@@ -678,7 +712,16 @@ async def stream(
     calls: list[dict[str, Any]] = []
     thinking: list[str] = []
     thinking_slot = _reply_slot(ctx, chat, seq, "thinking")
+    skill_slot = _reply_slot(ctx, chat, seq, "skills")
     thinking_started = False
+    skill_started = False
+
+    def ensure_skill_group() -> None:
+        nonlocal skill_started
+        if skill_started:
+            return
+        skill_started = True
+        views.append(_skill_node(source=skill_slot, id=_skill_row(seq)))
     try:
         async for item in chat.model.reply(context):
             if chat.stop.is_set():
@@ -695,18 +738,20 @@ async def stream(
                 thinking_slot.patch(TEXT_VALUE, piece, op="append")
                 continue
             if isinstance(item, ToolCallStartedEvent):
+                ensure_skill_group()
                 calls.append(_tool_data(item.tool, "running"))
-                views.append(_tool_node(calls[-1], _tool_row(seq, len(calls) - 1)))
+                skill_slot.append(_tool_node(calls[-1], _tool_row(seq, len(calls) - 1)))
                 continue
             if isinstance(item, ToolCallCompletedEvent):
                 if not calls:
                     calls.append(_tool_data(item.tool, "running"))
+                ensure_skill_group()
                 index = len(calls) - 1
                 state = "error" if getattr(item, "is_error", False) else "ok"
                 calls[index] = _tool_data(item.tool, state)
                 # The finished call replaces its started row at the same id: one row per call.
-                views.remove(_tool_row(seq, index))
-                views.append(_tool_node(calls[index], _tool_row(seq, index)))
+                skill_slot.remove(_tool_row(seq, index))
+                skill_slot.append(_tool_node(calls[index], _tool_row(seq, index)))
                 continue
             if not isinstance(item, str):
                 continue

@@ -180,6 +180,11 @@
         white-space: nowrap;
     }
 
+    /* The composer text sits further from the box sides than fluxen's compact default. */
+    #composer-row .input-box {
+        padding-inline: 0.75em;
+    }
+
     .rx-swatch-paper {
         background-color: var(--rx-paper);
     }
@@ -269,8 +274,11 @@
         background: transparent;
     }
 
-    /* Thinking disclosure: the head is only a marker; the body owns all thinking text. */
-    .rx-thinking > .frame-head {
+    /* Probe disclosures (thinking and skill output): the head is only a label; the body owns
+       the rows. Collapsed keeps the body as a one-line window anchored to its bottom, so the
+       last line stays visible instead of hiding the whole content. */
+    .rx-thinking > .frame-head,
+    .rx-skill > .frame-head {
         display: flex;
         align-items: center;
         gap: 4px;
@@ -278,12 +286,23 @@
         font-size: var(--size-sm);
     }
 
-    .rx-thinking > .frame-head::after {
+    .rx-thinking > .frame-head::after,
+    .rx-skill > .frame-head::after {
         content: "▸";
         color: var(--muted-fg);
     }
 
-    .rx-thinking:has(> .frame-body:not([style*="display: none"])) > .frame-head::after {
+    .rx-thinking:has(> .frame-body:not([style*="display: none"])) > .frame-head::after,
+    .rx-skill:has(> .frame-body:not([style*="display: none"])) > .frame-head::after {
         content: "▾";
+    }
+
+    .rx-thinking > .frame-body[style*="display: none"],
+    .rx-skill > .frame-body[style*="display: none"] {
+        display: flex !important;
+        flex-direction: column;
+        justify-content: flex-end;
+        max-height: calc(var(--line-height, 1.5) * var(--size-sm, 0.7rem));
+        overflow: hidden;
     }
 }
