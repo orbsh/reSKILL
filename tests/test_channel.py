@@ -137,7 +137,6 @@ class TestChannelPage(unittest.TestCase):
         setattr(self.ext, "store", self.store)
         channel.store = self.store
         chat.settings.channel_store = self.store
-        chat.settings.channel_view = None
 
     def tearDown(self) -> None:
         chat.settings.model_factory = self.old_factory

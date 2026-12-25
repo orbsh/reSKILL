@@ -180,39 +180,39 @@ def _row(
                     source=Source(default=title),
                     id=f"channel-title-{channel_id}",
                 ),
-                h.button("保存"),
+                h.button("✓", classes=["channel-icon"]),
                 sink=lambda value: _save_title(ctx, channel_id, value),
                 submit=["enter", "button"],
                 id=f"channel-save-{channel_id}",
             ),
             h.loom(
-                h.button("取消"),
+                h.button("✕", classes=["channel-icon"]),
                 sink=lambda _value: _cancel_edit(ctx),
                 submit=["button"],
                 id=f"channel-undo-{channel_id}",
             ),
             horizontal=True,
             id=row_id,
-            grid={"grid-template-columns": "1fr auto", "gap": "4px"},
+            grid={"grid-template-columns": "minmax(0, 1fr) auto", "gap": "4px"},
         )
     if mode == "delete":
         return h.frame(
-            h.text(f"删除「{title or '新对话'}」？", variant="muted"),
+            h.text("删除？", variant="muted"),
             h.loom(
-                h.button("删除"),
+                h.button("✓", classes=["channel-icon"]),
                 sink=lambda _value: _delete_channel(ctx, channel_id),
                 submit=["button"],
                 id=f"channel-confirm-{channel_id}",
             ),
             h.loom(
-                h.button("取消"),
+                h.button("✕", classes=["channel-icon"]),
                 sink=lambda _value: _cancel_edit(ctx),
                 submit=["button"],
                 id=f"channel-undo-{channel_id}",
             ),
             horizontal=True,
             id=row_id,
-            grid={"grid-template-columns": "1fr auto auto", "gap": "4px"},
+            grid={"grid-template-columns": "minmax(0, 1fr) auto auto", "gap": "4px"},
         )
 
     mark = "›" if selected else " "
@@ -220,14 +220,14 @@ def _row(
         h.text(mark, variant="muted"),
         h.text(title or "新对话", classes=["channel-title"]),
         h.loom(
-            h.button("✎"),
+            h.button("✎", classes=["channel-icon"]),
             sink=lambda _value: _begin_edit(ctx, "rename", channel_id),
             submit=["button"],
             id=f"channel-rename-{channel_id}",
             classes=["channel-action"],
         ),
         h.loom(
-            h.button("✕"),
+            h.button("✕", classes=["channel-icon"]),
             sink=lambda _value: _begin_edit(ctx, "delete", channel_id),
             submit=["button"],
             id=f"channel-delete-{channel_id}",
@@ -325,7 +325,7 @@ def sidebar(scope: Any) -> Accrete:
 
     if store is not None and ctx.user:
         actions = h.loom(
-            h.button("＋ 新对话"),
+            h.button("＋", classes=["channel-icon"]),
             sink=lambda _value: new_channel(),
             submit=["button"],
             id="channel-new",
@@ -338,7 +338,6 @@ def sidebar(scope: Any) -> Accrete:
         ctx.slot(hint_name).set(h.text("登录后查看历史", variant="muted"))
 
     return h.frame(
-        h.text("历史对话", variant="heading-2"),
         h.frame(source=scope / "channel-actions", id="channel-actions"),
         h.text(source=scope / "channel-hint", variant="muted", id="channel-hint"),
         h.loom(
@@ -353,7 +352,7 @@ def sidebar(scope: Any) -> Accrete:
             id="channel-switch",
         ),
         id="channel-sidebar",
-        grid={"grid-template-rows": "auto auto auto 1fr", "gap": "4px", "height": "100%"},
+        grid={"grid-template-rows": "auto auto 1fr", "gap": "4px", "height": "100%"},
     )
 
 
@@ -377,5 +376,5 @@ def register(api) -> None:
     )
     chat.settings.channel_store = store
     chat.settings.channel_refresh = _refresh
-    # The channel sits in the layout's left region; the chat page no longer owns the sidebar.
+    # The channel sits in the layout's left region; CSS hides it off the chat page.
     api.region("left", key="channel")(sidebar_region)

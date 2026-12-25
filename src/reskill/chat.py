@@ -370,16 +370,24 @@ def _thinking_row(seq: int) -> str:
 
 
 def _thinking_node(source: Any, *, id: str | None = None) -> Accrete:
-    """The model's thinking as a one-line disclosure.
+    """The model's thinking as a disclosure whose head is only a marker.
 
-    Both the collapsed head and the expanded body read the same source: the head is a clipped
-    window onto the full text (styled to its last line), so live updates never maintain a second
-    copy and history builds the same node from the stored string.
+    All thinking text belongs to the body; the head carries the label/chevron so expanding never
+    shows a duplicated header line. Live updates patch the body slot; history rebuilds the same
+    node from the stored string.
     """
-    view = dict(source=source, format="md", variant="muted")
     return h.frame(
-        h.text(**view, classes=["text-sm", "rx-thinking-body"]),
-        head=h.text(**view, classes=["text-sm", "rx-thinking-head"]),
+        h.text(
+            source=source,
+            format="md",
+            variant="muted",
+            classes=["text-sm", "rx-thinking-body"],
+        ),
+        head=h.text(
+            "思考",
+            variant="muted",
+            classes=["text-sm", "rx-thinking-head"],
+        ),
         open={"toggle": False},
         classes=["rx-thinking"],
         id=id,

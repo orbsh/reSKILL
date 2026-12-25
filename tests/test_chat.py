@@ -247,10 +247,12 @@ class TestChatPage(unittest.TestCase):
         self.assertEqual(node["open"], {"toggle": False})
         body = node["children"][0]
         head = node["head"]
-        for part in (head, body):
-            self.assertEqual(part["source"]["slot"], f"{reply}.thinking")
-            self.assertIn("rx-muted", part["attrs"]["class"])
-            self.assertIn("text-sm", part["attrs"]["class"])
+        self.assertIn("rx-muted", head["attrs"]["class"])
+        self.assertIn("text-sm", head["attrs"]["class"])
+        self.assertEqual(head["source"]["default"], "思考")
+        self.assertEqual(body["source"]["slot"], f"{reply}.thinking")
+        self.assertIn("rx-muted", body["attrs"]["class"])
+        self.assertIn("text-sm", body["attrs"]["class"])
         self.assertIn("rx-thinking-head", head["attrs"]["class"])
         self.assertIn("rx-thinking-body", body["attrs"]["class"])
         chunks = [
@@ -266,7 +268,7 @@ class TestChatPage(unittest.TestCase):
         frame = _find(dump(stored), lambda item: "rx-thinking" in item.get("attrs", {}).get("class", []))
         assert frame is not None
         self.assertEqual(frame["open"], {"toggle": False})
-        self.assertEqual(frame["head"]["source"]["default"], "先想一下")
+        self.assertEqual(frame["head"]["source"]["default"], "思考")
         self.assertEqual(frame["children"][0]["source"]["default"], "先想一下")
         self.assertIn("rx-thinking-head", frame["head"]["attrs"]["class"])
         self.assertIn("rx-thinking-body", frame["children"][0]["attrs"]["class"])

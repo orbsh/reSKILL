@@ -46,6 +46,11 @@
         padding-top: calc(var(--pad) * 0.75);
     }
 
+    /* History belongs to the chat page only; on other routes the region stays empty. */
+    #layout-body:not(:has(#chat-page)) > #layout-left {
+        display: none;
+    }
+
     /* The input-template stack trait (fluxen ADR 0101) owns the textarea's flex sizing in both
        directions; a fixed zero width here would fight its `width: 100%` when the box stacks and
        wrap one character per line. Keep only the shrink floor. */
@@ -129,25 +134,38 @@
         opacity: 1;
     }
 
-    /* Thinking disclosure: the head is a one-line window onto the same text the body shows.
-       Absolute bottom anchoring displays the latest wrapped line; the head stays the click
-       target for expanding and collapsing while the body shows the full text. */
+    /* Row actions are bare icons; the button shell would claim standalone-action weight. */
+    .channel-icon.button,
+    .channel-action .button {
+        background: transparent;
+        border: 0;
+        box-shadow: none;
+        color: var(--muted-fg);
+        min-height: 0;
+        padding: 0 2px;
+    }
+
+    .channel-icon.button:hover,
+    .channel-action .button:hover {
+        color: var(--fg);
+        background: transparent;
+    }
+
+    /* Thinking disclosure: the head is only a marker; the body owns all thinking text. */
     .rx-thinking > .frame-head {
-        position: relative;
-        height: 1lh;
-        overflow: hidden;
+        display: flex;
+        align-items: center;
+        gap: 4px;
         cursor: pointer;
         font-size: var(--size-sm);
     }
 
-    .rx-thinking > .frame-head .rx-thinking-head {
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 0;
+    .rx-thinking > .frame-head::after {
+        content: "▸";
+        color: var(--muted-fg);
     }
 
-    .rx-thinking > .frame-head .rx-thinking-head > :last-child {
-        margin-bottom: 0;
+    .rx-thinking:has(> .frame-body:not([style*="display: none"])) > .frame-head::after {
+        content: "▾";
     }
 }
