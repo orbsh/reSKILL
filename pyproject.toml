@@ -1,6 +1,6 @@
 [project]
 name = "reskill"
-version = "0.2.1"
+version = "0.2.2"
 description = "An agent application hosted by reflux"
 readme = "README.md"
 requires-python = ">=3.12"
