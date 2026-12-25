@@ -59,6 +59,8 @@ __all__ = [
     "KEYWORDS",
     "LABELS",
     "MEMBERS",
+    "PAPERS",
+    "PAPER_LABELS",
     "Store",
     "TOKENS",
     "flatten",
@@ -90,6 +92,7 @@ TOKENS: dict[str, str] = {
     "error": "color",
     "on-error": "color",
     "border-color": "color",
+    "canvas": "color",
     "fg": "color",
     "bg": "color",
     "font-size": "length",
@@ -132,13 +135,13 @@ DERIVED: dict[str, str] = {
 
 THEME = [
     "primary", "on-primary", "secondary", "on-secondary", "accent", "on-accent",
-    "disabled", "on-disabled", "warn", "on-warn", "error", "on-error", "border-color",
+    "disabled", "on-disabled", "warn", "on-warn", "error", "on-error", "border-color", "canvas",
 ]
 TYPOGRAPHY = ["fg", "bg", "font-size", "font-family", "line-height", "indent", "pad"]
 DECORATION = ["round", "input-round", "border-width", "border-style", "focus-width", "shadow-opacity", "blur"]
 MOTION = ["motion-duration", "motion-easing", "frame-fade-duration", "frame-fade-easing"]
 GROUPS: list[tuple[str, str, list[str]]] = [
-    ("theme", "主题 · 配色（十三个角色）", THEME),
+    ("theme", "主题 · 配色（十四个角色）", THEME),
     ("typography", "排版 · 文字与留白", TYPOGRAPHY),
     ("decoration", "装饰 · 边框、阴影与模糊", DECORATION),
     ("motion", "动效 · 时长、缓动与 frame 挂载闪烁", MOTION),
@@ -158,6 +161,7 @@ LABELS: dict[str, str] = {
     "error": "错误",
     "on-error": "错误上的字",
     "border-color": "边框",
+    "canvas": "外层画布",
     "fg": "文字颜色",
     "bg": "背景颜色",
     "font-size": "字号",
@@ -192,6 +196,7 @@ CORE: dict[str, str] = {
     "error": "0.63 0.19 23.03",
     "on-error": "0.98 0 0",
     "border-color": "0.93 0 0",
+    "canvas": "0.89 0.066 182.49",
     "fg": "0.18 0 0",
     "bg": "1 0 0",
     "font-size": "20（1.25rem）",
@@ -220,9 +225,15 @@ KEYWORDS = ("solid", "dashed", "dotted", "double", "none")
 # exists. Lightness is one of the three; this version has no per-token pinned constant.
 
 WORDS_SLOT = "palettes.words"
+PAPER_SLOT = "palettes.paper"
 
+# The paper style for every layer above the coloured outer background. These are app-level
+# choices, not core tokens: the value rides the page-options slot and the renderer mirrors it as
+# `data-paper` on the mount root, where reskill.css selects the paper surface.
+PAPERS = ("white", "cream", "kraft")
+PAPER_LABELS = {"white": "白色", "cream": "米白", "kraft": "牛皮纸黄"}
 
-DEFAULTS: dict[str, Any] = {"sketch": False}  # tokens are not defaulted: unset means core's default
+DEFAULTS: dict[str, Any] = {"sketch": False, "paper": "white"}  # tokens are not defaulted: unset means core's default
 
 
 def _bool(value: Any) -> bool | None:
@@ -231,6 +242,11 @@ def _bool(value: Any) -> bool | None:
     if isinstance(value, str) and value.lower() in ("true", "false"):
         return value.lower() == "true"
     return None
+
+
+def _paper(value: Any) -> str | None:
+    text = value.strip().lower() if isinstance(value, str) else ""
+    return text if text in PAPERS else None
 
 
 def _color(value: Any) -> str | None:
@@ -360,7 +376,7 @@ def _easing(value: Any) -> str | None:
 
 _BY_KIND = {"color": _color, "length": _length, "number": _number, "ratio": _ratio, "keyword": _keyword, "font": _font, "duration": _duration, "easing": _easing}
 
-MEMBERS: dict[str, Any] = {"sketch": _bool, **{name: _BY_KIND[kind] for name, kind in TOKENS.items()}}
+MEMBERS: dict[str, Any] = {"sketch": _bool, "paper": _paper, **{name: _BY_KIND[kind] for name, kind in TOKENS.items()}}
 
 
 def flatten(payload: Any) -> dict:
@@ -513,15 +529,15 @@ def field(name: str, kind: str, value: Any) -> Accrete:
             id=f"cfg-{name}",
         )
     elif kind == "keyword":
-        # A `select`'s option rows come from its `source` slot (this renderer reads `source`, not `options`;
-        # see ADR 0001 §9). The value does not come from here: `tag` gives it a member in the group, and
-        # the group packs and sends it. Collapsed by default: the page shows only the current word;
-        # expanding reveals all five (`expand`, ADR 0049).
+        # A `select`'s option rows come from its `options` slot (ADR 0050 §three). The value does not
+        # come from here: `tag` gives it a member in the group, and the group packs and sends it.
+        # Collapsed by default: the page shows only the current word; expanding reveals all five
+        # (`expand`, ADR 0049).
         control = h.picker(
             tag=name,
             selector="cfg",
             expand=True,
-            source=Source(slot=WORDS_SLOT),
+            options=Source(slot=WORDS_SLOT),
             id=f"cfg-{name}",
         )
     elif kind in ("font", "easing"):
@@ -584,6 +600,11 @@ def page(ctx: Context, match) -> Accrete:
         words = ctx.slot(WORDS_SLOT)
         for word in KEYWORDS:
             words.append(h.text(word, id=word))
+    if not ctx.data.get(f"{PAPER_SLOT}.seeded"):
+        ctx.data[f"{PAPER_SLOT}.seeded"] = True
+        papers = ctx.slot(PAPER_SLOT)
+        for paper in PAPERS:
+            papers.append(h.text(PAPER_LABELS[paper], id=paper))
     groups: list[Accrete] = []
     for key, title, names in GROUPS:
         groups.append(
@@ -598,9 +619,10 @@ def page(ctx: Context, match) -> Accrete:
     return h.frame(
         h.text("设置", variant="heading-1"),
         h.text(
-            "core.css 的 semantic 层：主题／排版／装饰／动效四块设置（主题十三个颜色角色，排版文字与留白，装饰边框、阴影与模糊，动效时长与缓动、frame 挂载闪烁时长与缓动）；颜色每个都是一块方片加可复制的 `oklch()` 字面量——"
+            "core.css 的 semantic 层：主题／排版／装饰／动效四块设置（主题十四个颜色角色（含外层画布），排版文字与留白，装饰边框、阴影与模糊，动效时长与缓动、frame 挂载闪烁时长与缓动）；颜色每个都是一块方片加可复制的 `oklch()` 字面量——"
             "悬浮展开 L／C／H 三根滑块；其余填数字（字号、行距、缩进、留白、圆角、边框宽、焦点环宽、阴影浓度、模糊、动效时长、frame 挂载闪烁时长）、线型、缓动曲线或字体栈。"
-            "存的是 oklch 三元组 `L C H`（亮度 0–1、彩度 0–0.4、色相 0–360）。值一变本机立刻生效，同时上行到服务端记住（ADR 0001）。",
+            "存的是 oklch 三元组 `L C H`（亮度 0–1、彩度 0–0.4、色相 0–360）。值一变本机立刻生效，同时上行到服务端记住（ADR 0001）。"
+            "背景颜色设置的是最外层画布；上层的卡片统一用纸色，纸色风格可选白色、米白或牛皮纸黄。",
             variant="muted",
         ),
         h.loom(
@@ -616,6 +638,19 @@ def page(ctx: Context, match) -> Accrete:
                     ),
                     grid={"grid-template-columns": "1fr 2fr", "gap": "8px", "align-items": "center"},
                     id="setting-sketch",
+                ),
+                h.frame(
+                    h.text("纸色风格 · paper", variant="muted"),
+                    h.picker(
+                        tag="paper",
+                        selector="cfg",
+                        expand=True,
+                        options=Source(slot=PAPER_SLOT),
+                        id="cfg-paper",
+                    ),
+                    h.frame(variant="swatch", classes=["rx-swatch-paper"], id="here-paper"),
+                    grid={"grid-template-columns": "1fr 3fr 26px", "gap": "8px", "align-items": "center"},
+                    id="setting-paper",
                 ),
                 *groups,
                 grid={"grid-template-rows": f"auto repeat({len(groups)}, auto)", "gap": "14px"},

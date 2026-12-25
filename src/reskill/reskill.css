@@ -12,22 +12,41 @@
         --font-size: 1rem;
         /* Keep small labels readable after the base drop (0.6rem would be 9.6px). */
         --size-sm: 0.7rem;
-        /* Layered cards, containment mode: the background and each contained layer get lighter
-           inward; the first card sits on the background with equal margins on the three open
-           sides (the nav opens the top), and nested layers add no margin of their own. */
+        /* Layered cards, containment mode: the first card sits on the background with equal
+           margins on the three open sides (the nav opens the top); nested layers add no margin
+           of their own, and auxiliary content (the sidebar) sits in the exposed gap. */
         --rx-shell-margin: 6px;
         --rx-panel-radius: calc(var(--round) + 4px);
-        /* Surfaces derive from the theme colour by keeping its hue and scaling its chroma by a
-           ratio — never subtracting a fixed amount, so a low-chroma theme keeps its tint instead
-           of collapsing to grey. Lightness still steps lighter inward. */
+        /* Only the outermost background is coloured: the theme colour with its chroma scaled by a
+           ratio (never a fixed subtraction), so a low-chroma theme keeps its tint. Upper layers
+           are paper: white / cream / kraft, selected by settings (`data-paper` on the mount). */
         --rx-shell-bg: oklch(from var(--primary) 0.89 calc(c * 0.55) h);
-        --rx-card-bg: oklch(from var(--primary) 0.955 calc(c * 0.28) h);
-        --rx-content-bg: oklch(from var(--primary) 0.99 calc(c * 0.09) h);
+        --rx-paper: oklch(0.995 0 0);
+        --rx-paper-card: oklch(0.965 0 0);
         --rx-side-width: 220px;
     }
 }
 
 @layer reflux {
+    #main[data-canvas] {
+        --rx-shell-bg: var(--canvas);
+    }
+
+    [data-paper="white"] {
+        --rx-paper: oklch(0.995 0 0);
+        --rx-paper-card: oklch(0.965 0 0);
+    }
+
+    [data-paper="cream"] {
+        --rx-paper: oklch(0.965 0.022 92);
+        --rx-paper-card: oklch(0.935 0.026 92);
+    }
+
+    [data-paper="kraft"] {
+        --rx-paper: oklch(0.87 0.055 78);
+        --rx-paper-card: oklch(0.84 0.06 78);
+    }
+
     /* Navigation is plain text: no pill, no button shell; the active entry is the only one in the
        theme colour, and all entries are slightly bolder. */
     .nav-bar .link {
@@ -57,7 +76,7 @@
     /* The shell is one muted canvas; the header sits in the top gap and the body is one rounded
        card. The sidebar (if a page has one) lives inside that card, not beside it. */
     #layout-shell {
-        row-gap: var(--rx-shell-gap) !important;  /* layout writes gap: 8px inline */
+        row-gap: 0 !important;  /* the nav opens the top margin; no extra gap above the first card */
         background-color: var(--rx-shell-bg);
     }
 
@@ -73,7 +92,7 @@
         padding: 0;
         gap: 0 !important;
         grid-template-columns: auto minmax(0, 1fr) auto !important;
-        background-color: var(--rx-card-bg);
+        background-color: var(--rx-paper-card);
         border-radius: var(--rx-panel-radius);
         overflow: hidden;
         height: auto !important;
@@ -89,7 +108,7 @@
        against the first card's top/right/bottom. Where a sidebar exists, the first card's
        surface is exposed on the left and the sidebar sits in that gap between layers. */
     #layout-center {
-        background-color: var(--rx-content-bg);
+        background-color: var(--rx-paper);
         padding: var(--pad);
         border-radius: var(--rx-panel-radius) 0 0 var(--rx-panel-radius);
         min-width: 0;
@@ -152,9 +171,14 @@
     #composer-status {
         padding: 0 4px;
         background-color: var(--bg);
+        border-radius: var(--input-round);
         line-height: 1.2;
         pointer-events: none;
         white-space: nowrap;
+    }
+
+    .rx-swatch-paper {
+        background-color: var(--rx-paper);
     }
 
     #composer-status .text {
