@@ -179,6 +179,10 @@
 
 - [x] Footer 流向左到右与停止后的置灰停止按钮：复制、实时停止、AI 说明排成一行（移除 `margin-left: auto`）；动作组和其中的按钮 loom 带 `nogrow`（`0 0 auto`），不再被 `.flex` 默认的 `1 0 auto` 撑满。停止时不再往气泡答案里追加 `⏹`；该轮在 views 里存 `{"kind":"stopped"}` 标记，已保存行在 footer 相同位置画一个变暗、不可交互的停止方块（`rx-stop-done`）。`tools/gate_thinking.py` 20/20 验证左到右流（实时 actions 宽 34px、完成后 15px，说明不贴右）、正常结束后说明左移、停止后停止方块相对位置不变（前后 `stopLeft` 都是 20.9，opacity 0.35，pointer-events none）；chat 单测通过。
 
+## Loom 默认不增长 — 2026-12-25
+
+- [x] fluxen ADR 0105：loom 根默认 `flex: 0 0 auto`（component.css 的 `:where(.case)`），并新增 `grow` trait；reSKILL footer 按钮 loom 去掉多余的 `nogrow`，`rx-message-actions` frame 保留。用重建的 vendor 验证 `tests.test_chat` 15 过、`gate_thinking` 20/20；文档同步。
+
 ## Footer 动作靠左与侧栏行宽度 — 2026-12-25
 
 - [x] `chat._assistant_footer`：复制和实时停止方块一起放在左侧 `rx-message-actions`，右侧只剩 `margin-left: auto` 的 AI 说明；轮次结束移除停止方块时说明不再位移。`tools/gate_thinking.py` 19/19 验证复制/停止靠左、说明贴右、停止消失前后说明右边距不变。

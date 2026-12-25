@@ -179,6 +179,10 @@ Design principle recorded in `~/.hermes/wiki/ui-interaction-layering.md` §11 (r
 
 - [x] Footer flow and stopped stop control: copy, live stop, and the AI note are one left-to-right row (`margin-left: auto` removed); the action group and its button looms carry `nogrow` (`0 0 auto`) instead of flexing to fill with `.flex`'s `1 0 auto`. Stopping no longer appends `⏹` into the answer bubble; the turn stores a `{"kind":"stopped"}` views marker and its saved row renders the stop square in the same footer position as a dimmed, non-interactive control (`rx-stop-done`). `tools/gate_thinking.py` 20/20 verifies the left-to-right flow (actionsW 34px live / 15px after, note not flush right), the note shifting left after a normal finish, and stopping keeping the disabled stop at the same relative position (`stopLeft` 20.9 both before and after, opacity 0.35, pointer-events none); chat tests pass.
 
+## Loom default no-grow — 2026-12-25
+
+- [x] fluxen ADR 0105: loom roots are `flex: 0 0 auto` by default (`:where(.case)` in component.css) and gained a `grow` trait; reSKILL's footer button looms drop their redundant `nogrow` while the `rx-message-actions` frame keeps it. Verified `tests.test_chat` 15 OK and `gate_thinking` 20/20 with the rebuilt vendor; docs updated.
+
 ## Footer actions left and sidebar row width — 2026-12-25
 
 - [x] `chat._assistant_footer`: copy and the live stop square now sit together at the left in `rx-message-actions`; only the AI note stays at the right (`margin-left: auto`). Removing stop when a turn ends no longer changes the note's position. `tools/gate_thinking.py` 19/19 verifies copy/stop left, note right, and the note's right-edge gap staying the same after stop disappears.
