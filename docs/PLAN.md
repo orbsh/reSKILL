@@ -139,6 +139,18 @@ Ordered checklist; every item stays unchecked until landed. 1 is a cleanup prere
 - [x] 6a. Conditional optimization after 6: if frame `head` must update in parallel with its body, make `head` a window of body content so there is one source of truth instead of syncing two copies. — 2026-12-24: satisfied by 6; head and body read the same source (slot live, stored string in history), so no second copy or sync exists.
 - [x] 7. Composer breathing room and wrapping: keep the bottom composer off the viewport edge and let long input wrap inside the textarea instead of pushing the buttons horizontally. — 2026-12-24: `#layout-body` gains `padding-bottom: var(--pad)` (8px at the product base); `#composer-row textarea.input-inner` gets `width: 0; min-width: 0` so `field-sizing: content` no longer contributes its longest line as max-content inside the template row. CDP geometry on `/chat`: composer bottom 8px above the 1457px viewport; 300/360/260-char inputs keep the row 1102.8px wide, textarea 976.8px wide and wrapped (row heights 93.56/141.56px), send/stop stay right-aligned at x 1150.98/1207.39.
 
+## UI restraint and review follow-ups — 2026-12-25
+
+Design principle recorded in `~/.hermes/wiki/ui-interaction-layering.md` §11 (regions identify themselves by content; hover actions are icons, not button shells; the session `+` needs no caption). Items from the review, each unchecked until landed and verified in a real browser:
+
+- [ ] History row hover actions draw as bare icons, not framed buttons.
+- [ ] Delete confirmation stays compact inside the row and never widens/pushes the sidebar.
+- [ ] Product-card wall (chat `product_wall`) actually renders as a multi-column wall in the browser — 4–5 smaller columns — not a single column; verify after restarting the server so the edited skill is loaded.
+- [ ] Composer input template uses fluxen's `.stack` trait; verify wide row and narrow stack, with no `width: 0` override fighting the trait.
+- [ ] Thinking disclosure shows a visible expand/collapse marker; the head is only a marker/label and the full thinking text lives in the disclosure body (not duplicated in the head).
+- [ ] History sidebar appears only on the chat page, not on every page.
+- [ ] Remove the "历史对话" heading from the sidebar; new conversation is an icon-only `+` in the session area, no caption button.
+
 ## Risks and open questions
 
 - If reflux island lifecycles cannot be released reliably, long chat sessions will accumulate cells/views; P0 must prove release first.
