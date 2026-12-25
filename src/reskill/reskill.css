@@ -248,16 +248,19 @@
 
     .rx-message-footer {
         display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 2px;
+        flex-direction: row;
+        align-items: center;
+        align-self: stretch;
+        gap: 6px;
         min-width: 0;
     }
 
-    .rx-message-actions {
+    .rx-message-tail {
         display: flex;
+        flex-direction: row;
         align-items: center;
-        gap: 4px;
+        gap: 6px;
+        margin-left: auto;
     }
 
     .rx-message-note {

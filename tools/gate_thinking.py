@@ -98,12 +98,23 @@ def main() -> int:
                     " const thinking = row && row.querySelector('.rx-thinking');"
                     " const icon = thinking && thinking.querySelector('.rx-thinking-icon');"
                     " const stop = footer && [...footer.querySelectorAll('button')].find(b => b.textContent.trim() === '■');"
+                    " const copy = footer && footer.querySelector('.reflux-copy');"
+                    " const tail = footer && footer.querySelector('.rx-message-tail');"
                     " const composerStop = [...document.querySelectorAll('#composer-row button')].some(b => b.textContent.includes('停止'));"
-                    " if (!row || !bubble || !footer || !note || !icon || !stop) return null;"
+                    " if (!row || !bubble || !footer || !note || !icon || !stop || !copy || !tail) return null;"
+                    " const fr = footer.getBoundingClientRect(), sr = stop.getBoundingClientRect(),"
+                    "   nr = note.getBoundingClientRect(), cr = copy.getBoundingClientRect(), tr = tail.getBoundingClientRect();"
+                    " const mid = r => (r.top + r.bottom) / 2;"
+                    " const sameLine = Math.abs(mid(sr) - mid(nr)) <= 2;"
+                    " const rightGroup = Math.abs(tr.right - fr.right) <= 1 && sr.left >= cr.right - 1"
+                    "   && nr.right <= fr.right + 1 && tr.left > fr.left + 2;"
                     " return {note: note.textContent, noteInBubble: !!note.closest('.rx-message-assistant'),"
                     "   stopInBubble: !!stop.closest('.rx-message-assistant'),"
                     "   stopText: stop.textContent.trim(), stopId: stop.id,"
-                    "   anim: getComputedStyle(icon).animationName, composerStop};"
+                    "   anim: getComputedStyle(icon).animationName, composerStop,"
+                    "   sameLine, rightGroup, footerW: fr.width, tailLeft: tr.left - fr.left,"
+                    "   copyLeft: cr.left - fr.left, stopMid: mid(sr), noteMid: mid(nr),"
+                    "   stopH: sr.height, noteH: nr.height, tailH: tr.height};"
                     "})()"
                 )
                 checks.append(
@@ -114,7 +125,11 @@ def main() -> int:
                         and not live["noteInBubble"]
                         and not live["stopInBubble"]
                         and live["stopText"] == "■"
-                        and live["anim"] == "glyph-breathe",
+                        and live["anim"] == "glyph-breathe"
+                        and live["sameLine"]
+                        and live["rightGroup"]
+                        and live["copyLeft"] < 4
+                        and live["footerW"] > 0,
                         repr(live),
                     )
                 )

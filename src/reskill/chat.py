@@ -272,16 +272,15 @@ def _bubbles() -> list[Accrete]:
 
 
 def _assistant_footer(row_id: str, *, live: bool = False, ctx: Any = None) -> Accrete:
-    """What sits under the assistant bubble: copy, live stop, and the AI note."""
-    actions: list[Accrete] = [
-        h.loom(
-            h.button("⧉", classes=["rx-copy", "reflux-copy"]),
-            submit=["button"],
-        )
-    ]
+    """What sits under the assistant bubble: copy on the left, stop + AI note on the right."""
+    copy = h.loom(
+        h.button("⧉", classes=["rx-copy", "reflux-copy"]),
+        submit=["button"],
+    )
+    tail: list[Accrete] = []
     if live:
         sink = ctx.slot / "chat" / "stop" if ctx is not None else Slot("chat.stop")
-        actions.append(
+        tail.append(
             h.loom(
                 h.button("■", classes=["rx-stop-icon"]),
                 sink=sink,
@@ -289,13 +288,16 @@ def _assistant_footer(row_id: str, *, live: bool = False, ctx: Any = None) -> Ac
                 id=f"{row_id}-stop",
             )
         )
-    return h.frame(
-        h.frame(*actions, classes=["rx-message-actions"]),
+    tail.append(
         h.text(
             "本内容由AI生成",
             variant="muted",
             classes=["text-sm", "rx-message-note"],
-        ),
+        )
+    )
+    return h.frame(
+        copy,
+        h.frame(*tail, classes=["rx-message-tail"]),
         classes=["rx-message-footer"],
     )
 
