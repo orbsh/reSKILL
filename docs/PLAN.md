@@ -141,15 +141,15 @@ Ordered checklist; every item stays unchecked until landed. 1 is a cleanup prere
 
 ## UI restraint and review follow-ups — 2026-12-25
 
-Design principle recorded in `~/.hermes/wiki/ui-interaction-layering.md` §11 (regions identify themselves by content; hover actions are icons, not button shells; the session `+` needs no caption). Items from the review, each unchecked until landed and verified in a real browser:
+Design principle recorded in `~/.hermes/wiki/ui-interaction-layering.md` §11 (regions identify themselves by content; hover actions are icons, not button shells; the session `+` needs no caption). All items from the review are landed and verified in Chromium on `/chat` (1280px and 1200px viewports, plus 500px for the narrow stack):
 
-- [ ] History row hover actions draw as bare icons, not framed buttons.
-- [ ] Delete confirmation stays compact inside the row and never widens/pushes the sidebar.
-- [ ] Product-card wall (chat `product_wall`) actually renders as a multi-column wall in the browser — 4–5 smaller columns — not a single column; verify after restarting the server so the edited skill is loaded.
-- [ ] Composer input template uses fluxen's `.stack` trait; verify wide row and narrow stack, with no `width: 0` override fighting the trait.
-- [ ] Thinking disclosure shows a visible expand/collapse marker; the head is only a marker/label and the full thinking text lives in the disclosure body (not duplicated in the head).
-- [ ] History sidebar appears only on the chat page, not on every page.
-- [ ] Remove the "历史对话" heading from the sidebar; new conversation is an icon-only `+` in the session area, no caption button.
+- [x] History row hover actions draw as bare icons, not framed buttons — `.channel-icon` / `.channel-action` buttons: transparent background, no border, 0 2px padding.
+- [x] Delete confirmation stays compact inside the row and never widens/pushes the sidebar — row text is `删除？` + `✓`/`✕` icons; measured sidebar 141px → 103px, no expansion (reSKILL `5087314`).
+- [x] Product-card wall (chat `product_wall`) actually renders as a multi-column wall in the browser — 5 columns at 1280px (cards ~207px) and 1200px (~191px), 9 cards in 2 rows. Root causes fixed: skill used `overflow="wrap"` + `min_column: 180px` (company-skills `6b87359`/`a1d1e78`), rebuilt `reflux/_acc.so` with protocol 17, re-vendored a current fluxen bundle, cleared `.reflux-cache`.
+- [x] Composer input template uses fluxen's `.stack` trait — 1280px is one row (box 46px, textarea ~989×32), 500px stacks (box 108px, textarea 322×56); a multiline textarea that wraps past one line sets `data-multiline="true"` and stacks the action group below the content at any width (fluxen `f33b4e9`).
+- [x] Thinking disclosure shows a visible `▸`/`▾` marker; the head is only the label `思考` and the full thinking text lives in the disclosure body — verified collapsed (`▸`, body `display:none`) and expanded (`▾`, body visible, 318 chars) with the head staying 2 chars.
+- [x] History sidebar appears only on the chat page — `/settings` has `#layout-left` computed `display: none`.
+- [x] Removed the "历史对话" heading from the sidebar; new conversation is an icon-only `+` in the session area, no caption button.
 
 ## Risks and open questions
 
