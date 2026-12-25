@@ -340,12 +340,13 @@
 
     .channel-row-actions {
         position: absolute;
-        top: 50%;
+        top: 0;
         right: 0;
+        bottom: 0;
         z-index: 1;
-        translate: 0 -50%;
         display: flex;
         align-items: stretch;
+        height: 100%;
         gap: 0;
         border-radius: calc(var(--round) * 0.4);
         overflow: hidden;
@@ -361,7 +362,8 @@
     }
 
     /* A segmented pair of solid button blocks over the title's right edge: the icon ink stays
-       the shared muted colour; edit takes a green ground and delete a red one. */
+       the shared muted colour; edit takes a green ground and delete a red one. Both segments
+       span the full row height. */
     .channel-row-actions .channel-edit {
         background-color: light-dark(oklch(0.88 0.10 145), oklch(0.36 0.08 145));
     }
@@ -370,8 +372,15 @@
         background-color: light-dark(oklch(0.88 0.10 25), oklch(0.36 0.08 25));
     }
 
+    .channel-row-actions .channel-action {
+        align-items: stretch;
+    }
+
     .channel-row-actions .channel-action .button {
-        padding: 3px 4px;
+        align-items: center;
+        display: flex;
+        height: 100%;
+        padding: 0 4px;
     }
 
     /* Row actions are bare icons; the button shell would claim standalone-action weight. */
