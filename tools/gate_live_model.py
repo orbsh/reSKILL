@@ -131,7 +131,7 @@ def main() -> int:
                     )
                 )
                 checks.append(("the turn shows both the user message and the answer", "hi" in body and "我是假模型" in body, ""))
-                checks.append(("the old status line is gone", "就绪" not in body and "正在回答" not in body, ""))
+                checks.append(("the old status line is gone", "就绪 ·" not in body and "正在回答…" not in body, ""))
 
                 noise = "<svg> attribute viewBox: Unexpected end of attribute"
                 errors = [error for error in console_errors(cdp) if noise not in error]

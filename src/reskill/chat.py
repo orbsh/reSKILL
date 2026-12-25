@@ -258,11 +258,61 @@ def row(*children: Accrete, id: str, selector: str | None = None) -> Accrete:
 
 
 def _bubbles() -> list[Accrete]:
-    """The two row shells of the conversation: the person's bubble and the answer's plain box."""
+    """The two row shells of the conversation: the person's bubble and the assistant's column.
+
+    The assistant template is only the row shell; `_message_node` owns its bubble card and the
+    footer below it (the AI note, the live stop control) so the footer stays outside the bubble.
+    """
     return [
         h.frame(selector="user", variant="message-user", classes=["rx-message-user"]),
-        h.frame(selector="assistant", variant="message-assistant", classes=["rx-message-assistant"]),
+        h.frame(selector="assistant", classes=["rx-message-assistant-shell"]),
     ]
+
+
+def _assistant_footer(row_id: str, *, live: bool = False, ctx: Any = None) -> Accrete:
+    """What sits under the assistant bubble: live stop square (while running) and the AI note."""
+    children: list[Accrete] = []
+    if live:
+        sink = ctx.slot / "chat" / "stop" if ctx is not None else Slot("chat.stop")
+        children.append(
+            h.frame(
+                h.loom(
+                    h.button("■", classes=["rx-stop-icon"]),
+                    sink=sink,
+                    submit=["button"],
+                    id=f"{row_id}-stop",
+                ),
+                classes=["rx-message-actions"],
+            )
+        )
+    children.append(
+        h.text(
+            "本内容由AI生成",
+            variant="muted",
+            classes=["text-sm", "rx-message-note"],
+        )
+    )
+    return h.frame(*children, classes=["rx-message-footer"])
+
+
+def _assistant_row(
+    bubble: Accrete,
+    row_id: str,
+    *,
+    live: bool = False,
+    ctx: Any = None,
+) -> Accrete:
+    """The assistant row: bubble card plus the footer outside it, under the tile template shell."""
+    classes = ["rx-message-assistant-row"]
+    if live:
+        classes.append("rx-message-live")
+    return h.frame(
+        bubble,
+        _assistant_footer(row_id, live=live, ctx=ctx),
+        id=row_id,
+        selector="assistant",
+        classes=classes,
+    )
 
 
 def _views(source: Any, *, id: str | None = None) -> Accrete:
@@ -301,18 +351,19 @@ def _message_node(item: Any, row_id: str, *, ctx: Any = None) -> Accrete:
     a form submitted mid-turn stays above the confirmation the model writes afterwards.
     """
     if isinstance(item, Live):
-        return row(
+        bubble = h.frame(
             _views(item.views),
             h.text(source=item.reply, format="md"),
-            id=row_id,
-            selector="assistant",
+            variant="message-assistant",
+            classes=["rx-message-assistant"],
         )
+        return _assistant_row(bubble, row_id, live=True, ctx=ctx)
     role = getattr(item, "role", "")
     selector = role if role in ("user", "assistant") else "assistant"
     text = item.content if isinstance(item, ChannelMessage) else item.text
     tail = _error_tail(text)
     if tail is not None:
-        return _error_row(text[: len(text) - len(tail)], tail, row_id, selector=selector)
+        return _error_row(text[: len(text) - len(tail)], tail, row_id, selector=selector, ctx=ctx)
     # Answers are markdown (fluxen renders `format="md"` through GFM); what the user typed stays
     # literal, so a pasted snippet is not restyled on the way back.
     children: list[Accrete] = []
@@ -320,7 +371,10 @@ def _message_node(item: Any, row_id: str, *, ctx: Any = None) -> Accrete:
     if extra is not None:
         children.append(extra)
     children.append(h.text(text, format="md" if role == "assistant" else None))
-    return row(*children, id=row_id, selector=selector)
+    if selector == "user":
+        return row(*children, id=row_id, selector=selector)
+    bubble = h.frame(*children, variant="message-assistant", classes=["rx-message-assistant"])
+    return _assistant_row(bubble, row_id, ctx=ctx)
 
 
 ERROR_HEAD = "⚠️ 模型出错"
@@ -333,7 +387,14 @@ def _error_tail(text: str) -> str | None:
     return tail if tail.startswith(ERROR_HEAD) else None
 
 
-def _error_row(body: str, tail: str, row_id: str, *, selector: str = "assistant") -> Accrete:
+def _error_row(
+    body: str,
+    tail: str,
+    row_id: str,
+    *,
+    selector: str = "assistant",
+    ctx: Any = None,
+) -> Accrete:
     head, _, rest = tail.partition("：")
     children: list[Accrete] = [h.text(head, variant="danger")]
     if rest.strip():
@@ -341,7 +402,8 @@ def _error_row(body: str, tail: str, row_id: str, *, selector: str = "assistant"
     if body.strip():
         children.append(h.text(body.strip()))
     children.append(h.text("这一轮的日志已记录（chat.turn.failed）", variant="muted"))
-    return h.frame(*children, id=row_id, selector=selector, grid={"gap": "2px"})
+    bubble = h.frame(*children, variant="message-assistant", classes=["rx-message-assistant"])
+    return _assistant_row(bubble, row_id, ctx=ctx)
 
 
 def _brief(value: Any, limit: int = 80) -> str:
@@ -599,12 +661,6 @@ def composer(scope: Any, props: dict[str, Any]) -> Accrete:
                         h.input(),
                         h.frame(
                             h.button("发送"),
-                            h.loom(
-                                h.button("停止"),
-                                sink=ctx.slot / "chat" / "stop",
-                                submit="button",
-                                id="stop",
-                            ),
                             classes=["stack-actions", "gap-md"],
                         ),
                         classes=["stack", "gap-md"],

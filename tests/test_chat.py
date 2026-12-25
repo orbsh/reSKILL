@@ -158,7 +158,7 @@ class TestChatPage(unittest.TestCase):
         self.assertIn("as-end", shells["user"])
         self.assertIn("primary", shells["user"])
         self.assertIn("rx-message-user", shells["user"])
-        self.assertIn("as-start", shells["assistant"])
+        self.assertIn("rx-message-assistant-shell", shells["assistant"])
         self.assertNotIn("primary", shells["assistant"])
         self.assertNotIn("rx-message-user", shells["assistant"])
 
@@ -173,6 +173,7 @@ class TestChatPage(unittest.TestCase):
         assistant = dump(chat._message_node(Message("assistant", "yo"), "a-1"))
         self.assertEqual(user["attrs"]["selector"], "user")
         self.assertEqual(assistant["attrs"]["selector"], "assistant")
+        self.assertIn("rx-message-assistant", assistant["children"][0]["attrs"]["class"])
 
     def test_the_views_draw_above_the_answer_text(self) -> None:
         """Process rows and skill views precede the answer, live and from history."""
@@ -184,16 +185,48 @@ class TestChatPage(unittest.TestCase):
         views = ctx.slot("reply.order.1.views")
 
         live = dump(chat._message_node(chat.Live(reply, views), "live-1"))
-        self.assertEqual(len(live["children"]), 2)
-        self.assertEqual(live["children"][0]["source"]["slot"], views.name)
-        self.assertEqual(live["children"][1]["source"]["slot"], reply.name)
+        self.assertIn("rx-message-live", live["attrs"]["class"])
+        bubble, footer = live["children"]
+        self.assertEqual(len(bubble["children"]), 2)
+        self.assertEqual(bubble["children"][0]["source"]["slot"], views.name)
+        self.assertEqual(bubble["children"][1]["source"]["slot"], reply.name)
+        self.assertIn("本内容由AI生成", json.dumps(footer, ensure_ascii=False))
+        self.assertIn("rx-stop-icon", json.dumps(footer, ensure_ascii=False))
 
         rows = json.dumps([{"kind": "thinking", "text": "先想一下"}])
         history = dump(chat._message_node(Turn("assistant", "答完了", rows), "m-1"))
-        first, second = history["children"]
+        self.assertNotIn("rx-message-live", history["attrs"]["class"])
+        bubble, footer = history["children"]
+        first, second = bubble["children"]
         self.assertIn("先想一下", json.dumps(first, ensure_ascii=False))
         self.assertNotIn("答完了", json.dumps(first, ensure_ascii=False))
         self.assertIn("答完了", json.dumps(second, ensure_ascii=False))
+        self.assertIn("本内容由AI生成", json.dumps(footer, ensure_ascii=False))
+
+    def test_the_ai_note_lives_outside_the_bubble_and_the_composer_has_no_stop(self) -> None:
+        app = build_app(auth=False)
+        device = FakeDevice(path="/chat", app=app)
+        run_sync(app._draw(device))
+        page = _page(app)
+        self.assertIsNone(_find(page, lambda item: item.get("id") == "stop"))
+        self.assertNotIn("■", json.dumps(page, ensure_ascii=False))
+
+        ctx = app.context(device)
+        reply = ctx.slot("reply.order.1")
+        views = ctx.slot("reply.order.1.views")
+        live = dump(chat._message_node(chat.Live(reply, views), "live-1", ctx=ctx))
+        bubble, footer = live["children"]
+        self.assertIn("rx-message-assistant", bubble["attrs"]["class"])
+        self.assertIn("rx-message-footer", footer["attrs"]["class"])
+        note = _find(footer, lambda item: item.get("source", {}).get("default") == "本内容由AI生成")
+        self.assertIsNotNone(note)
+        self.assertIn("rx-muted", note["attrs"]["class"])
+        self.assertIn("text-sm", note["attrs"]["class"])
+        stop = _find(footer, lambda item: item.get("id") == "live-1-stop")
+        self.assertIsNotNone(stop)
+        button = _find(stop, lambda item: item.get("source", {}).get("default") == "■")
+        self.assertIsNotNone(button)
+        self.assertIn("rx-stop-icon", button["attrs"]["class"])
 
     def test_send_streams_into_the_reply_slot(self) -> None:
         model = FakeModel()

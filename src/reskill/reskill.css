@@ -230,6 +230,57 @@
         color: var(--fg);
     }
 
+    /* The tile's assistant template is only a transparent shell; the row itself owns the bubble
+       and the footer below it, so the AI note lives outside the card. */
+    .rx-message-assistant-shell {
+        display: contents;
+    }
+
+    .rx-message-assistant-row {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        align-self: flex-start;
+        gap: 4px;
+        max-width: 100%;
+        min-width: 0;
+    }
+
+    .rx-message-footer {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+        min-width: 0;
+    }
+
+    .rx-message-actions {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .rx-message-note {
+        font-size: var(--size-sm);
+        color: var(--muted-fg);
+    }
+
+    .rx-stop-icon.button {
+        background: transparent;
+        border: 0;
+        box-shadow: none;
+        color: var(--muted-fg);
+        min-height: 0;
+        padding: 0 2px;
+        line-height: 1;
+        font-size: 0.95em;
+    }
+
+    .rx-stop-icon.button:hover {
+        color: var(--fg);
+        background: transparent;
+    }
+
     /* History rows are menu entries (Picker rows): the shared items shell is the menu chrome,
        the row content carries the title and the hover-revealed edit/delete landings. The action
        space is always reserved (opacity, not display) so revealing it never shifts the title. */
@@ -345,11 +396,14 @@
         font-size: 1.15em;
     }
 
-    .rx-thinking:has(.rx-thinking-head.live) > .frame-head .glyph.breathe {
+    /* The glyph's motion is gated by the explicit live-row switch (`rx-message-live` on the
+       streaming assistant row), not by fluxen's 1 s text-idle timer. Once the turn is stored and
+       the row is redrawn from history, the glyph is static but stays visible. */
+    .rx-message-live .rx-thinking > .frame-head .glyph.breathe {
         animation: glyph-breathe 1.6s ease-in-out infinite;
     }
 
-    .rx-skill:has(.rx-skill-head.live) > .frame-head .glyph.spin {
+    .rx-message-live .rx-skill > .frame-head .glyph.spin {
         animation: glyph-spin 1.4s linear infinite;
     }
 

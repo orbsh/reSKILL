@@ -13,9 +13,11 @@ Exit code 0 = gate passed.
 
 from __future__ import annotations
 
+import asyncio
 import os
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -36,15 +38,19 @@ from reskill.core.events import (  # noqa: E402
 
 
 class Thinker:
-    """A model that thinks, calls a skill, and then answers."""
+    """A model that thinks, waits for the probe's release, calls a skill, and then answers."""
 
     name = "thinker"
+    release = threading.Event()
+    tool_release = threading.Event()
 
     async def reply(self, context):
         yield ReasoningContentDeltaEvent("第一行思考\n\n第二行思考\n\n")
         yield ReasoningContentDeltaEvent("最新一行思考")
+        await asyncio.to_thread(self.release.wait, 5)
         tool = SimpleNamespace(tool_name="search", tool_args={"q": "rust"})
         yield ToolCallStartedEvent(tool=tool)
+        await asyncio.to_thread(self.tool_release.wait, 5)
         yield ToolCallCompletedEvent(
             tool=SimpleNamespace(tool_name="search", tool_args={"q": "rust"}, result="三条结果", is_error=False)
         )
@@ -82,6 +88,63 @@ def main() -> int:
                 cdp.click_js("[...document.querySelectorAll('button')].find(b => b.textContent.trim() === '发送')")
                 landed = wait_for(lambda: "最新一行思考" in (cdp.eval("document.body.innerText") or ""))
                 checks.append(("the thinking text lands", bool(landed), ""))
+
+                live = cdp.eval(
+                    "(() => {"
+                    " const row = document.querySelector('.rx-message-live');"
+                    " const bubble = row && row.querySelector('.rx-message-assistant');"
+                    " const footer = row && row.querySelector('.rx-message-footer');"
+                    " const note = footer && footer.querySelector('.rx-message-note');"
+                    " const thinking = row && row.querySelector('.rx-thinking');"
+                    " const icon = thinking && thinking.querySelector('.rx-thinking-icon');"
+                    " const stop = footer && [...footer.querySelectorAll('button')].find(b => b.textContent.trim() === '■');"
+                    " const composerStop = [...document.querySelectorAll('#composer-row button')].some(b => b.textContent.includes('停止'));"
+                    " if (!row || !bubble || !footer || !note || !icon || !stop) return null;"
+                    " return {note: note.textContent, noteInBubble: !!note.closest('.rx-message-assistant'),"
+                    "   stopInBubble: !!stop.closest('.rx-message-assistant'),"
+                    "   stopText: stop.textContent.trim(), stopId: stop.id,"
+                    "   anim: getComputedStyle(icon).animationName, composerStop};"
+                    "})()"
+                )
+                checks.append(
+                    (
+                        "the live row has a square stop in its footer and the AI note outside the bubble",
+                        bool(live)
+                        and live["note"] == "本内容由AI生成"
+                        and not live["noteInBubble"]
+                        and not live["stopInBubble"]
+                        and live["stopText"] == "■"
+                        and live["anim"] == "glyph-breathe",
+                        repr(live),
+                    )
+                )
+                checks.append(
+                    (
+                        "the composer has no stop button",
+                        bool(live) and not live["composerStop"],
+                        repr(live),
+                    )
+                )
+                Thinker.release.set()
+                wait_for(lambda: bool(cdp.eval("!!document.querySelector('.rx-message-live .rx-skill-icon')")))
+                gear = cdp.eval(
+                    "(() => {"
+                    " const row = document.querySelector('.rx-message-live');"
+                    " const icon = row && row.querySelector('.rx-skill-icon');"
+                    " if (!row || !icon) return null;"
+                    " return {cls: icon.getAttribute('class'), anim: getComputedStyle(icon).animationName};"
+                    "})()"
+                )
+                checks.append(
+                    (
+                        "the live skill gear spins on the same explicit switch",
+                        bool(gear) and gear["anim"] == "glyph-spin",
+                        repr(gear),
+                    )
+                )
+                Thinker.tool_release.set()
+                answered = wait_for(lambda: "这是答案" in (cdp.eval("document.body.innerText") or ""))
+                checks.append(("the answer lands after the stream resumes", bool(answered), ""))
 
                 state_js = (
                     "(() => {"

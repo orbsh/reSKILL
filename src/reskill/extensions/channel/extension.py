@@ -17,6 +17,7 @@ page's existing `window` setting still owns how much of a channel is visible.
 
 from __future__ import annotations
 
+import json
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -26,6 +27,7 @@ from reflux.sdk.types import Accrete, Source
 
 from reskill import chat
 from reskill.channel import ChannelStore
+from reskill.core.ext.tools import ToolSpec
 
 from .store import build_store
 
@@ -379,3 +381,56 @@ def register(api) -> None:
     # The channel is an inset region inside the layout's one body card; CSS shows it only on the
     # chat route. It is not a separate shell card.
     api.region("left", key="channel")(sidebar_region)
+
+    @api.hooks.llm.tools
+    async def tools(ctx: Any, agent: Any = None, message: str = "") -> list[ToolSpec]:
+        """Built-in tool for the session-title change; supplied with the channel extension."""
+        context = getattr(agent, "context", None) or ctx
+        user_id = getattr(context, "user_id", None)
+        session_id = getattr(context, "session_id", None)
+        if store is None or not user_id or not session_id:
+            return []
+
+        def set_session_title(args: dict[str, Any]) -> str:
+            title = args.get("title")
+            if not isinstance(title, str) or not title.strip():
+                return json.dumps({"error": "title 不能为空"}, ensure_ascii=False)
+            try:
+                store.rename(str(session_id), str(user_id), title.strip())
+            except Exception as exc:  # noqa: BLE001 - a failed rename is a tool result, not a crash
+                return json.dumps({"error": str(exc)}, ensure_ascii=False)
+            return json.dumps(
+                {"ok": True, "title": title.strip()[: store.title_max_chars]},
+                ensure_ascii=False,
+            )
+
+        return [
+            ToolSpec(
+                name="set_session_title",
+                description=(
+                    "更改当前会话的标题。当对话主题明显变化（例如用户开启了新话题）时调用；"
+                    "标题要简短，不要每轮都修改。"
+                ),
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "title": {"type": "string", "description": "新的会话标题（简短）"},
+                    },
+                    "required": ["title"],
+                },
+                handler=set_session_title,
+            )
+        ]
+
+    @api.hooks.llm.system_prompt
+    async def system_prompt(ctx: Any, agent: Any = None, message: str = "") -> str:
+        context = getattr(agent, "context", None) or ctx
+        if store is None or not getattr(context, "user_id", None) or not getattr(
+            context, "session_id", None
+        ):
+            return ""
+        return (
+            "如果当前对话的主题发生明显变化（例如用户开始了新话题），"
+            "可以调用 set_session_title 工具把当前会话标题改成一个简短的标题；"
+            "只在主题变化时调用，不要每轮都改。"
+        )

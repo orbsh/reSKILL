@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import sqlite3
 import sys
 import tempfile
@@ -12,6 +13,7 @@ from types import SimpleNamespace
 
 from reskill import chat
 from reskill.app import build_app
+from reskill.core.context import AgentContext
 from reskill.core.events import ToolCallCompletedEvent, ToolCallStartedEvent
 from reskill.extensions.channel import extension as channel
 from reskill.extensions.channel.store import SQLiteChannelStore
@@ -152,6 +154,53 @@ class TestChannelPage(unittest.TestCase):
         device.data["user"] = user
         run_sync(self.app._draw(device))
         return device
+
+    def test_the_builtin_tool_renames_the_current_session(self) -> None:
+        device = self._draw()
+        ctx = self.app.context(device)
+        session_id = chat.state(ctx).session_id
+        self.store.append(session_id, "u1", "user", "hello")
+        context = AgentContext(user_id="u1", session_id=session_id)
+
+        async def specs() -> list:
+            return await self.app.hooks.dispatch("llm.tools", context, None, "hello")
+
+        tools = [
+            item
+            for result in run_sync(specs())
+            for item in (result or [])
+        ]
+        tool = next((item for item in tools if item.name == "set_session_title"), None)
+        self.assertIsNotNone(tool)
+        assert tool is not None
+        self.assertEqual(tool.parameters["required"], ["title"])
+
+        result = json.loads(tool.handler({"title": "  新话题  "}))
+        self.assertEqual(result, {"ok": True, "title": "新话题"})
+        self.assertEqual(self.store.list("u1")[0].title, "新话题")
+        self.assertIn("error", json.loads(tool.handler({"title": "   "})))
+
+        # The same extension supplies the instruction that tells the model when to use it.
+        async def prompt() -> list:
+            return await self.app.hooks.dispatch("llm.system_prompt", context, None, "hello")
+
+        snippets = run_sync(prompt())
+        if snippets and isinstance(snippets[0], list):
+            snippets = [item for group in snippets for item in group]
+        self.assertTrue(any("set_session_title" in snippet for snippet in snippets), snippets)
+
+        # No session/user means no title tool.
+        async def anonymous() -> list:
+            return await self.app.hooks.dispatch("llm.tools", AgentContext(), None, "hello")
+
+        self.assertNotIn(
+            "set_session_title",
+            [
+                item.name
+                for result in run_sync(anonymous())
+                for item in (result or [])
+            ],
+        )
 
     def test_the_sidebar_lists_channels_and_switches(self) -> None:
         device = self._draw()
