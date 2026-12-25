@@ -17,9 +17,12 @@
            sides (the nav opens the top), and nested layers add no margin of their own. */
         --rx-shell-margin: 6px;
         --rx-panel-radius: calc(var(--round) + 4px);
-        --rx-shell-bg: color-mix(in oklab, var(--primary) 14%, var(--secondary));
-        --rx-card-bg: color-mix(in oklab, var(--secondary) 42%, var(--bg));
-        --rx-content-bg: color-mix(in oklab, var(--secondary) 6%, var(--bg));
+        /* Surfaces derive from the theme colour by keeping its hue and scaling its chroma by a
+           ratio — never subtracting a fixed amount, so a low-chroma theme keeps its tint instead
+           of collapsing to grey. Lightness still steps lighter inward. */
+        --rx-shell-bg: oklch(from var(--primary) 0.89 calc(c * 0.55) h);
+        --rx-card-bg: oklch(from var(--primary) 0.955 calc(c * 0.28) h);
+        --rx-content-bg: oklch(from var(--primary) 0.99 calc(c * 0.09) h);
         --rx-side-width: 220px;
     }
 }
