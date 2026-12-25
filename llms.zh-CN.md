@@ -55,7 +55,7 @@ path = ["skills"]
 | 扩展 | 声明 / 提供 | 关键默认值 |
 |:--|:--|:--|
 | `layout` | reflux shell 缝 + `nav`/`profile` 入口；区域 `left`/`center`/`right` | `notification_position = "floating"`、`login_dismiss = false` |
-| `channel` | `layout.left` 侧栏；持久化对话（`ChannelStore`）；提供 `set_session_title` 的 `llm.tools` + `llm.system_prompt` | `backend = "sqlite"`、`path = ".reskill/channels.sqlite3"`、`dsn = ""` |
+| `channel` | `layout.left` 侧栏；持久化对话（`ChannelStore`）；`channel.store` 查询 provider 点（内置 store 是优先级 1000 的兜底）；提供 `set_session_title` 的 `llm.tools` + `llm.system_prompt` | `backend = "sqlite"`、`path = ".reskill/channels.sqlite3"`、`dsn = ""` |
 | `chat` | `/chat` 页面、composer island、uplink `chat.send` / `chat.stop` / `disconnect` | — |
 | `auth` | `api.login` 缝 + 登录视图；`mode = token \| static \| dev` | `[extension.auth]` |
 | `auth_sso` | 从握手 cookie 取身份的 reflux 链方法；`context.metadata`——仅在 `ctx.user` 有值时把 cookie 复制成 `access_token` | `[extension.auth_sso]`（`api_url`、`verify_as`、`path`） |

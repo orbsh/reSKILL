@@ -177,6 +177,15 @@
 - [x] 新增 `docs/wait-ui.md` 与 `docs/wait-ui.zh-CN.md`：每轮工作线程（即工具循环线程，`_drive_async` 空闲时还占一个默认执行器槽）、对其他用户的隔离、runtime 默认 300 秒（可逐次覆盖；`timeout=None` 回落默认，没有无限哨兵）、超时抛错但不撤回只活在本轮的表单、迟到提交不恢复技能、`send_ui` 仍在本轮 LLM 里，之后的 island/声明式点击直接跑业务逻辑，没有 chat runtime，也不开新 LLM 轮次。
 - [x] 同步 `docs/DESIGN*`、`docs/python-skills*`、`docs/PLAN*`、`README*`、`llms*` 与 `src/reskill/skills/python.py` docstring；全仓清除异步表单引用。验证：grep 干净，完整单测通过。
 
+## 频道查询点与侧栏/store 优化 — 2026-12-25
+
+- [x] 把 company-skills `wxd`（`028d91e`、`d56cbef`、`3ea2cb2`、`8de3cdd`）的有用部分合并进内置 `channel` 扩展：新增 `extensions/channel/contract.py` 声明 `channel.store`（`mode="first"`），内置 SQLite/PostgreSQL store 以优先级 1000 注册为兜底，查询扩展用普通优先级注册自己的 provider，不必复制侧栏/聊天逻辑。store 在启动时绑定一次（`bind_store`），关闭时调用 `close()`。
+- [x] 侧栏快路径：内置 store 实现 `has_messages` 与 `list_for_sidebar`；`_entries()` 有 `list_for_sidebar` 时直接调用（不再逐会话探测 `_has_messages`；没有该方法的 store 退回一次 `list()`）。保留“未选中的空草稿隐藏”，不采纳 `wxd` 把所有空草稿都显示出来的行为。
+- [x] 内置 PostgreSQL store 改为锁保护的一条常驻 autocommit 连接；侧栏快照（30 秒，64 用户 / 5000 行）和消息（2 秒，64 条）使用有上限的 LRU/TTL 缓存；append/rename/delete 合并为单条 data-modifying CTE；本地写操作即时失效缓存。SQLite 补上 `has_messages`/`list_for_sidebar`/`close()`。
+- [x] 旧表适配（`channel_pg` 的 `blocks.py` / `LegacyPostgresChannelStore`）留在 company-skills `wxd`；有了这个内置契约，该分支可以删掉复制的 `extensions/channel`，只保留 `channel_pg`。
+- [x] 同步 `docs/DESIGN*`、`llms*`、`src/reskill/channel.py` 协议文档；验证完整单测 249 例通过、启动绑定生效（解析到 `SQLiteChannelStore`）；新增 provider 覆盖、侧栏批量查询无逐行探测、SQLite 快路径、PostgreSQL fake-psycopg 热连接/缓存/失效测试。
+- [ ] 备注：`wxd` 旧表适配里的 `pinned_at`/`sidebar_sessions` 超出核心 `Channel` 契约，后续如需再提升到核心。
+
 ## 小尺寸头部 glyph — 2026-12-25
 
 - [x] `src/reskill/reskill.css`：思考/技能头部 glyph 设为 `font-size: 1.15em`（0.7rem 头部下约 12.875px），让更细的 8 齿轮廓保留可读的齿和间隙；头部高度仍受行高约束（16.8px），宽度继续贴合预览文字。

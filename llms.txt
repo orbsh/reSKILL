@@ -55,7 +55,7 @@ Built-in extensions (each has an `ext.toml`; override in `[extension.<name>]`):
 | extension | claims / provides | key defaults |
 |:--|:--|:--|
 | `layout` | reflux shell seam + `nav`/`profile` entries; regions `left`/`center`/`right` | `notification_position = "floating"`, `login_dismiss = false` |
-| `channel` | `layout.left` sidebar; persisted conversations (`ChannelStore`); `llm.tools` + `llm.system_prompt` for `set_session_title` | `backend = "sqlite"`, `path = ".reskill/channels.sqlite3"`, `dsn = ""` |
+| `channel` | `layout.left` sidebar; persisted conversations (`ChannelStore`); `channel.store` query-provider point (built-in store is priority-1000 fallback); `llm.tools` + `llm.system_prompt` for `set_session_title` | `backend = "sqlite"`, `path = ".reskill/channels.sqlite3"`, `dsn = ""` |
 | `chat` | `/chat` page, composer island, uplinks `chat.send` / `chat.stop` / `disconnect` | — |
 | `auth` | `api.login` seam + login view; `mode = token \| static \| dev` | `[extension.auth]` |
 | `auth_sso` | reflux chain method from the handshake cookie; `context.metadata` — copies cookie to `access_token` only while `ctx.user` is set | `[extension.auth_sso]` (`api_url`, `verify_as`, `path`) |

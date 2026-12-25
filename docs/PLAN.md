@@ -177,6 +177,15 @@ Design principle recorded in `~/.hermes/wiki/ui-interaction-layering.md` §11 (r
 - [x] Added `docs/wait-ui.md` and `docs/wait-ui.zh-CN.md`: per-turn worker thread (the tool loop's thread, one default-executor slot in `_drive_async`), other-user isolation, 300 s runtime default (per-call override; `timeout=None` falls back, no infinite sentinel), timeout raises without withdrawing the live-only form, late submit never resumes the skill, `send_ui` stays in the LLM turn while a later island/declarative click runs direct business logic without a chat runtime or new LLM turn.
 - [x] Synced `docs/DESIGN*`, `docs/python-skills*`, `docs/PLAN*`, `README*`, `llms*`, and `src/reskill/skills/python.py` docstrings; async form references removed repo-wide. Verification: grep clean, full unittest suite green.
 
+## Channel query point and sidebar/store online — 2026-12-25
+
+- [x] Merged the useful parts of company-skills `wxd` (`028d91e`, `d56cbef`, `3ea2cb2`, `8de3cdd`) into the built-in `channel` extension: new `extensions/channel/contract.py` declares `channel.store` (`mode="first"`), the built-in SQLite/PostgreSQL store registers as a priority-1000 fallback, and a query extension registers its own provider at normal priority without copying sidebar/chat logic. The store is bound once at startup (`bind_store`) and `close()` runs on shutdown.
+- [x] Sidebar fast paths: built-in stores implement `has_messages` and `list_for_sidebar`; `_entries()` calls `list_for_sidebar` when present (never probes `_has_messages` per conversation; falls back to one `list()` for stores without it). Unselected empty drafts stay hidden instead of `wxd`'s accepted "show every empty draft" behavior.
+- [x] PostgreSQL built-in store now keeps one warm autocommit connection under a lock, uses bounded LRU/TTL caches for sidebar snapshots (30s, 64 users / 5000 rows) and messages (2s, 64 entries), merges append/rename/delete into single data-modifying CTE statements, and invalidates caches on local mutations. SQLite gets `has_messages`/`list_for_sidebar`/`close()`.
+- [x] Kept app-specific legacy-table conversion (`channel_pg` `blocks.py` / `LegacyPostgresChannelStore`) in company-skills `wxd`; with this built-in contract that branch can drop its copied `extensions/channel` and keep only `channel_pg`.
+- [x] Synced `docs/DESIGN*`, `llms*`, `src/reskill/channel.py` protocol docs; verified full suite 249 tests OK and startup binding (`SQLiteChannelStore` resolved); added tests for the provider override, sidebar batch query without per-row probes, SQLite fast paths, and PostgreSQL fake-psycopg warm connection/caches/invalidation.
+- [ ] Note: `wxd`'s old-table adapter has `pinned_at`/sidebar_sessions extras beyond the core `Channel` contract; they remain branch-local unless promoted later.
+
 ## Small-size header glyph — 2026-12-25
 
 - [x] `src/reskill/reskill.css`: the thinking/skill header glyph is `font-size: 1.15em` (~12.875px at the 0.7rem head) so the thinner 8-tooth gear keeps readable teeth and gaps; head height stays line-bound (`16.8px`), width still hugs the preview text.
