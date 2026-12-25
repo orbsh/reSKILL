@@ -191,4 +191,5 @@
 - [x] 队列：`Chat.queue` 缓存忙时发来的消息；当前轮到达终态（成功或失败）后才接上下一条；手动停止清空队列；工具调用间隙不把用户消息插进正在跑的轮次。状态显示 `已排队 N 条`。
 - [x] 视图生命周期文档拆分：通用 island/落点生命周期放进 reflux `docs/view-lifetime.md`；reSKILL `docs/wait-ui*.md` 保留 `SkillCtx` 契约并链接 reflux。
 - [x] 同步 `docs/DESIGN*`、`llms*`、PLAN 与 `tests/*`；修正 `tools/gate_live_model.py` 对紧凑 `● 就绪` 标记的过期状态行检查。
+- [x] footer 改成一行：复制在左，右侧 `rx-message-tail` 把实时停止方块和 `本内容由AI生成` 说明放在同一行；`gate_thinking` 18/18 验证两条中点同高、尾部贴右、复制贴左。
 - [x] 验证：完整单测 245 例通过；`tools/gate_thinking.py` 18/18（实时方块停止图标、AI 说明在气泡外、实时圆环/齿轮动画、客户端复制检查、输入框无停止），`gate_cards.py` 6/6，`gate_chat_error.py` 5/5，`gate_live_model.py` 5/5；reflux `gate_t6.py` 9/9（客户端复制动作）。
