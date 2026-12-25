@@ -91,6 +91,12 @@ class OrderSkills(Skill):
 
 ## 技能上下文：`self.ctx.send_ui` 和 `self.ctx.wait_ui`
 
+### 两种写法
+
+- `self.ctx.wait_ui(...)` 让技能体保持同步、线性：发出表单并返回提交值，校验、重试和后续调用都写在接下来的几行里。它会停住当前轮次直到提交或超时（默认 300 秒），表单只活在本轮。
+- `self.ctx.send_ui(...)` 是发送即返回：立即画出视图，技能继续执行并回到 LLM。如果视图要响应之后的点击，声明一个 `@island` 组件并在它的 `sink` 回调里处理；回调运行在聊天轮次之外，没有 `send_ui`/`wait_ui`，也不会回到 LLM。子进程技能的声明式 `form` 视图在提交时重新执行技能，而不是走 Python 回调。
+- 技能必须在同一次调用里拿到用户值继续往下走时用 `wait_ui`；UI 要活得比这一轮长、或者这一轮不能等时，用 `send_ui` 加 `@island` 回调。只有 `wait_ui` 会恢复同一次技能调用并把结果带回同一个 LLM 轮次。完整机制见 [wait-ui.zh-CN.md](wait-ui.zh-CN.md)。
+
 标记的方法通过 `self.ctx` 取得当前执行的 `SkillCtx`。它是属性，不是方法参数，所以每个方法签名保持干净，不需要层层传 `ctx`；也不会进入生成的 interface 和 tool schema：
 
 ```python

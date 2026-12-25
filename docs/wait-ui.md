@@ -4,6 +4,12 @@ English | [简体中文](wait-ui.zh-CN.md)
 
 This note records how a Python skill's forms and views meet a chat turn: where the waiting happens, what the timeout does, and why `send_ui` is a single delivery rather than a resumable loop. The authoring API lives in [`python-skills.md`](python-skills.md); the engine notes here explain the mechanics behind it.
 
+## The author's two shapes
+
+- `wait_ui` is synchronous control flow: send a form, receive the submitted values, then validate, retry or call the next service on the following lines. It costs the current turn waiting for the user, with a 300-second default deadline.
+- `send_ui` is fire-and-forget: it draws a view and returns, the skill keeps running and finishes its tool call. A view that needs to react to a click uses an `@island` component whose `sink` callback runs later as direct business logic; a subprocess skill's declarative `form` view re-runs the skill on submit. Neither callback path returns to the LLM.
+- Choose `wait_ui` when the same skill call needs the user's values to continue, and `send_ui` plus callbacks when the interaction should outlive the turn or the turn must not wait. Only `wait_ui` resumes the suspended skill call and carries its result into the same LLM turn.
+
 ## One turn, one thread, one process
 
 Python skills run in the reSKILL host process. The chat engine drives its synchronous tool loop in a per-turn worker thread: `LLMAgent._drive_async` starts a `threading.Thread` around `_run_loop_sync`, and `_tool_run_script` calls `execute_sync`, so the skill method runs on that thread. `wait_ui` does not start a process or another thread; it parks the turn's own thread on `concurrent.futures.Future.result(timeout)`.

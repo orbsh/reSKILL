@@ -91,6 +91,12 @@ Methods may be synchronous or asynchronous. Async methods are awaited by the run
 
 ## Skill context: `self.ctx.send_ui` and `self.ctx.wait_ui`
 
+### Choosing the shape
+
+- `self.ctx.wait_ui(...)` keeps the skill body synchronous and linear: it sends the form and returns the submitted values, so validation, retries and follow-up calls stay on the next lines. It parks the current turn until submit or timeout (default 300 s), and the form is live-only.
+- `self.ctx.send_ui(...)` is fire-and-forget: it draws a view immediately, the skill keeps running and returns to the LLM. If a view must react to a later click, declare an `@island` component and handle the click in its `sink` callback; the callback runs outside the chat turn, has no `send_ui`/`wait_ui`, and does not return to the LLM. A subprocess skill's declarative `form` view re-runs the skill on submit instead of a Python callback.
+- Use `wait_ui` when the skill must continue with the user's values in the same call; use `send_ui` with `@island` callbacks when the UI should outlive the turn or the turn must not wait. Only `wait_ui` resumes the same skill call and carries the result into the same LLM turn. The full mechanics are in [wait-ui.md](wait-ui.md).
+
 A marked method gets the per-execution `SkillCtx` through `self.ctx`; it is a property, not a method parameter, so every signature stays clean and no method has to thread `ctx` through. It is not part of the generated interface or tool schema:
 
 ```python

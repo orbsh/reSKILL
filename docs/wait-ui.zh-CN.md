@@ -4,6 +4,12 @@
 
 本文记录 Python 技能的视图和表单如何与一个聊天轮次相接：等待发生在哪里、超时做了什么，以及为什么 `send_ui` 是一次发送而不是可恢复的循环。面向技能作者的 API 在 [`python-skills.zh-CN.md`](python-skills.zh-CN.md)，这里记的是引擎机制。
 
+## 作者的两种写法
+
+- `wait_ui` 是同步控制流：发出表单、拿回提交值，然后在接下来的几行里校验、重试或调用下一个服务。代价是当前轮次要等用户，默认截止时间 300 秒。
+- `send_ui` 是发送即返回：画出视图就返回，技能继续执行并结束工具调用。需要响应点击的视图用 `@island` 组件，它的 `sink` 回调之后作为直接业务逻辑运行；子进程技能的声明式 `form` 视图在提交时重新执行技能。两条回调路径都不会回到 LLM。
+- 同一次技能调用需要用户值继续走时选 `wait_ui`；交互要活得比这一轮长、或者这一轮不能等时选 `send_ui` 加回调。只有 `wait_ui` 会恢复被挂起的技能调用并把结果带回同一个 LLM 轮次。
+
 ## 一轮、一线程、一进程
 
 Python 技能跑在 reSKILL 宿主进程里。聊天引擎在每轮专属的工作线程上驱动同步工具循环：`LLMAgent._drive_async` 启动一个包着 `_run_loop_sync` 的 `threading.Thread`，`_tool_run_script` 调 `execute_sync`，因此技能方法运行在这个线程上。`wait_ui` 不会新起进程，也不会新起线程；它只是把这一轮自己的线程停在 `concurrent.futures.Future.result(timeout)` 上。
