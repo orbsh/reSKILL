@@ -540,7 +540,7 @@ def composer(scope: Any, props: dict[str, Any]) -> Accrete:
             source=scope.ctx.slot / "status",
             id="composer-status",
         ),
-        head_pos={"h": "right", "v": "bottom"},
+        head_pos={"h": "left", "v": "bottom"},
         id="composer-row",
     )
 
