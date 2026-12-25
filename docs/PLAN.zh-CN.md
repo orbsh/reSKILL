@@ -176,3 +176,8 @@
 - [x] 移除异步等待孪生（连同助手与测试）；`wait_ui` 保持唯一表单 API，其 loop 线程报错指向同步方法。async 技能方法保留用于非阻塞 I/O，不能调用 `wait_ui`。
 - [x] 新增 `docs/wait-ui.md` 与 `docs/wait-ui.zh-CN.md`：每轮工作线程（即工具循环线程，`_drive_async` 空闲时还占一个默认执行器槽）、对其他用户的隔离、runtime 默认 300 秒（可逐次覆盖；`timeout=None` 回落默认，没有无限哨兵）、超时抛错但不撤回只活在本轮的表单、迟到提交不恢复技能、`send_ui` 仍在本轮 LLM 里，之后的 island/声明式点击直接跑业务逻辑，没有 chat runtime，也不开新 LLM 轮次。
 - [x] 同步 `docs/DESIGN*`、`docs/python-skills*`、`docs/PLAN*`、`README*`、`llms*` 与 `src/reskill/skills/python.py` docstring；全仓清除异步表单引用。验证：grep 干净，完整单测通过。
+
+## 小尺寸头部 glyph — 2026-12-25
+
+- [x] `src/reskill/reskill.css`：思考/技能头部 glyph 设为 `font-size: 1.15em`（0.7rem 头部下约 12.875px），让更细的 8 齿轮廓保留可读的齿和间隙；头部高度仍受行高约束（16.8px），宽度继续贴合预览文字。
+- [x] 在重建的 fluxen 36fcbde bundle 上验证：`tools/gate_thinking.py` 13/13，glyph `width=12.875px`，停止后 `animationName=none`，控制台零错误。

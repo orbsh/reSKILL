@@ -176,3 +176,8 @@ Design principle recorded in `~/.hermes/wiki/ui-interaction-layering.md` §11 (r
 - [x] Removed the async wait twin and its helper / test; `wait_ui` remains the one form API and its loop-thread error points at synchronous methods. Async skill methods stay for non-blocking I/O and cannot call `wait_ui`.
 - [x] Added `docs/wait-ui.md` and `docs/wait-ui.zh-CN.md`: per-turn worker thread (the tool loop's thread, one default-executor slot in `_drive_async`), other-user isolation, 300 s runtime default (per-call override; `timeout=None` falls back, no infinite sentinel), timeout raises without withdrawing the live-only form, late submit never resumes the skill, `send_ui` stays in the LLM turn while a later island/declarative click runs direct business logic without a chat runtime or new LLM turn.
 - [x] Synced `docs/DESIGN*`, `docs/python-skills*`, `docs/PLAN*`, `README*`, `llms*`, and `src/reskill/skills/python.py` docstrings; async form references removed repo-wide. Verification: grep clean, full unittest suite green.
+
+## Small-size header glyph — 2026-12-25
+
+- [x] `src/reskill/reskill.css`: the thinking/skill header glyph is `font-size: 1.15em` (~12.875px at the 0.7rem head) so the thinner 8-tooth gear keeps readable teeth and gaps; head height stays line-bound (`16.8px`), width still hugs the preview text.
+- [x] Verified against the rebuilt fluxen 36fcbde bundle: `tools/gate_thinking.py` 13/13, glyph `width=12.875px`, `animationName=none` after stop, no console errors.
