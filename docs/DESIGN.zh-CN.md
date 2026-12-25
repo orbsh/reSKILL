@@ -173,7 +173,7 @@ async def reply(ctx, chat, text):
 
 - agent 不知道 reflux，也不 import 任何 `reskill` 模块。
 - 事件到节点的映射在 `reskill/chat/`，不在 core。
-- 流式文本用 `patch` / `append` 追加；模型的思考（`ReasoningContentDeltaEvent`）和工具调用都是独立的 views 行——都画成小号灰字（失败调用保留 `danger`）——都不拼进 assistant 文本。思考是一行折叠：收起只显示最新一行（head 是同一份文本贴底裁出的一行窗口），点击 head 展开/收起全文；实时与历史用同一份数据源构造同一个 frame。
+- 流式文本用 `patch` / `append` 追加；模型的思考（`ReasoningContentDeltaEvent`）和工具调用都是独立的 views 行——都画成小号灰字（失败调用保留 `danger`）——都不拼进 assistant 文本。思考与技能输出是一行折叠卡片，头部贴合预览文字：fluxen `glyph` 图标（思考 ring/breathe、工具 gear/spin）加最新一行，没有展开箭头；图标只在 fluxen 文本的 `live` 状态期间播放，停止后仍保留可见；点击展开/收起全文，实时与历史用同一份数据源构造同一个 frame。
 - 停止请求取消当前 `asyncio.Task`，与 reflux 示例聊天页的单飞机制一致。
 - 消息列表是一个 `tiles`（变体 `chat`：`box ac-stretch gap scrolly`），所以它是可滚动、跟随尾部的流；行带 `selector` `user` 或 `assistant`，tiles 的两个 item 壳把发送方画成靠右的低彩度 primary 填充气泡、接收方画成靠左的中性描边盒。assistant 行内 views（思考、工具行、卡片、技能视图）画在答案文本上方，实时与历史一致：它们是通向答案的过程与交互。图片保住宽高比：商品卡片不写死高度，样式表对写了高度的图片也加 `object-fit: contain`。
 - 错误在聊天页显示为错误气泡，并保留可重试状态；未处理异常写结构化日志。

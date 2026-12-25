@@ -164,3 +164,9 @@ Design principle recorded in `~/.hermes/wiki/ui-interaction-layering.md` §11 (r
 - Commit reflux island changes separately; commit reSKILL documentation and implementation separately.
 - Do not move server routes into reSKILL until P4 acceptance.
 - Dry-run data migration scripts first, then run them against a copy.
+
+## Glyph probe heads — 2026-12-25
+
+- [x] Chat probe disclosures use fluxen's generated `glyph` node: thinking `ring/breathe`, skill `gear/spin`; preview texts set `live=True` (no tail glyph); cards hug their text and drop the trailing arrow. `reskill.css` pauses glyph animation while not live.
+- [x] `tools/gate_thinking.py` updated to scope the answer under `#messages` and assert the nested head row, ring glyph, no arrow, fitted width and 13/13 checks including "head glyph stops after the stream and stays visible". Unit suite `tests.test_chat`, `tests.test_layout`, `tests.test_settings_page` 30 OK.
+- [x] Settings `DERIVED` mirrors fluxen's `fade-in-out-color`; DESIGN and llms (en/zh) describe the glyph heads.

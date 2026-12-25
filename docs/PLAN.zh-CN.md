@@ -164,3 +164,9 @@
 - reflux 的 island 改动单独提交；reSKILL 的文档与实现分开提交。
 - 不把 server 路由搬入 reSKILL，直到 P4 验收。
 - 数据迁移脚本先 dry-run，再对副本执行。
+
+## 探针头部的 glyph — 2026-12-25
+
+- [x] 聊天探针折叠卡片改用 fluxen 生成的 `glyph` 节点：思考 `ring/breathe`、技能 `gear/spin`；预览文本设 `live=True`（不画尾标）；卡片贴合文字、去掉行尾箭头。`reskill.css` 在非 live 时暂停 glyph 动画。
+- [x] `tools/gate_thinking.py` 把答案选择器限定到 `#messages`，断言嵌套头部行、圆环 glyph、无箭头、贴合宽度，13/13 通过（含“停止后头部 glyph 停动画且仍可见”）。单测 `tests.test_chat`、`tests.test_layout`、`tests.test_settings_page` 共 30 个通过。
+- [x] 设置页 `DERIVED` 同步 fluxen 的 `fade-in-out-color`；DESIGN 与 llms（中英）描述 glyph 头部。
