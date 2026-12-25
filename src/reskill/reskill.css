@@ -19,7 +19,7 @@
         --rx-panel-radius: calc(var(--round) + 4px);
         /* Only the outermost background is coloured: the theme colour with its chroma scaled by a
            ratio (never a fixed subtraction), so a low-chroma theme keeps its tint. Upper layers
-           are paper: white / cream / kraft, selected by settings (`data-paper` on the mount). */
+           are paper: white or cream, selected by settings (`data-paper` on the mount). */
         --rx-shell-bg: oklch(from var(--primary) 0.89 calc(c * 0.55) h);
         --rx-paper: oklch(0.995 0 0);
         --rx-paper-card: oklch(0.965 0 0);
@@ -42,10 +42,6 @@
         --rx-paper-card: oklch(0.935 0.026 92);
     }
 
-    [data-paper="kraft"] {
-        --rx-paper: oklch(0.87 0.055 78);
-        --rx-paper-card: oklch(0.84 0.06 78);
-    }
 
     /* Navigation is plain text: no pill, no button shell; the active entry is the only one in the
        theme colour, and all entries are slightly bolder. */
@@ -165,16 +161,36 @@
     /* The LLM status marker is the composer frame's head; fluxen's `head_pos` attaches it to
        the top border (ADR 0097). Keep the marker's small inset and its own surface patch. */
     #composer-row > .frame-head {
-        margin-left: 12px;
+        margin-right: 12px;
     }
 
     #composer-status {
         padding: 0 4px;
-        background-color: var(--bg);
+        background-color: var(--rx-paper);
         border-radius: var(--input-round);
         line-height: 1.2;
         pointer-events: none;
         white-space: nowrap;
+    }
+
+    /* reSKILL's composer is an underline field, not a rounded box: one bottom line, no radius,
+       no fill; the status head sits at the bottom-right on the paper surface. */
+    #composer-row .input-box {
+        border: 0;
+        border-bottom: var(--border-width) var(--border-style) var(--border-color);
+        border-radius: 0;
+        background-color: transparent;
+    }
+
+    #composer-row .input-box:focus-within {
+        border: 0;
+        border-bottom: var(--border-width) solid var(--disabled);
+    }
+
+    /* The sketch skin draws its rough edge around the field host; the composer's underline is
+       already its edge, so drop the sketch layer for this field only. */
+    #composer-row .rough-host > svg.rough {
+        display: none;
     }
 
     .rx-swatch-paper {
@@ -197,12 +213,19 @@
         color: var(--error);
     }
 
-    /* The person's bubble is a low-chroma fill, not an accent border; the assistant keeps the
-       neutral outlined surface, so the two rows still read apart in either mode. */
-    .rx-message-user.primary {
-        background-color: color-mix(in oklab, var(--primary) 10%, var(--bg));
+    /* Message rows are plain text, not bubbles: no border, no fill, no shadow. The person's
+       words carry the theme colour; the assistant's keep the body ink. */
+    .rx-message-user.primary,
+    .rx-message-assistant {
+        background-color: transparent !important;
+        border-color: transparent !important;
+        box-shadow: none !important;
         --border-color: transparent;
-        --shadow-color: var(--ink);
+        --shadow-color: transparent;
+    }
+
+    .rx-message-user.primary {
+        color: var(--primary);
     }
 
     /* History rows are menu entries (Picker rows): the shared items shell is the menu chrome,

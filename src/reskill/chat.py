@@ -261,7 +261,7 @@ def _bubbles() -> list[Accrete]:
     """The two row shells of the conversation: the person's bubble and the answer's plain box."""
     return [
         h.frame(selector="user", variant="message-user", classes=["rx-message-user"]),
-        h.frame(selector="assistant", variant="message-assistant"),
+        h.frame(selector="assistant", variant="message-assistant", classes=["rx-message-assistant"]),
     ]
 
 
@@ -540,7 +540,7 @@ def composer(scope: Any, props: dict[str, Any]) -> Accrete:
             source=scope.ctx.slot / "status",
             id="composer-status",
         ),
-        head_pos={"h": "left", "v": "top"},
+        head_pos={"h": "right", "v": "bottom"},
         id="composer-row",
     )
 

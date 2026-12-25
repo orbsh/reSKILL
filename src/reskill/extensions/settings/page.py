@@ -230,8 +230,8 @@ PAPER_SLOT = "palettes.paper"
 # The paper style for every layer above the coloured outer background. These are app-level
 # choices, not core tokens: the value rides the page-options slot and the renderer mirrors it as
 # `data-paper` on the mount root, where reskill.css selects the paper surface.
-PAPERS = ("white", "cream", "kraft")
-PAPER_LABELS = {"white": "白色", "cream": "米白", "kraft": "牛皮纸黄"}
+PAPERS = ("white", "cream")
+PAPER_LABELS = {"white": "白色", "cream": "米白"}
 
 DEFAULTS: dict[str, Any] = {"sketch": False, "paper": "white"}  # tokens are not defaulted: unset means core's default
 
@@ -622,7 +622,7 @@ def page(ctx: Context, match) -> Accrete:
             "core.css 的 semantic 层：主题／排版／装饰／动效四块设置（主题十四个颜色角色（含外层画布），排版文字与留白，装饰边框、阴影与模糊，动效时长与缓动、frame 挂载闪烁时长与缓动）；颜色每个都是一块方片加可复制的 `oklch()` 字面量——"
             "悬浮展开 L／C／H 三根滑块；其余填数字（字号、行距、缩进、留白、圆角、边框宽、焦点环宽、阴影浓度、模糊、动效时长、frame 挂载闪烁时长）、线型、缓动曲线或字体栈。"
             "存的是 oklch 三元组 `L C H`（亮度 0–1、彩度 0–0.4、色相 0–360）。值一变本机立刻生效，同时上行到服务端记住（ADR 0001）。"
-            "背景颜色设置的是最外层画布；上层的卡片统一用纸色，纸色风格可选白色、米白或牛皮纸黄。",
+            "背景颜色设置的是最外层画布；上层的卡片统一用纸色，纸色风格可选白色或米白。",
             variant="muted",
         ),
         h.loom(
