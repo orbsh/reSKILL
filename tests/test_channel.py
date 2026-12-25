@@ -599,7 +599,15 @@ class TestChannelPage(unittest.TestCase):
         title = next(child for child in row["children"] if "channel-title" in child.get("attrs", {}).get("class", []))
         self.assertEqual(title["type"], "text")
         self.assertEqual(title["source"]["default"], "新对话")
-        actions = [child for child in row["children"] if "channel-action" in child.get("attrs", {}).get("class", [])]
+        actions = [
+            child
+            for child in next(
+                child
+                for child in row["children"]
+                if "channel-row-actions" in child.get("attrs", {}).get("class", [])
+            )["children"]
+            if "channel-action" in child.get("attrs", {}).get("class", [])
+        ]
         self.assertEqual(len(actions), 2)
         self.assertEqual([action["id"] for action in actions], [
             f"channel-rename-{first.session_id}",

@@ -241,6 +241,7 @@
         flex-direction: column;
         align-items: flex-start;
         align-self: flex-start;
+        flex: 0 0 auto;
         gap: 4px;
         max-width: 100%;
         min-width: 0;
@@ -251,6 +252,7 @@
         flex-direction: row;
         align-items: center;
         align-self: stretch;
+        flex: 0 0 auto;
         gap: 6px;
         min-width: 0;
     }
@@ -296,9 +298,10 @@
         color: var(--primary);
     }
 
-    /* History rows are menu entries (Picker rows): the shared items shell is the menu chrome,
-       the row content carries the title and the hover-revealed edit/delete landings. The action
-       space is always reserved (opacity, not display) so revealing it never shifts the title. */
+    /* History rows are menu entries (Picker rows): the row content carries the title and a
+       floating hover action group for edit/delete. The group is out of flow so hidden actions
+       reserve no width; the title keeps the full row until the pointer or keyboard focus reveals
+       the icons over its right edge. */
     #channel-switch {
         min-height: 0;
     }
@@ -319,6 +322,7 @@
 
     .channel-row {
         align-items: center;
+        position: relative;
     }
 
     #channel-switch .picker {
@@ -333,14 +337,23 @@
         white-space: nowrap;
     }
 
-    .channel-action {
+    .channel-row-actions {
+        position: absolute;
+        top: 50%;
+        right: 0;
+        translate: 0 -50%;
+        display: flex;
+        align-items: center;
+        gap: 4px;
         opacity: 0;
+        pointer-events: none;
         transition: opacity 120ms ease;
     }
 
-    .channel-row-shell:hover .channel-action,
-    .channel-row-shell:focus-within .channel-action {
+    .channel-row-shell:hover .channel-row-actions,
+    .channel-row-shell:focus-within .channel-row-actions {
         opacity: 1;
+        pointer-events: auto;
     }
 
     /* Row actions are bare icons; the button shell would claim standalone-action weight. */

@@ -225,23 +225,27 @@ def _row(
     return h.frame(
         h.text(mark, variant="muted"),
         h.text(title or "新对话", classes=["channel-title"]),
-        h.loom(
-            h.button("✎", classes=["channel-icon"]),
-            sink=lambda _value: _begin_edit(ctx, "rename", channel_id),
-            submit=["button"],
-            id=f"channel-rename-{channel_id}",
-            classes=["channel-action"],
-        ),
-        h.loom(
-            h.button("✕", classes=["channel-icon"]),
-            sink=lambda _value: _begin_edit(ctx, "delete", channel_id),
-            submit=["button"],
-            id=f"channel-delete-{channel_id}",
-            classes=["channel-action"],
+        h.frame(
+            h.loom(
+                h.button("✎", classes=["channel-icon"]),
+                sink=lambda _value: _begin_edit(ctx, "rename", channel_id),
+                submit=["button"],
+                id=f"channel-rename-{channel_id}",
+                classes=["channel-action"],
+            ),
+            h.loom(
+                h.button("✕", classes=["channel-icon"]),
+                sink=lambda _value: _begin_edit(ctx, "delete", channel_id),
+                submit=["button"],
+                id=f"channel-delete-{channel_id}",
+                classes=["channel-action"],
+            ),
+            horizontal=True,
+            classes=["channel-row-actions"],
         ),
         horizontal=True,
         id=row_id,
-        grid={"grid-template-columns": "16px minmax(0, 1fr) auto auto", "gap": "4px"},
+        grid={"grid-template-columns": "16px minmax(0, 1fr)", "gap": "4px"},
     )
 
 

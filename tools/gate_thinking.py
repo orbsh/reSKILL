@@ -103,7 +103,8 @@ def main() -> int:
                     " const composerStop = [...document.querySelectorAll('#composer-row button')].some(b => b.textContent.includes('停止'));"
                     " if (!row || !bubble || !footer || !note || !icon || !stop || !copy || !actions) return null;"
                     " const fr = footer.getBoundingClientRect(), sr = stop.getBoundingClientRect(),"
-                    "   nr = note.getBoundingClientRect(), cr = copy.getBoundingClientRect(), ar = actions.getBoundingClientRect();"
+                    "   nr = note.getBoundingClientRect(), cr = copy.getBoundingClientRect(), ar = actions.getBoundingClientRect(),"
+                    "   br = bubble.getBoundingClientRect();"
                     " const mid = r => (r.top + r.bottom) / 2;"
                     " const sameLine = Math.abs(mid(sr) - mid(nr)) <= 2;"
                     " const flow = Math.abs(ar.left - fr.left) <= 1 && cr.left >= fr.left - 1"
@@ -113,7 +114,8 @@ def main() -> int:
                     "   stopInBubble: !!stop.closest('.rx-message-assistant'),"
                     "   stopText: stop.textContent.trim(), stopId: stop.id,"
                     "   anim: getComputedStyle(icon).animationName, composerStop,"
-                    "   sameLine, flow, footerW: fr.width, actionsW: ar.width,"
+                    "   sameLine, flow, footerW: fr.width, actionsW: ar.width, footerH: fr.height,"
+                    "   bubbleFooterGap: fr.top - br.bottom,"
                     "   copyLeft: cr.left - fr.left, stopLeft: sr.left - fr.left,"
                     "   noteGap: nr.left - ar.right, noteRightGap: fr.right - nr.right};"
                     "})()"
@@ -132,7 +134,9 @@ def main() -> int:
                         and live["copyLeft"] < 4
                         and live["actionsW"] < 80
                         and live["noteRightGap"] > 20
-                        and live["footerW"] > 0,
+                        and live["footerW"] > 0
+                        and 0 <= live["bubbleFooterGap"] <= 8
+                        and live["footerH"] < 40,
                         repr(live),
                     )
                 )
