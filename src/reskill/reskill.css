@@ -301,8 +301,8 @@
     /* History rows are menu entries (Picker rows): the row content carries the title and a
        floating hover action group for edit/delete. The group is out of flow so hidden actions
        reserve no width; the title keeps the full row until the pointer or keyboard focus reveals
-       the icons over its right edge, on an opaque wash-backed block so the title never shows
-       through. Edit is green and delete is red. */
+       the two opaque button segments over its right edge (green edit, red delete), so the title
+       never shows through; the icon ink stays the muted colour. */
     #channel-switch {
         min-height: 0;
     }
@@ -345,13 +345,10 @@
         z-index: 1;
         translate: 0 -50%;
         display: flex;
-        align-items: center;
-        gap: 4px;
-        padding: 1px 2px;
+        align-items: stretch;
+        gap: 0;
         border-radius: calc(var(--round) * 0.4);
-        /* Opaque match for the picker's hover wash over the sidebar card, so the title under the
-           floating icons never shows through. */
-        background-color: color-mix(in oklab, var(--fg) 12%, var(--rx-paper-card));
+        overflow: hidden;
         opacity: 0;
         pointer-events: none;
         transition: opacity 120ms ease;
@@ -361,6 +358,20 @@
     .channel-row-shell:focus-within .channel-row-actions {
         opacity: 1;
         pointer-events: auto;
+    }
+
+    /* A segmented pair of solid button blocks over the title's right edge: the icon ink stays
+       the shared muted colour; edit takes a green ground and delete a red one. */
+    .channel-row-actions .channel-edit {
+        background-color: light-dark(oklch(0.88 0.10 145), oklch(0.36 0.08 145));
+    }
+
+    .channel-row-actions .channel-delete {
+        background-color: light-dark(oklch(0.88 0.10 25), oklch(0.36 0.08 25));
+    }
+
+    .channel-row-actions .channel-action .button {
+        padding: 3px 4px;
     }
 
     /* Row actions are bare icons; the button shell would claim standalone-action weight. */
@@ -376,28 +387,8 @@
 
     .channel-icon.button:hover,
     .channel-action .button:hover {
+        color: var(--fg);
         background: transparent;
-    }
-
-    .channel-edit .button {
-        color: light-dark(oklch(0.58 0.16 145), oklch(0.75 0.14 145));
-    }
-
-    .channel-delete .button {
-        color: var(--error);
-    }
-
-    .channel-edit .button:hover,
-    .channel-delete .button:hover {
-        filter: brightness(1.1);
-    }
-
-    .channel-edit .button:hover {
-        color: light-dark(oklch(0.58 0.16 145), oklch(0.75 0.14 145));
-    }
-
-    .channel-delete .button:hover {
-        color: var(--error);
     }
 
     /* Probe disclosures (thinking and skill output) are light cards, one line high when folded:
