@@ -186,7 +186,7 @@
 ## 聊天气泡/footer 空隙与侧栏浮动图标 — 2026-12-25
 
 - [x] 流式 assistant 行在气泡和 footer 之间预留了一大块固定空隙：`.rx-message-assistant-row` 与 `.rx-message-footer` 继承了 `.flex` 的 `flex: 1 0 auto`，在纵向消息列里会撑到视口高度（实测实时行 1274.7px、footer 1224.3px，气泡与 footer 内容间距有几百 px）。两个 frame 现在都设 `flex: 0 0 auto`；实时探针：行 73.5px、气泡 46.4px、footer 23.2px、间隙 4px。`tools/gate_thinking.py` 新增气泡-footer 间距（0–8px）与 footer 高度（<40px）断言；20/20 通过，全量 249 通过。
-- [x] 侧栏历史动作改为浮动、不占网格列：行网格为 `16px minmax(0, 1fr)`；编辑/删除 loom 放进不占流的 `.channel-row-actions` 组，贴右缘，默认 `opacity: 0; pointer-events: none`，在 `.channel-row-shell:hover` / `:focus-within` 时显示。组背景是不透明的 `color-mix(in oklab, var(--fg) 12%, var(--rx-paper-card))`（对齐 picker 悬停水波），标题不会透出来；编辑为绿色（`light-dark(oklch(0.58 0.16 145), oklch(0.75 0.14 145))`），删除为 `var(--error)` 红色。CDP 探针（dev 认证 + 种子行）：标题宽 184px（行宽 204px，无预留空白），动作组 `position: absolute` 宽 42.8px 且背景不透明，悬停 opacity 0→1、pointer-events none→auto，图标中心命中自己的 `<button>`，颜色 `oklch(0.58 0.16 145)` / `oklch(0.63 0.19 23.03)`，移出后 opacity 回 0 且无占位。`tests/test_channel.py` 按动作组更新。
+- [x] 侧栏历史动作改为浮动、不占网格列：行网格为 `16px minmax(0, 1fr)`；编辑/删除 loom 放进不占流的 `.channel-row-actions` 组，贴右缘，默认 `opacity: 0; pointer-events: none`，在 `.channel-row-shell:hover` / `:focus-within` 时显示。两个动作 loom 在标题右缘形成两段不透明按钮块（编辑绿底 `light-dark(oklch(0.88 0.10 145), oklch(0.36 0.08 145))`、删除红底 `light-dark(oklch(0.88 0.10 25), oklch(0.36 0.08 25))`），图标仍是原来的 muted 色，标题不会透出来。CDP 探针（dev 认证 + 种子行）：标题宽 184px（行宽 204px，无预留空白），动作组 `position: absolute` 宽 42.8px、分成两块 21.4px 不透明绿/红底段，两图标颜色均为 `oklab(0.53775 ...)`（muted），悬停 opacity 0→1、pointer-events none→auto，图标中心命中自己的 `<button>`，移出后 opacity 回 0 且无占位。`tests/test_channel.py` 按动作组更新。
 
 ## Footer 动作靠左与侧栏行宽度 — 2026-12-25
 
