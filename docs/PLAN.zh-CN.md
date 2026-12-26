@@ -77,7 +77,7 @@
 - [x] Python 技能阻塞表单：`ctx.wait_ui()` 发出表单，tool 线程停在 future 上，提交后带 values 恢复
 - [x] Python 技能 UI 投递：`ctx.send_ui()` 把视图发到 assistant 行；返回值保持为 LLM 数据
 - [x] 表格行 — 2026-12-12：`ctx.show_table(fields, rows, title=)`（`reskill/skills/runtime.py`）画一个 `tiles`，children 就是行，并在消息信封里记 `{"kind": "table", "fields", "rows"}`，历史据此重建节点（`reskill/cards.py`）。fluxen 同一天改成 `tiles` 没有 source 时把 children 当条目画（`fluxen/docs/data-areas.md`，`3cf325e`），所以卡片保留字段轨道（`fields[].width`）、表头和单元格投影；之后加上槽，同一张卡片就变成动态表格。列可以是 `{key, title, width, align}`。示例：`examples/demo/skills/report`；`tools/gate_cards.py`（6 项检查）在浏览器里画出它
-- [x] 图表 — 2026-12-12：`ctx.show_chart(spec, title=)` 画 fluxen 的 `addon` 模块（`/static/vendor/g2chart/index.js`，ADR 0051/0053/0056），数据是 G2 spec（宿主用 CBOR 编码），并记 `{"kind": "chart", "spec"}`；上面的门看到了画出来的 `canvas`，所以模块加载与 spec 路径都被证明
+- [x] 图表 — 2026-12-12：`ctx.show_chart(spec, title=)` 画 fluxen 的 `addon` 模块（`/static/vendor/g2chart/index.js`，ADR 0051/0053/0056），数据是 G2 spec（宿主用 acc 编码），并记 `{"kind": "chart", "spec"}`；上面的门看到了画出来的 `canvas`，所以模块加载与 spec 路径都被证明
 - [x] 图片节点 — 2026-12-12：`ctx.show_image(src, alt=, height=)`（`reskill/skills/runtime.py`）画 `h.image` 并记 `{"kind": "image", "src", "alt"}`；历史重建它。`tools/gate_cards.py` 看到 `img`
 - [x] 旧 block → 卡片迁移器 — 2026-12-15：`reskill/migrate.py` 把旧 `session_message_blocks` / `session_messages.blocks` 行（表格、ECharts 或 G2 图表、图片、表单）转成目标 channel store 的 `views` 信封里的卡片数据，保留每个会话的 id 与标题；无法转换的 block 记进失败清单（消息、序号、kind、原因），该消息文本保持完整。`tests/test_migration.py` 覆盖四类旧 block、失败降级、dry-run 与迁移（8 例）
 - [x] 历史消息只读渲染

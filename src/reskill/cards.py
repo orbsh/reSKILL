@@ -4,7 +4,7 @@ A card is data — `{"kind": "table", "fields": [...], "rows": [...]}` — and `
 from it. History stores the data and redraws with the running build, the same rule tool rows follow:
 a UI change never needs a migration.
 
-A chart's data is the g2chart spec; the addon's host encodes it as CBOR before the module sees it, so
+A chart's data is the g2chart spec; the addon's host encodes it as acc before the module sees it, so
 the card carries the plain mapping.
 """
 

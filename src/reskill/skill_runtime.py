@@ -204,7 +204,7 @@ class ChatSkillRuntime:
         return self.show_card(card)
 
     def show_chart(self, spec: dict[str, Any], *, title: str = "", height: str = "260px") -> Any:
-        """Draw a g2chart and keep it: the spec is the data (the host CBOR-encodes it for the module)."""
+        """Draw a g2chart and keep it: the spec is the data (the host encodes it as acc for the module)."""
         return self.show_card(
             {"kind": "chart", "title": str(title or ""), "spec": dict(spec or {}), "height": str(height)}
         )
