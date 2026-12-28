@@ -537,6 +537,7 @@
     .channel-row {
         align-items: center;
         position: relative;
+        padding-right: 3px;
     }
 
     #channel-switch .picker {
@@ -653,7 +654,7 @@
         min-width: 10.5rem;
         padding: 3px;
         margin-top: 4px;
-        margin-right: 12px;
+        margin-right: 9px;
     }
 
     #channel-switch .channel-menu > .body > * {

@@ -249,6 +249,6 @@ assistant 消息面上的两个内置扩展；均已落地。
 ## SVG 图标、kebab 菜单与页脚尺寸 — 2026-12-28
 
 - [x] `src/reskill/icons.py` 用 fluxen 既有 `h.svg` + `h.path` 自绘内联 SVG 图标（16px 方框，`stroke: currentColor`，`.rx-icon .path` 规则）；不改 fluxen，动作按钮不再用 emoji/文字符号。channel 的 kebab / plus / check / close、rank 的赞/踩 / 评论 / 关闭、chat 的复制 / 停止都改用这些图标。
-- [x] kebab 菜单弹层更紧凑并向内收：body `min-width: 10.5rem`、`padding: 3px`、无 gap，菜单项 `3px 8px`、`0.85em/1.25`，`margin-top: 4px; margin-right: 12px`（实测 168 × 52px，距侧栏右边 24px，距触发器下方 4px）。菜单文字保持原样。
+- [x] kebab 菜单弹层更紧凑并向内收：body `min-width: 10.5rem`、`padding: 3px`、无 gap，菜单项 `3px 8px`、`0.85em/1.25`，`margin-top: 4px; margin-right: 9px`（实测 168 × 52px，右边缘距侧栏右边 24px，距触发器下方 4px）；行加 `padding-right: 3px`，使 24px 悬停圆的右间距（3px）与上下间距（约 3.2px）一致。菜单文字保持原样。
 - [x] 页脚不再把 rank 控件撑到中间：fluxen `.flex` 默认 `flex: 1 0 auto`，所以 `.rx-message-footer-left`、`.rx-message-footer-right`、`.rx-rank` 改为 `flex: 0 0 auto`；已保存评论排在按钮组之前，使 24px 图标按钮始终贴在页脚右边缘（2px 内），评论再长也不漂移。rank 按钮是 24px 圆形悬停目标，评论按钮仅图标。
-- [x] 验证：reSKILL 264 单测通过；`tools/gate_extensions.py` 28/28 通过（新增 SVG 图标、紧凑菜单、评论前后右对齐检查）；`tools/gate_thinking.py` 20/20 通过（停止/复制图标选择器已更新）。
+- [x] 验证：reSKILL 264 单测通过；`tools/gate_extensions.py` 29/29 通过（新增 SVG 图标、kebab 间距/紧凑菜单、评论前后右对齐检查）；`tools/gate_thinking.py` 20/20 通过（停止/复制图标选择器已更新）。

@@ -462,6 +462,25 @@ def main() -> int:
                         str(kebab_hover),
                     )
                 )
+                kebab_spacing = cdp.eval(
+                    "(() => {"
+                    " const b = document.querySelector('#channel-switch .channel-menu-button');"
+                    " const row = b && b.closest('.channel-row');"
+                    " if (!b || !row) return null;"
+                    " const br = b.getBoundingClientRect(), rr = row.getBoundingClientRect();"
+                    " return { right: rr.right - br.right, top: br.top - rr.top,"
+                    "   bottom: rr.bottom - br.bottom };"
+                    "})()"
+                )
+                checks.append(
+                    (
+                        "the kebab circle's right gap matches its top and bottom gaps",
+                        bool(kebab_spacing)
+                        and abs(kebab_spacing["right"] - kebab_spacing["top"]) <= 1
+                        and abs(kebab_spacing["right"] - kebab_spacing["bottom"]) <= 1,
+                        str(kebab_spacing),
+                    )
+                )
                 cdp.click_js("document.querySelector('#channel-switch .channel-menu-button')")
                 menu_open = wait_for(
                     lambda: bool(
