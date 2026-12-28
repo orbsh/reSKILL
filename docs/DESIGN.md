@@ -49,6 +49,7 @@ The core is already decoupled from FastAPI: `engine/`, `ext/`, `session.py`, and
 | Settings | `reskill/extensions/settings/` (built-in) | Page-options editor for core.css tokens; throttled persistence |
 | Rank | `reskill/extensions/rank/` (built-in) | Feedback on stored assistant messages: footer island with vote toggle and comment editor; pluggable `RankStore` (`rank.store`; SQLite fallback) with `ChannelMessage.meta` fast path |
 | Suggest | `reskill/extensions/suggest/` (built-in) | Next-step candidate replies (0-3) from the model as a picker above the composer field box (fluxen ADR 0107 Tab/Enter/click; the box's internal prefix stays free for uploads/references); ephemeral connection memory, no store |
+| Jobs | `reskill/extensions/jobs/` (built-in) | Background jobs: durable SQLite store, asyncio runner, `start_job`/`list_jobs`/`cancel_job` LLM tools, `/jobs` kanban grouped by status |
 | Auth | `reskill/extensions/auth/` (built-in) | the modern mode: reflux login seam, credential form, token verification |
 | SSO | `reskill/extensions/auth_sso/` (built-in) | the traditional mode: the cookie an embedding site set, read at the handshake |
 | Chat | `reskill/extensions/chat/` (built-in) | Session page, islands, and adaptation of agent events to slots |

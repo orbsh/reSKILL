@@ -829,4 +829,68 @@
     .rx-skill > .frame-body {
         margin-top: 4px;
     }
+
+    .rx-jobs-page {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-height: 100%;
+    }
+
+    .rx-job-create {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 8px;
+    }
+
+    .rx-job-create textarea {
+        min-width: min(24rem, 100%);
+    }
+
+    .rx-jobs-board {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        overflow-x: auto;
+        padding-bottom: 4px;
+    }
+
+    .rx-jobs-column {
+        display: flex;
+        flex: 1 1 0;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 180px;
+        padding: 8px;
+        background: var(--bg);
+        border: 1px solid var(--border-color);
+        border-radius: var(--round);
+    }
+
+    .rx-job-card {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 8px;
+        background: var(--bg);
+        border: 1px solid var(--border-color);
+        border-radius: var(--round);
+    }
+
+    .rx-job-title {
+        font-weight: 600;
+    }
+
+    .rx-job-summary {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        max-height: 8em;
+        overflow: hidden;
+    }
+
+    .rx-job-actions {
+        display: flex;
+        gap: 6px;
+    }
 }

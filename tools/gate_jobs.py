@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Jobs gate — `/jobs` kanban in a real browser.
+
+    python3 tools/gate_jobs.py
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "src"))
+sys.path.insert(0, str(REPO))
+
+from reflux.testing.cdp import console_errors, open_page, report  # noqa: E402
+
+from reskill.app import build_app  # noqa: E402
+from reskill.core.config import settings as core_settings  # noqa: E402
+from reskill.extensions.jobs.store import SQLiteJobStore  # noqa: E402
+
+
+def wait_for(predicate, timeout: float = 6.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.05)
+    return predicate()
+
+
+def main() -> int:
+    checks: list[tuple[str, bool, str]] = []
+    home = os.getcwd()
+    with tempfile.TemporaryDirectory() as where:
+        os.chdir(where)
+        try:
+            core_settings.auth.mode = "dev"
+            settings = core_settings.model_copy(deep=True)
+            settings.extensions.enabled = ["auth", "layout", "chat", "channel", "skills_tree", "jobs"]
+            settings.extension = dict(settings.extension or {})
+            settings.extension["auth"] = {"mode": "dev"}
+            database = str((Path(where) / ".reskill/jobs.sqlite3").resolve())
+            settings.extension["jobs"] = {"database": database, "poll_interval": 0.05}
+            app = build_app(settings=settings)
+            runner = sys.modules.get("reflux_ext_jobs.runner")
+            if runner is not None:
+                async def fake(job, hooks):
+                    return f"done:{job.title}"
+                runner.run_agent_job = fake
+
+            seeded = SQLiteJobStore(database)
+            done = seeded.enqueue("已完成任务", "做完了", owner="local-user")
+            claimed = seeded.claim()
+            assert claimed is not None
+            seeded.complete(claimed.id, "完成了")
+            failed = seeded.enqueue("失败任务", "出错", owner="local-user", max_attempts=1)
+            claimed = seeded.claim()
+            assert claimed is not None
+            seeded.fail(claimed.id, "出错了")
+            seeded.close()
+
+            with open_page(app=app, path="/jobs", settle=0.8) as (cdp, _base):
+                drawn = wait_for(lambda: "任务看板" in (cdp.eval("document.body.innerText") or ""))
+                checks.append(("the jobs page draws", bool(drawn), ""))
+                columns = cdp.eval(
+                    "['queued','running','done','failed']"
+                    ".filter(s => document.getElementById('jobs-column-' + s)).length"
+                ) or 0
+                checks.append(("four status columns exist", columns == 4, f"columns={columns}"))
+                text = cdp.eval("document.body.innerText") or ""
+                checks.append(
+                    (
+                        "seeded jobs show on the board",
+                        "已完成任务" in text and "失败任务" in text,
+                        "",
+                    )
+                )
+                has_form = cdp.eval(
+                    "!!(document.getElementById('job-create') "
+                    "&& document.querySelector('#job-create input') "
+                    "&& document.querySelector('#job-create textarea'))"
+                )
+                checks.append(("the create form has title and prompt", bool(has_form), ""))
+
+                cdp.eval(
+                    "(() => {"
+                    " const input = document.querySelector('#job-create input');"
+                    " const area = document.querySelector('#job-create textarea');"
+                    " input.value = '新任务'; input.dispatchEvent(new Event('input', {bubbles: true}));"
+                    " area.value = '请执行'; area.dispatchEvent(new Event('input', {bubbles: true}));"
+                    " return true;"
+                    "})()"
+                )
+                cdp.click_js(
+                    "[...document.querySelectorAll('#job-create button')]"
+                    ".find(b => b.textContent.trim() === '创建任务')"
+                )
+                landed = wait_for(lambda: "新任务" in (cdp.eval("document.body.innerText") or ""))
+                checks.append(("creating a job shows its card", bool(landed), ""))
+                checks.append(("the page logs no console errors", not console_errors(cdp), ""))
+        finally:
+            os.chdir(home)
+    return report(checks, gate="JOBS GATE")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

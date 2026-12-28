@@ -2,7 +2,7 @@
 
 [English](0010-jobs-plugin.md) | 简体中文
 
-- 状态：Accepted（2026-12-28）；实现待办见 `docs/PLAN.md`
+- 状态：Accepted（2026-12-28）；2026-12-28 已落地
 - 范围：内置 `jobs` 扩展、SQLite 存储、`/jobs` 看板页、`llm.tools` / `llm.system_prompt` 接入和无连接 agent runner
 
 ## 背景

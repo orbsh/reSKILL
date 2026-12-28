@@ -2,7 +2,7 @@
 
 English | [简体中文](0010-jobs-plugin.zh-CN.md)
 
-- Status: Accepted (2026-12-28); implementation pending in `docs/PLAN.md`
+- Status: Accepted (2026-12-28); landed 2026-12-28
 - Scope: the built-in `jobs` extension, its SQLite store, the `/jobs` board page, `llm.tools` / `llm.system_prompt` integration, and the headless agent runner
 
 ## Context

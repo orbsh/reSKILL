@@ -288,12 +288,12 @@ assistant 消息面上的两个内置扩展；均已落地。
 
 设计见 ADR 0010。一个内置 `jobs` 扩展，一个 `job` 实体；看板是 job 状态的视图。
 
-- [ ] 内置 `jobs` 扩展：单一 `job` 实体与状态生命周期（`queued/running/done/failed/cancelled`），SQLite `.reskill/jobs.sqlite3`，`api.app.startup` / `shutdown` 启动 runner，支持原子认领、启动恢复、重试与取消，`[extension.jobs]` 配置（`database`、`concurrency`、`max_attempts`）——见 ADR 0010。
-- [ ] 复用现有循环接入 LLM：`llm.tools` 提供 `start_job` / `list_jobs` / `cancel_job`，从 `agent.context` 捕获 `owner` 和 `session_id`；handler 只入队并立即返回；可选 `llm.system_prompt` 策略片段；引擎不改。
-- [ ] 无连接执行：runner 用 `ReskillModel.reply` 和 `AgentContext(user_id=owner, session_id="job:<id>")` 执行 `agent` kind，结果或错误写回 job；不写聊天消息；依赖连接凭据的 skill 和 `send_ui`/`wait_ui` 不在第一版范围。
-- [ ] `/jobs` 看板页与导航区域：按状态列（`queued/running/done/failed`）展示 job，支持创建、取消、重试和查看结果；不建 task 表、不设独立列实体或手工排序，第一版不拖拽。
-- [ ] 测试：store 入队/认领/重试/取消/重启恢复/handler 失败；`llm.tools` 与 `llm.system_prompt`；页面节点形状；浏览器门 `tools/gate_jobs.py`。
-- [ ] 文档同步：`docs/DESIGN{,.zh-CN}.md`、`README{,.zh-CN}.md`、`llms{,.zh-CN}.md`，落地后更新 ADR 0010 状态。
+- [x] 内置 `jobs` 扩展：单一 `job` 实体与状态生命周期（`queued/running/done/failed/cancelled`），SQLite `.reskill/jobs.sqlite3`，`api.app.startup` / `shutdown` 启动 runner，支持原子认领、启动恢复、重试与取消，`[extension.jobs]` 配置（`database`、`concurrency`、`max_attempts`、`poll_interval`）——见 ADR 0010。
+- [x] 复用现有循环接入 LLM：`llm.tools` 提供 `start_job` / `list_jobs` / `cancel_job`，从 `agent.context` 捕获 `owner` 和 `session_id`；handler 只入队并立即返回；可选 `llm.system_prompt` 策略片段；引擎不改。
+- [x] 无连接执行：runner 用 `ReskillModel.reply` 和 `AgentContext(user_id=owner, session_id="job:<id>")` 执行 `agent` kind，结果或错误写回 job；不写聊天消息；依赖连接凭据的 skill 和 `send_ui`/`wait_ui` 不在第一版范围。
+- [x] `/jobs` 看板页与导航区域：按状态列（`queued/running/done/failed`）展示 job，支持创建、取消、重试和查看结果；不建 task 表、不设独立列实体或手工排序，第一版不拖拽。
+- [x] 测试：store 入队/认领/重试/取消/重启恢复/handler 失败；`llm.tools` 与 `llm.system_prompt`；页面节点形状；浏览器门 `tools/gate_jobs.py`（6/6）。
+- [x] 文档同步：`docs/DESIGN{,.zh-CN}.md`、`README{,.zh-CN}.md`、`llms{,.zh-CN}.md`，落地后更新 ADR 0010 状态。
 
 ## 用户生成的 skill：个人层与存储抽象 — 2026-12-28
 

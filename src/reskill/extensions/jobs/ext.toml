@@ -1,0 +1,10 @@
+name = "jobs"
+namespace = "jobs"
+api = 1
+entry = "extension.py"
+
+[setting]
+database = ".reskill/jobs.sqlite3"
+concurrency = 4
+max_attempts = 2
+poll_interval = 0.5
