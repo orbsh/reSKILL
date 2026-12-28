@@ -295,18 +295,8 @@
         padding: 0 2px;
     }
 
-    /* A picker row's hover/selected wash is a full-row surface; every picker in the product
-       (unfolded rows and folded popup rows alike) gets the configured corner radius instead of
-       a square stripe. */
-    .picker-row > * {
-        border-radius: var(--round);
-    }
-
-    .picker .selected,
-    .picker-pop .selected {
-        border-radius: var(--round);
-    }
-
+    /* A picker row's hover/selected wash is a full-row surface; fluxen's picker defaults carry
+       the configured corner radius, and the active row marks the `.picker-row` wrapper. */
     .rx-swatch-paper {
         background-color: var(--rx-paper);
     }
@@ -513,20 +503,15 @@
         cursor: pointer;
     }
 
-    #composer-row .rx-suggest-picker .picker-row > * {
-        border-radius: var(--input-round);
-    }
-
-    /* Only the chip's own border marks the active row: fluxen's picker paints `.active` on the
-       inner row node (wash + inset ring), which would double-highlight inside the chip. */
-    #composer-row .rx-suggest-picker .picker-row > *,
-    #composer-row .rx-suggest-picker .picker-row > .active,
+    /* The chip owns the outer surface: fluxen's inner row hover wash is cleared here so the chip
+       only shows its own frosted background; the active state lives on `.picker-row` itself and
+       highlights its outer border. */
     #composer-row .rx-suggest-picker .picker-row > *:hover {
         background-color: transparent;
         box-shadow: none;
     }
 
-    #composer-row .rx-suggest-picker .picker-row:has(.active) {
+    #composer-row .rx-suggest-picker .picker-row.active {
         border-color: var(--primary);
     }
 
@@ -609,23 +594,6 @@
         padding-right: 3px;
     }
 
-    /* The rename form puts its input and check button in one loom cell; without these the input's
-       intrinsic width overflows the cell and squeezes the check button to zero beside the close
-       button. */
-    #channel-switch .channel-row > .case {
-        min-width: 0;
-    }
-
-    #channel-switch .channel-row .case input[type="text"] {
-        flex: 1 1 0;
-        width: 0;
-        min-width: 0;
-    }
-
-    #channel-switch .channel-row .channel-icon.button {
-        flex: 0 0 24px;
-    }
-
     #channel-switch .picker {
         width: 100%;
         max-width: 100%;
@@ -650,24 +618,6 @@
 
     #channel-switch .channel-row-actions {
         border-radius: 0 var(--round) var(--round) 0;
-    }
-
-    /* A text node renders its markdown inside `.text-block > p`; the ellipsis must live on that
-       line box too, or the outer overflow clips the paragraph abruptly with no `…`. */
-    .channel-title,
-    .channel-title .text-block,
-    .channel-title p,
-    .rx-rank-comment,
-    .rx-rank-comment .text-block,
-    .rx-rank-comment p {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .channel-title {
-        max-width: 100%;
     }
 
     #channel-switch .channel-menu {

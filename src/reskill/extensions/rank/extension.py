@@ -117,7 +117,11 @@ def register(api) -> None:
             # right edge instead of drifting toward the middle when a comment is long.
             if not editing and comment:
                 controls.append(
-                    h.text(comment, variant="muted", classes=["text-sm", "rx-rank-comment"])
+                    h.text(
+                        comment,
+                        variant="muted",
+                        classes=["text-sm", "rx-rank-comment", "truncate"],
+                    )
                 )
             controls.extend(
                 [

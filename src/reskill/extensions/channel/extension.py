@@ -253,7 +253,7 @@ def _row(
         )
 
     return h.frame(
-        h.text(title or "新对话", classes=["channel-title"]),
+        h.text(title or "新对话", classes=["channel-title", "truncate"]),
         _row_menu(ctx, channel_id),
         horizontal=True,
         classes=["is-selected"] if selected else None,

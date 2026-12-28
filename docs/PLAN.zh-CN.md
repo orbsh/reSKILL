@@ -264,3 +264,10 @@ assistant 消息面上的两个内置扩展；均已落地。
 - [x] 输入区改为浮在消息列表上方，不再独占一行：`chat.py` 给消息/输入的外层 frame 加 `rx-chat-main` 类，grid 只留一行 `minmax(0, 1fr)`；`#messages` 和 `#composer-row` 同处一格，输入区贴底、`padding: 0 18px 14px`、背景透明且 `pointer-events: none`，`#messages` 加底部内距（无建议 `72px`，有建议行时 `122px`）让最后一条消息能滚到输入区上方。输入框和建议芯片恢复 `pointer-events: auto`，空隙可穿透点击，透过空隙能看到下面的消息。
 - [x] 输入框和建议共用毛玻璃表面：`#composer-row` 定义 `--rx-composer-surface: color-mix(in oklab, var(--bg) 86%, transparent)` 与 `--rx-composer-blur: blur(16px) saturate(1.15)`，同时用于 `.rx-composer-field` 和 `.rx-suggest-picker .picker-row`，并统一 `--border-width/style/color` 边框、`--input-round` 圆角和阴影（建议不再是 `--surface`/`--line` 的胶囊样式）。选中的候选保持背景不变，只高亮最外层芯片边框（`border-color: var(--primary)`）；fluxen 内部 `.active` 的底色/内描边以及内部 hover 底色已重置为透明/`box-shadow: none`。
 - [x] 验证：reSKILL 264 单测通过；`tools/gate_extensions.py` 36/36 通过（新增建议/输入表面一致性、全高叠放与空隙穿透、仅外层边框高亮且内部无高亮检查）。
+
+## 组件层下沉（fluxen 87f6f45）— 2026-12-28
+
+- [x] loom/字段收缩下沉：删掉 `#channel-switch .channel-row > .case`、`.case input[type="text"]` 与 `.channel-icon.button { flex: 0 0 24px }`；fluxen 现在给 `:where(.case)` 加 `min-width: 0`，直接字段子节点加 `flex: 1 1 0; width: 0; min-width: 0`，直接 loom 按钮加 `flex: 0 0 auto`（ADR 0105 已修订）。重命名行实测仍是输入框 145px、确认/关闭按钮 24px。
+- [x] picker 行状态/圆角下沉：fluxen 把 `.active` 放到 `.picker-row` 包装层，并用 `--round` 给 hover/selected/行子节点加圆角；删掉 `.picker-row > *`、`.picker .selected, .picker-pop .selected` 圆角覆盖和 `:has(.active)` 选择器。产品用 `#composer-row .rx-suggest-picker .picker-row.active { border-color: var(--primary) }`；只保留内部 hover 洗色的清零，让芯片表面自己控制 hover。
+- [x] 文本截断 trait：频道标题与 rank 评论改用 `classes=[..., "truncate"]`；从 `reskill.css` 删掉 `.channel-title/.rx-rank-comment` + `.text-block`/`p` 的省略号规则。由 fluxen 的 `.text.truncate` 处理 markdown 行盒。
+- [x] 验证：reSKILL 264 单测、`tools/gate_extensions.py` 36/36、`tools/gate_thinking.py` 20/20、reflux 725 例通过；fluxen `cargo test -p ui-core` 通过，本地 reflux vendor 已装 `87f6f45`。（`tools/gate_settings.py` 有一个无关的既有计数偏差：16 个颜色字段 / 18 个 picker，对应它期望的 15/16。）

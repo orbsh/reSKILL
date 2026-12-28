@@ -340,18 +340,18 @@ def main() -> int:
                 press(cdp, "Tab", "Tab", 9)
                 time.sleep(0.15)
                 active = cdp.eval(
-                    "(document.querySelector('.rx-suggest-picker .picker-row:has(.active)')"
+                    "(document.querySelector('.rx-suggest-picker .picker-row.active')"
                     " || {}).textContent"
                 )
                 checks.append(("Tab marks the first candidate row", active == "好的，谢谢", str(active)))
                 highlight = cdp.eval(
                     "(() => {"
                     " const rows = [...document.querySelectorAll('.rx-suggest-picker .picker-row')];"
-                    " const on = rows.find(r => r.querySelector('.active'));"
-                    " const off = rows.find(r => !r.querySelector('.active'));"
+                    " const on = rows.find(r => r.classList.contains('active'));"
+                    " const off = rows.find(r => !r.classList.contains('active'));"
                     " if (!on || !off) return null;"
                     " const a = getComputedStyle(on), b = getComputedStyle(off);"
-                    " const inner = on.querySelector('.active');"
+                    " const inner = on.firstElementChild;"
                     " const innerStyle = inner ? getComputedStyle(inner) : null;"
                     " return { activeBorder: a.borderTopColor, normalBorder: b.borderTopColor,"
                     "   activeWidth: a.borderTopWidth, activeBg: a.backgroundColor,"
@@ -375,7 +375,7 @@ def main() -> int:
                 press(cdp, "Tab", "Tab", 9)
                 time.sleep(0.15)
                 active = cdp.eval(
-                    "(document.querySelector('.rx-suggest-picker .picker-row:has(.active)')"
+                    "(document.querySelector('.rx-suggest-picker .picker-row.active')"
                     " || {}).textContent"
                 )
                 checks.append(
