@@ -173,9 +173,7 @@ def register(api) -> None:
                         submit=["button"],
                     )
                 )
-            node = h.frame(
-                *controls, horizontal=True, classes=["rx-rank", "nogrow"]
-            )
+            node = h.frame(*controls, horizontal=True, classes=["rx-rank"])
             return ctx.name_landings(node, path="layout")
 
         slot.view(render)

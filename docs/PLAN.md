@@ -272,9 +272,8 @@ Two built-in extensions over the assistant message surface; both landed.
 - [x] Text truncation trait: channel titles and rank comments now carry `classes=[..., "truncate"]`; removed the `.channel-title/.rx-rank-comment` + `.text-block`/`p` ellipsis block from `reskill.css`. Fluxen's `.text.truncate` handles the markdown line box.
 - [x] Verification: reSKILL 264 unit tests, `tools/gate_extensions.py` 36/36, `tools/gate_thinking.py` 20/20, `tools/gate_settings.py` 6/6, reflux 725 tests pass; fluxen `cargo test -p ui-core` passes and local reflux vendor is at `47d0b1e`. `gate_settings.py` now derives expected counts from `settings_page.TOKENS` (32 tokens, 16 colour fields + 2 folded pickers = 18 pickers) instead of hardcoding the stale 15/1.
 
-## 聊天页布局清理：nogrow trait 与网格声明 — 2026-12-28
+## 聊天页网格声明清理 — 2026-12-28
 
-- [x] Footer hug-content frames now use fluxen's `nogrow` trait instead of product CSS: `rx-message-footer-left`, `rx-message-footer-right` and `rx-rank` carry `nogrow`; removed their `flex: 0 0 auto` declarations. Assistant row/footer frames keep their CSS `flex: 0 0 auto`.
 - [x] `.rx-chat-main` no longer mixes an inline `grid={...}` attribute with `!important` overrides: removed the inline grid from `chat.py` and made the product class a plain grid (`display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 0; height: 100%; min-height: 0`).
-- [x] Footer/assistant frames use fluxen's `horizontal=True` and `nogrow` instead of CSS `display: flex; flex-direction: row; flex: 0 0 auto`: `.rx-message-assistant-row` and `.rx-message-footer` also carry `nogrow`, and the row direction comes from fluxen (only alignment/gap/min-width remain in product CSS).
+- [x] Chat footer/assistant/rank layout stays product-owned: `reskill.css` keeps `display: flex; flex-direction: row/column; flex: 0 0 auto` for `.rx-message-assistant-row`, `.rx-message-footer`, `.rx-message-actions`, `.rx-message-footer-left/right` and `.rx-rank`; the temporary generic-trait experiment (`nogrow`/`horizontal`) on footer semantics was reverted.
 - [x] Verification: reSKILL 264 unit tests, `tools/gate_extensions.py` 36/36, `tools/gate_thinking.py` 20/20 pass.

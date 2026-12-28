@@ -343,21 +343,29 @@
     }
 
     .rx-message-assistant-row {
+        display: flex;
+        flex-direction: column;
         align-items: flex-start;
         align-self: flex-start;
+        flex: 0 0 auto;
         gap: 4px;
         max-width: 100%;
         min-width: 0;
     }
 
     .rx-message-footer {
+        display: flex;
+        flex-direction: row;
         align-items: center;
         align-self: stretch;
+        flex: 0 0 auto;
         gap: 6px;
         min-width: 0;
     }
 
     .rx-message-actions {
+        display: flex;
+        flex-direction: row;
         align-items: center;
         gap: 6px;
     }
@@ -368,12 +376,18 @@
     }
 
     .rx-message-footer-left {
+        display: flex;
+        flex: 0 0 auto;
+        flex-direction: row;
         align-items: center;
         gap: 6px;
         min-width: 0;
     }
 
     .rx-message-footer-right {
+        display: flex;
+        flex: 0 0 auto;
+        flex-direction: row;
         align-items: center;
         gap: 6px;
         margin-left: auto;
@@ -385,6 +399,9 @@
     }
 
     .rx-rank {
+        display: flex;
+        flex: 0 0 auto;
+        flex-direction: row;
         align-items: center;
         gap: 4px;
         min-width: 0;
