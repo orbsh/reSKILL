@@ -1,4 +1,4 @@
-"""The suggest extension: generation, storage and the composer above-input picker."""
+"""The suggest extension: generation, ephemeral memory and the composer above-input picker."""
 
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ from types import SimpleNamespace
 
 from reskill import chat
 from reskill.ext import chat_ui
-from reskill.extensions.suggest.store import SuggestStore
 from reskill.model import Turn
 from tests.fakes import FakeDevice
 
@@ -35,37 +34,14 @@ def _dump(node) -> str:
     return json.dumps(wire(node), ensure_ascii=False)
 
 
-class SuggestStoreCase(unittest.TestCase):
-    def setUp(self) -> None:
-        self._old = os.getcwd()
-        self._dir = tempfile.TemporaryDirectory()
-        os.chdir(self._dir.name)
-        self.store = SuggestStore(str(Path(self._dir.name) / "suggest.sqlite3"))
-
-    def tearDown(self) -> None:
-        self.store.close()
-        os.chdir(self._old)
-        self._dir.cleanup()
-
-    def test_save_get_and_latest_for_session(self) -> None:
-        self.assertIsNone(self.store.get("c:1"))
-        self.store.save("c:1", "c", "1", ["a", "b"])
-        self.assertEqual(self.store.get("c:1"), ["a", "b"])
-        self.assertEqual(self.store.latest_for_session("c"), ["a", "b"])
-        self.store.save("c:2", "c", "2", [])
-        self.assertEqual(self.store.latest_for_session("c"), [])
-        self.assertEqual(self.store.get("c:1"), ["a", "b"])
-
-
 class SuggestContributionCase(unittest.TestCase):
     def setUp(self) -> None:
         self._old = os.getcwd()
         self._dir = tempfile.TemporaryDirectory()
         os.chdir(self._dir.name)
-        self.path = str(Path(self._dir.name) / "suggest.sqlite3")
         self.app = fresh_app()
         register(self.app, "chat", auth=False)
-        register(self.app, "suggest", config={"path": self.path}, auth=False)
+        register(self.app, "suggest", auth=False)
         self.module = sys.modules["reskill.extensions.suggest.extension"]
         self._old_propose = self.module.propose
         self.module.propose = lambda transcript: ["好的", "再说说"]
@@ -98,20 +74,27 @@ class SuggestContributionCase(unittest.TestCase):
         self.assertFalse(chat_ui.contributions(self.app, "message_tail"))
         self.assertFalse(chat_ui.contributions(self.app, "message_footer"))
 
-    def test_turn_done_stores_texts_and_syncs_composer_rows(self) -> None:
+    def test_turn_done_keeps_texts_in_memory_and_syncs_composer_rows(self) -> None:
         before = len(self.device.frames)
         result = self._fn("turn_done")(self.ctx, self.chat, self.ref)
         self.assertTrue(asyncio.iscoroutine(result))
         asyncio.run(result)
-        store = SuggestStore(self.path)
-        try:
-            self.assertEqual(store.get("chan-1:9"), ["好的", "再说说"])
-        finally:
-            store.close()
+        self.assertEqual(self.ctx.data["suggest_texts"]["chan-1"], ["好的", "再说说"])
+        self.assertFalse((Path(self._dir.name) / ".reskill").exists())
         frames = _dump(self.device.frames[before:])
         self.assertIn("suggest.picker", frames)
         self.assertIn("好的", frames)
         self.assertIn("再说说", frames)
+
+    def test_a_new_connection_does_not_restore_old_candidates(self) -> None:
+        asyncio.run(self._fn("turn_done")(self.ctx, self.chat, self.ref))
+        fresh = FakeDevice(path="/chat", app=self.app)
+        fresh.data["user"] = "alice"
+        fresh.data["channel_id"] = "chan-1"
+        fresh_ctx = self.app.context(fresh)
+        self._fn("composer")(fresh_ctx, self.chat)
+        self.assertNotIn("suggest_picker", fresh_ctx.data)
+        self.assertNotIn("好的", _dump(fresh.frames))
 
     def test_composer_contribution_is_a_picker_with_rows_synced(self) -> None:
         before = len(self.device.frames)
@@ -138,11 +121,7 @@ class SuggestContributionCase(unittest.TestCase):
         self.module.propose = lambda transcript: []
         before = len(self.device.frames)
         asyncio.run(self._fn("turn_done")(self.ctx, self.chat, self.ref))
-        store = SuggestStore(self.path)
-        try:
-            self.assertEqual(store.get("chan-1:9"), [])
-        finally:
-            store.close()
+        self.assertEqual(self.ctx.data["suggest_texts"]["chan-1"], [])
         self._fn("composer")(self.ctx, self.chat)
         self.assertEqual(self.ctx.data["suggest_picker"]["ids"], [])
         frames = _dump(self.device.frames[before:])

@@ -2,7 +2,7 @@
 
 English | [简体中文](0014-ephemeral-suggestions.zh-CN.md)
 
-- Status: Accepted (2026-12-28); implementation pending in `docs/PLAN.md`
+- Status: Accepted (2026-12-28); landed 2026-12-28
 - Scope: the built-in `suggest` extension, its SQLite store, config and tests
 
 ## Context

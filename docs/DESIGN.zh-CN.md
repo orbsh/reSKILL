@@ -50,7 +50,7 @@ reflux 只接管第 2、3 件中的页面与连接部分。第 1 件的 API 面�
 | SSO | `reskill/extensions/auth_sso/`（内置） | 传统模式：宿主站点设好的 cookie，握手时读取 |
 | 设置 | `reskill/extensions/settings/`（内置） | core.css 令牌的页面选项编辑器；节流持久化 |
 | Rank | `reskill/extensions/rank/`（内置） | 已存 assistant 消息的反馈：footer island 含投票切换与评论编辑；可插拔 `RankStore`（`rank.store`；SQLite 兜底）+ `ChannelMessage.meta` 快路径 |
-| Suggest | `reskill/extensions/suggest/`（内置） | 模型生成的 0–3 条下一步候选回复，作为输入框字段框上方的 picker（fluxen ADR 0107 的 Tab/Enter/点击；框内前缀留给上传/引用）；SQLite store |
+| Suggest | `reskill/extensions/suggest/`（内置） | 模型生成的 0–3 条下一步候选回复，作为输入框字段框上方的 picker（fluxen ADR 0107 的 Tab/Enter/点击；框内前缀留给上传/引用）；连接内临时内存，无 store |
 | Chat | `reskill/extensions/chat/`（内置） | 会话页面、island、agent 事件到槽的适配 |
 | Skills | `reskill/extensions/skills` + `reskill/skills/` | 格式检测、加载、执行、提示词与工具；扁平 provider |
 | CGI 格式 | `reskill/extensions/cgi/` | 扩展自带的 CGI/PHP 格式；只支持 `skill.php`，入口可配置 |

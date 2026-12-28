@@ -2,7 +2,7 @@
 
 [English](0014-ephemeral-suggestions.md) | 简体中文
 
-- 状态：Accepted（2026-12-28）；实现待办见 `docs/PLAN.md`
+- 状态：Accepted（2026-12-28）；2026-12-28 已落地
 - 范围：内置 `suggest` 扩展、它的 SQLite store、配置和测试
 
 ## 背景

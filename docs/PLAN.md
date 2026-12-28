@@ -325,6 +325,6 @@ Design: ADR 0013. The header centre is a compact tiles feed of current activity;
 
 Design: ADR 0014. Unselected suggestions are transient UI state; selected text is already the user message in channel history.
 
-- [ ] Remove `SuggestStore`, `.reskill/suggest.sqlite3`, `path` config and save/load calls from `suggest`; keep candidates in connection/session memory and reset the picker per selected chat.
-- [ ] Keep `turn_done` generation and picker slot interaction; accepting a candidate writes the normal channel user message; no migration of the old database file.
-- [ ] Update tests, DESIGN/README/llms and config examples; assertion that reload/reconnect shows no restored candidates while live picker Tab/Enter/click still works.
+- [x] Remove `SuggestStore`, `.reskill/suggest.sqlite3`, `path` config and save/load calls from `suggest`; keep candidates in connection/session memory and reset the picker per selected chat.
+- [x] Keep `turn_done` generation and picker slot interaction; accepting a candidate writes the normal channel user message; no migration of the old database file.
+- [x] Update tests, DESIGN/README/llms and config examples; assertion that reload/reconnect shows no restored candidates while live picker Tab/Enter/click still works.

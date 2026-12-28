@@ -1,11 +1,11 @@
 """Next-step suggestions above the composer.
 
 A background call asks the app's model for 0-3 candidate user replies from the conversation
-context. Results are stored per assistant message and shown only in the composer's input template
-as a candidate picker (fluxen ADR 0107): Tab/Shift+Tab move the active row, Enter accepts it into
-the textarea, and a click does the same. The picker sits in the input `children` template so the
-input's keyboard wiring owns it; product CSS draws it as a row above the field box (the box's
-internal prefix is reserved for uploads/references).
+context. Candidates are ephemeral connection memory, not persisted: the composer's input template
+shows the current session's candidates as a picker (fluxen ADR 0107): Tab/Shift+Tab move the
+active row, Enter accepts it into the textarea, and a click does the same. The picker sits in the
+input `children` template so the input's keyboard wiring owns it; product CSS draws it as a row
+above the field box (the box's internal prefix is reserved for uploads/references).
 
 The generation call is sync under `propose` (monkeypatchable in tests) and runs in a worker thread
 from the async turn-done observer.
@@ -24,8 +24,6 @@ from reflux.sdk import h
 
 from reskill import chat as chat_module
 
-from .store import SuggestStore
-
 __all__ = ["SuggestConfig", "propose", "register"]
 
 _SYSTEM = (
@@ -36,7 +34,6 @@ _SYSTEM = (
 
 
 class SuggestConfig(BaseModel):
-    path: str = ".reskill/suggest.sqlite3"
     count: int = Field(default=3, ge=0, le=3)
     history: int = Field(default=8, ge=2, le=50)
     max_chars: int = Field(default=120, ge=10, le=500)
@@ -105,18 +102,16 @@ def propose(transcript: list[tuple[str, str]]) -> list[str]:
 
 def register(api) -> None:
     config = api.config(SuggestConfig)
-    store = SuggestStore(config.path)
 
-    def close_store() -> None:
-        store.close()
-
-    api.app.shutdown(close_store)
+    def _session_texts(ctx: Any, session_id: str) -> list[str]:
+        held = ctx.data.get("suggest_texts")
+        if not isinstance(held, dict):
+            return []
+        value = held.get(session_id)
+        return [str(item) for item in value] if isinstance(value, list) else []
 
     def _sync_picker(ctx: Any, chat: Any) -> None:
-        try:
-            texts = store.latest_for_session(chat.session_id)
-        except Exception:
-            texts = []
+        texts = _session_texts(ctx, chat.session_id)
         wanted: list[tuple[str, str]] = []
         for index, text in enumerate(texts):
             digest = hashlib.sha1(text.encode("utf-8")).hexdigest()[:8]
@@ -144,10 +139,11 @@ def register(api) -> None:
         except Exception as error:  # noqa: BLE001 - suggestions are optional, never break a turn
             log_event("suggest.generate.failed", level="warning", error=str(error))
             texts = []
-        try:
-            store.save(message.key, message.session_id, str(message.message_id), texts)
-        except Exception as error:  # noqa: BLE001
-            log_event("suggest.store.failed", level="warning", error=str(error))
+        session_texts = ctx.data.get("suggest_texts")
+        if not isinstance(session_texts, dict):
+            session_texts = {}
+            ctx.data["suggest_texts"] = session_texts
+        session_texts[chat.session_id] = list(texts)
         try:
             current = chat_module.state(ctx)
         except Exception:

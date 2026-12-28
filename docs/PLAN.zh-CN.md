@@ -325,6 +325,6 @@ assistant 消息面上的两个内置扩展；均已落地。
 
 设计见 ADR 0014。未选中的建议是瞬时 UI 状态；选中的文本已经是 channel 历史里的用户消息。
 
-- [ ] 从 `suggest` 移除 `SuggestStore`、`.reskill/suggest.sqlite3`、`path` 配置和保存/读取调用；候选保留在连接/会话内存里，并按选中的 chat 重置 picker。
-- [ ] 保留 `turn_done` 生成和 picker 槽交互；接受候选写入普通 channel 用户消息；不迁移旧数据库文件。
-- [ ] 更新测试、DESIGN/README/llms 和配置示例；断言刷新/重连不恢复候选，现场 picker 的 Tab/Enter/click 仍正常。
+- [x] 从 `suggest` 移除 `SuggestStore`、`.reskill/suggest.sqlite3`、`path` 配置和保存/读取调用；候选保留在连接/会话内存里，并按选中的 chat 重置 picker。
+- [x] 保留 `turn_done` 生成和 picker 槽交互；接受候选写入普通 channel 用户消息；不迁移旧数据库文件。
+- [x] 更新测试、DESIGN/README/llms 和配置示例；断言刷新/重连不恢复候选，现场 picker 的 Tab/Enter/click 仍正常。
