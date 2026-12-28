@@ -226,4 +226,4 @@ assistant 消息面上的两个内置扩展；已记入计划，尚未落地。
 
 - [ ] `rank` 扩展：LLM 回复下方，左边放复制、停止等消息工具，右边是点赞 + 评论反馈区域。
 - [ ] 下一步建议扩展：模型根据会话场景推测用户可能的行为，给出 0–3 条候选回复；点击一条即作为用户回复直接发出，无需自己打字。两种位置：跟在 LLM 输出后面；放在输入框附近（Tab 选择候选，或鼠标点击填入输入框）。
-- [ ] Tab 行为改造（fluxen 上游，需 ADR）：Tab 不再离开聚焦的输入控件——picker 内部切换行（Tab 向后、Shift+Tab 向前、Enter 选择）；input 用 Tab 做自动补全；复合输入框弹出菜单打开时 Tab/Shift+Tab 交给 picker 行、Enter 选择，DOM 焦点始终留在输入部分。现在这些都不存在（input 只处理 Enter；picker 行是不可聚焦的 `div`，只有 click；点行会让 textarea 失焦），且"采用候选写回输入框"需要一条客户端接缝。待定细节：textarea/input 没有候选时 Tab 做什么。
+- [ ] Tab 行为改造（fluxen 上游，需 ADR）：Tab 不再离开聚焦的输入控件——picker 内部切换行（Tab 向后、Shift+Tab 向前、Enter 选择）；input 用 Tab 做自动补全；复合输入框弹出菜单打开时 Tab/Shift+Tab 交给 picker 行、Enter 选择，DOM 焦点始终留在输入部分。现在这些都不存在（input 只处理 Enter；picker 行是不可聚焦的 `div`，只有 click；点行会让 textarea 失焦），且"采用候选写回输入框"需要一条客户端接缝。待定细节：textarea/input 没有候选时 Tab 做什么——已定：textarea 插入 `\t`，单行 input 吞掉。
