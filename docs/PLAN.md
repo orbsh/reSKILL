@@ -311,3 +311,20 @@ Design: ADR 0012. Executor is an independent user-machine capability, not a skil
 - [ ] Separate `executor` extension and `run_code` tool (Nu/Python) with no dependency on `skill_author`, skill storage or skill RBAC; user connection binds identity/device and routes calls only to the owner's executor; synchronous tool result.
 - [ ] Trust and isolation: connection is the trust grant; executor does not intercept commands; host class has machine authority; isolation is external (container/Docker/VM). Adapter evaluation for reusing the existing executor (connection/routing, timeout, result normalization, cwd/env, content transport) stays deferred.
 - [ ] Tests and docs for cross-user routing refusal, disconnected/timeout errors, result normalization, and the audit identity; sync DESIGN/README/llms and ADR 0012 status when landed.
+
+## Navigation activity strip — 2026-12-28
+
+Design: ADR 0013. The header centre is a compact tiles feed of current activity; hover detail is pushed, not lazy-loaded; jobs and executor have dedicated pages.
+
+- [ ] `reskill/ext/activity.py` feed API (`api.activity.set/remove`) and `ActivityItem` (`key`, `kind`, `owner_id`, `glyph`, `active`, `detail`, `href`); in-memory snapshot, per-connection owner filtering, no persistence.
+- [ ] Layout centre strip rendered with `tiles` (`source` list slot, `items` row template, `dir="row"`), fixed-footprint rows, product CSS width/visible-count limits; hover/focus detail overlay outside clipped tiles; dynamic in-place updates while hidden.
+- [ ] Shared `id_color(key)` helper using FoF-like FNV-1a/OKLCH; breathing state with reduced-motion; `jobs` publishes `job:<id>`, `executor` publishes `executor:<device_id>`, both register `/jobs` and `/executor` pages and reuse their detail builders with the hover panel and kanban.
+- [ ] Tests: owner isolation, feed set/remove/replace, tiles row shape, hover panel geometry and update, id colour stability, navigation and page routes; docs sync.
+
+## Ephemeral next-step suggestions — 2026-12-28
+
+Design: ADR 0014. Unselected suggestions are transient UI state; selected text is already the user message in channel history.
+
+- [ ] Remove `SuggestStore`, `.reskill/suggest.sqlite3`, `path` config and save/load calls from `suggest`; keep candidates in connection/session memory and reset the picker per selected chat.
+- [ ] Keep `turn_done` generation and picker slot interaction; accepting a candidate writes the normal channel user message; no migration of the old database file.
+- [ ] Update tests, DESIGN/README/llms and config examples; assertion that reload/reconnect shows no restored candidates while live picker Tab/Enter/click still works.

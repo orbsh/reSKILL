@@ -311,3 +311,20 @@ assistant 消息面上的两个内置扩展；均已落地。
 - [ ] 单独的 `executor` 扩展和 `run_code` 工具（Nu/Python），不依赖 `skill_author`、技能存储或 skill RBAC；用户连接绑定身份/设备，调用只路由到 owner 的 executor；同步工具结果。
 - [ ] 信任和隔离：连接即信任授予；executor 不拦截命令；host class 是机器权限；隔离放在外部（container/Docker/VM）。复用现有 executor 的适配评估（连接/路由、超时、结果归一化、cwd/env、内容传输）暂缓实施。
 - [ ] 测试与文档：跨用户路由拒绝、断开/超时错误、结果归一化和审计身份；落地后同步 DESIGN/README/llms 与 ADR 0012 状态。
+
+## 导航活动状态条 — 2026-12-28
+
+设计见 ADR 0013。header 中央是当前活动的紧凑 tiles feed；hover 详情是推送的，不懒加载；jobs 和 executor 有专用页面。
+
+- [ ] `reskill/ext/activity.py` feed API（`api.activity.set/remove`）和 `ActivityItem`（`key`、`kind`、`owner_id`、`glyph`、`active`、`detail`、`href`）；内存快照、按连接 owner 过滤、不持久化。
+- [ ] Layout 中央状态条用 `tiles` 渲染（`source` 列表槽、`items` 行模板、`dir="row"`），固定尺寸行，产品 CSS 限制宽度/可见数量；hover/focus 详情 overlay 在被裁剪的 tiles 之外；隐藏时保持挂载并原地更新。
+- [ ] 共享 `id_color(key)` 用 FoF 式 FNV-1a/OKLCH；呼吸状态遵守 reduced-motion；`jobs` 发布 `job:<id>`，`executor` 发布 `executor:<device_id>`，两者注册 `/jobs` 和 `/executor` 页面并让 hover 面板与看板复用详情构建器。
+- [ ] 测试：owner 隔离、feed set/remove/replace、tiles 行形状、hover 面板几何与更新、id 色稳定性、导航和页面路由；文档同步。
+
+## 输入建议去掉持久化 — 2026-12-28
+
+设计见 ADR 0014。未选中的建议是瞬时 UI 状态；选中的文本已经是 channel 历史里的用户消息。
+
+- [ ] 从 `suggest` 移除 `SuggestStore`、`.reskill/suggest.sqlite3`、`path` 配置和保存/读取调用；候选保留在连接/会话内存里，并按选中的 chat 重置 picker。
+- [ ] 保留 `turn_done` 生成和 picker 槽交互；接受候选写入普通 channel 用户消息；不迁移旧数据库文件。
+- [ ] 更新测试、DESIGN/README/llms 和配置示例；断言刷新/重连不恢复候选，现场 picker 的 Tab/Enter/click 仍正常。
