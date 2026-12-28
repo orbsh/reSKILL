@@ -100,10 +100,26 @@ class TestChatPage(unittest.TestCase):
                         return found
             return None
 
-        row = find(node, "composer-row")
-        assert row is not None
-        self.assertEqual(row["attrs"]["head_pos"], {"h": "left", "v": "top"})
-        self.assertNotIn("rx-corner-tl", row.get("head", {}).get("attrs", {}).get("class", []))
+        def find_class(item, wanted):
+            if isinstance(item, dict):
+                if wanted in item.get("attrs", {}).get("class", []):
+                    return item
+                for value in item.values():
+                    found = find_class(value, wanted)
+                    if found is not None:
+                        return found
+            elif isinstance(item, list):
+                for value in item:
+                    found = find_class(value, wanted)
+                    if found is not None:
+                        return found
+            return None
+
+        field = find_class(node, "rx-composer-field")
+        assert field is not None
+        self.assertEqual(field["attrs"]["head_pos"], {"h": "left", "v": "top"})
+        self.assertEqual(field.get("head", {}).get("id"), "composer-status")
+        self.assertNotIn("rx-corner-tl", field.get("head", {}).get("attrs", {}).get("class", []))
 
     def test_the_composer_hint_is_the_placeholder_not_a_line_below(self) -> None:
         hint = "回答逐块流出，可停止；模型失败显示为一条消息。"

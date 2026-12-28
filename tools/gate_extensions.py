@@ -171,10 +171,15 @@ def main() -> int:
                     " const b = document.querySelector('#composer-row .input-box');"
                     " if (!p || !f || !b) return null;"
                     " const pr = p.getBoundingClientRect(), fr = f.getBoundingClientRect();"
-                    " const ps = getComputedStyle(p), fs = getComputedStyle(f), bs = getComputedStyle(b);"
+                    " const st = document.querySelector('#composer-status');"
+                    " const fh = st ? st.closest('.frame-head') : null;"
+                    " const sr = fh ? fh.getBoundingClientRect() : null;"
+                    " const fs = getComputedStyle(f), bs = getComputedStyle(b);"
                     " return { above: pr.bottom <= fr.top + 0.5, gap: fr.top - pr.bottom,"
                     "   boxBorder: bs.borderTopWidth, boxBg: bs.backgroundColor,"
-                    "   fieldRadius: fs.borderTopLeftRadius, fieldDisplay: fs.display };"
+                    "   fieldRadius: fs.borderTopLeftRadius, fieldDisplay: fs.display,"
+                    "   statusOnField: sr ? Math.abs((sr.top + sr.bottom) / 2 - fr.top) : null,"
+                    "   statusTop: sr ? sr.top : null, pickerBottom: pr.bottom };"
                     "})()"
                 )
                 checks.append(
@@ -186,6 +191,16 @@ def main() -> int:
                         and geometry["boxBorder"] == "0px"
                         and geometry["boxBg"] in ("rgba(0, 0, 0, 0)", "transparent")
                         and geometry["fieldRadius"] != "0px",
+                        str(geometry),
+                    )
+                )
+                checks.append(
+                    (
+                        "the status marker stays on the field box edge, clear of the rows above",
+                        bool(geometry)
+                        and geometry["statusOnField"] is not None
+                        and geometry["statusOnField"] <= 2
+                        and geometry["pickerBottom"] <= geometry["statusTop"] + 0.5,
                         str(geometry),
                     )
                 )

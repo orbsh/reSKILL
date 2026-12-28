@@ -174,9 +174,10 @@
         min-width: 0;
     }
 
-    /* The LLM status marker is the composer frame's head; fluxen's `head_pos` attaches it to
-       the frame edge (top-left). Keep the marker's small inset and its own surface patch. */
-    #composer-row > .frame-head {
+    /* The LLM status marker is the field box's head; fluxen's `head_pos` attaches it to the
+       field frame's top-left edge, so suggestions above the box never move it. Keep the marker's
+       small inset and its own surface patch. */
+    #composer-row .rx-composer-field > .frame-head {
         margin-left: 12px;
     }
 
@@ -197,7 +198,7 @@
         flex-direction: column;
         flex-wrap: nowrap;
         align-items: stretch;
-        gap: 6px;
+        gap: 12px;
         padding: 0;
         border: 0;
         background-color: transparent;

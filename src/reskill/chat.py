@@ -826,6 +826,11 @@ def composer(scope: Any, props: dict[str, Any]) -> Accrete:
                             classes=["stack-actions", "gap-md"],
                         ),
                         classes=["stack", "gap-md", "rx-composer-field"],
+                        head=h.frame(
+                            source=scope.ctx.slot / "status",
+                            id="composer-status",
+                        ),
+                        head_pos={"h": "left", "v": "top"},
                     ),
                 ],
             ),
@@ -834,11 +839,6 @@ def composer(scope: Any, props: dict[str, Any]) -> Accrete:
             reset="clear",
             id="send",
         ),
-        head=h.frame(
-            source=scope.ctx.slot / "status",
-            id="composer-status",
-        ),
-        head_pos={"h": "left", "v": "top"},
         id="composer-row",
     )
 
