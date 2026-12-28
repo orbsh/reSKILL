@@ -28,6 +28,7 @@ from reflux.sdk.types import Accrete, Source
 from reskill import chat
 from reskill.channel import ChannelStore
 from reskill.core.ext.tools import ToolSpec
+from reskill.icons import icon
 
 from .contract import ChannelHook
 from .store import build_store
@@ -190,7 +191,7 @@ def _row_menu(ctx: Context, channel_id: str) -> Accrete:
         dismiss=True,
         open={"toggle": False},
         head=h.loom(
-            h.button("⋮", classes=["channel-menu-button"]),
+            h.button(children=[icon("kebab")], classes=["channel-menu-button"]),
             sink=lambda _value: None,
             submit=["button"],
             id=f"channel-menu-button-{channel_id}",
@@ -216,13 +217,13 @@ def _row(
                     source=Source(default=title),
                     id=f"channel-title-{channel_id}",
                 ),
-                h.button("✓", classes=["channel-icon"]),
+                h.button(children=[icon("check")], classes=["channel-icon"]),
                 sink=lambda value: _save_title(ctx, channel_id, value),
                 submit=["enter", "button"],
                 id=f"channel-save-{channel_id}",
             ),
             h.loom(
-                h.button("✕", classes=["channel-icon"]),
+                h.button(children=[icon("close")], classes=["channel-icon"]),
                 sink=lambda _value: _cancel_edit(ctx),
                 submit=["button"],
                 id=f"channel-undo-{channel_id}",
@@ -235,13 +236,13 @@ def _row(
         return h.frame(
             h.text("删除？", variant="muted"),
             h.loom(
-                h.button("✓", classes=["channel-icon"]),
+                h.button(children=[icon("check")], classes=["channel-icon"]),
                 sink=lambda _value: _delete_channel(ctx, channel_id),
                 submit=["button"],
                 id=f"channel-confirm-{channel_id}",
             ),
             h.loom(
-                h.button("✕", classes=["channel-icon"]),
+                h.button(children=[icon("close")], classes=["channel-icon"]),
                 sink=lambda _value: _cancel_edit(ctx),
                 submit=["button"],
                 id=f"channel-undo-{channel_id}",
@@ -347,7 +348,7 @@ def sidebar(scope: Any, props: dict[str, Any] | None = None) -> Accrete:
 
     if store is not None and ctx.user:
         actions = h.loom(
-            h.button("＋", classes=["channel-icon"]),
+            h.button(children=[icon("plus")], classes=["channel-icon"]),
             sink=lambda _value: new_channel(),
             submit=["button"],
             id="channel-new",

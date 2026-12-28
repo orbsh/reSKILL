@@ -138,8 +138,9 @@ class RankContributionCase(unittest.TestCase):
         self.assertEqual(len(nodes), 1)
         dumped = _dump(nodes) + _dump(self.device.frames)
         self.assertIn("rx-rank", dumped)
-        self.assertIn("👍", dumped)
-        self.assertIn("👎", dumped)
+        self.assertIn("rx-icon-thumb_up", dumped)
+        self.assertIn("rx-icon-thumb_down", dumped)
+        self.assertIn("rx-icon-comment", dumped)
 
     def test_clicking_vote_updates_store_and_rerenders_marked_button(self) -> None:
         self._footer()

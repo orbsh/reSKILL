@@ -25,6 +25,7 @@ from reflux.sdk.types import Accrete
 from reflux.slots import Slot
 
 from .cards import card_node
+from .icons import icon
 from .channel import ChannelMessage, ChannelStore
 from .core.events import ReasoningContentDeltaEvent, ToolCallCompletedEvent, ToolCallStartedEvent
 from .ext.chat_ui import contributions as chat_ui_contributions
@@ -348,7 +349,7 @@ def _assistant_footer(
     """
     actions: list[Accrete] = [
         h.loom(
-            h.button("⧉", classes=["rx-copy", "reflux-copy"]),
+            h.button(children=[icon("copy")], classes=["rx-copy", "reflux-copy"]),
             submit=["button"],
         )
     ]
@@ -356,7 +357,7 @@ def _assistant_footer(
         sink = ctx.slot / "chat" / "stop" if ctx is not None else Slot("chat.stop")
         actions.append(
             h.loom(
-                h.button("■", classes=["rx-stop-icon"]),
+                h.button(children=[icon("stop")], classes=["rx-stop-icon"]),
                 sink=sink,
                 submit=["button"],
                 id=f"{row_id}-stop",
@@ -365,7 +366,10 @@ def _assistant_footer(
     elif stopped:
         actions.append(
             h.loom(
-                h.button("■", classes=["rx-stop-icon", "rx-stop-done"]),
+                h.button(
+                    children=[icon("stop")],
+                    classes=["rx-stop-icon", "rx-stop-done"],
+                ),
                 submit=["button"],
             )
         )

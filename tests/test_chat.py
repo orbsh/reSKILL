@@ -242,7 +242,7 @@ class TestChatPage(unittest.TestCase):
         run_sync(app._draw(device))
         page = _page(app)
         self.assertIsNone(_find(page, lambda item: item.get("id") == "stop"))
-        self.assertNotIn("■", json.dumps(page, ensure_ascii=False))
+        self.assertNotIn("rx-icon-stop", json.dumps(page, ensure_ascii=False))
 
         ctx = app.context(device)
         reply = ctx.slot("reply.order.1")
@@ -257,9 +257,12 @@ class TestChatPage(unittest.TestCase):
         self.assertIn("text-sm", note["attrs"]["class"])
         stop = _find(footer, lambda item: item.get("id") == "live-1-stop")
         self.assertIsNotNone(stop)
-        button = _find(stop, lambda item: item.get("source", {}).get("default") == "■")
+        button = _find(
+            stop,
+            lambda item: "rx-icon-stop" in item.get("attrs", {}).get("class", []),
+        )
         self.assertIsNotNone(button)
-        self.assertIn("rx-stop-icon", button["attrs"]["class"])
+        self.assertIn("rx-stop-icon", json.dumps(stop, ensure_ascii=False))
 
     def test_send_streams_into_the_reply_slot(self) -> None:
         model = FakeModel()
@@ -466,7 +469,7 @@ class TestChatPage(unittest.TestCase):
         bubble, footer = node["children"]
         self.assertNotIn("⏹", json.dumps(node, ensure_ascii=False))
         self.assertIn("rx-stop-done", json.dumps(footer, ensure_ascii=False))
-        self.assertNotIn("■", json.dumps(bubble, ensure_ascii=False))
+        self.assertNotIn("rx-icon-stop", json.dumps(bubble, ensure_ascii=False))
         self.assertIn("rx-message-note", json.dumps(footer, ensure_ascii=False))
         self.assertEqual(state.queue, [])
 

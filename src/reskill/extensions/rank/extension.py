@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from reflux.sdk import h
 from reflux.sdk.types import Source
 
+from reskill.icons import icon
 from reskill.rank import RANK_META_KEY, Feedback, FeedbackKey, RankStore, feedback_from_meta
 
 from .contract import RankHook
@@ -109,20 +110,29 @@ def register(api) -> None:
                 updated = found.set_comment(key, user, text)
                 state.value = (updated.vote, updated.comment, False)
 
-            up_classes = ["rx-rank-btn", "is-on"] if vote == "up" else ["rx-rank-btn"]
-            down_classes = ["rx-rank-btn", "is-on"] if vote == "down" else ["rx-rank-btn"]
-            controls: list[Any] = [
-                h.loom(
-                    h.button("👍", classes=up_classes),
-                    sink=vote_handler("up"),
-                    submit=["button"],
-                ),
-                h.loom(
-                    h.button("👎", classes=down_classes),
-                    sink=vote_handler("down"),
-                    submit=["button"],
-                ),
-            ]
+            up_classes = ["rx-rank-btn", "rx-rank-up"] + (["is-on"] if vote == "up" else [])
+            down_classes = ["rx-rank-btn", "rx-rank-down"] + (["is-on"] if vote == "down" else [])
+            controls: list[Any] = []
+            # The saved comment sits before the buttons so the action cluster stays at the footer's
+            # right edge instead of drifting toward the middle when a comment is long.
+            if not editing and comment:
+                controls.append(
+                    h.text(comment, variant="muted", classes=["text-sm", "rx-rank-comment"])
+                )
+            controls.extend(
+                [
+                    h.loom(
+                        h.button(children=[icon("thumb_up")], classes=up_classes),
+                        sink=vote_handler("up"),
+                        submit=["button"],
+                    ),
+                    h.loom(
+                        h.button(children=[icon("thumb_down")], classes=down_classes),
+                        sink=vote_handler("down"),
+                        submit=["button"],
+                    ),
+                ]
+            )
             if editing:
                 controls.append(
                     h.loom(
@@ -140,7 +150,10 @@ def register(api) -> None:
                 )
                 controls.append(
                     h.loom(
-                        h.button("✕", classes=["rx-rank-btn"]),
+                        h.button(
+                            children=[icon("close")],
+                            classes=["rx-rank-btn", "rx-rank-cancel"],
+                        ),
                         sink=cancel_editor,
                         submit=["button"],
                     )
@@ -148,15 +161,14 @@ def register(api) -> None:
             else:
                 controls.append(
                     h.loom(
-                        h.button("💬 编辑" if comment else "💬", classes=["rx-rank-btn"]),
+                        h.button(
+                            children=[icon("comment")],
+                            classes=["rx-rank-btn", "rx-rank-comment-btn"],
+                        ),
                         sink=open_editor,
                         submit=["button"],
                     )
                 )
-                if comment:
-                    controls.append(
-                        h.text(comment, variant="muted", classes=["text-sm", "rx-rank-comment"])
-                    )
             node = h.frame(*controls, horizontal=True, classes=["rx-rank"])
             return ctx.name_landings(node, path="layout")
 

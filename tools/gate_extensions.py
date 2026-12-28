@@ -252,12 +252,13 @@ def main() -> int:
                 )
 
                 buttons = cdp.eval(
-                    "[...document.querySelectorAll('.rx-rank button')].map(b => b.textContent.trim())"
+                    "[...document.querySelectorAll('.rx-rank button')]"
+                    ".map(b => !!b.querySelector('svg.rx-icon'))"
                 ) or []
                 checks.append(
                     (
-                        "the footer carries the rank controls",
-                        all(any(g in b for b in buttons) for g in ("👍", "👎", "💬")),
+                        "the footer carries the rank controls as SVG icons",
+                        len(buttons) == 3 and all(buttons),
                         str(buttons),
                     )
                 )
@@ -321,10 +322,7 @@ def main() -> int:
 
                 # Comment editor round-trip.
                 reopened = wait_for(lambda: bool(cdp.eval("!!document.querySelector('.rx-rank')")))
-                cdp.click_js(
-                    "[...document.querySelectorAll('.rx-rank button')]"
-                    ".find(b => b.textContent.includes('💬'))"
-                )
+                cdp.click_js("document.querySelector('.rx-rank-comment-btn')")
                 editing = wait_for(lambda: bool(cdp.eval("!!document.querySelector('.rx-rank input, .rx-rank textarea')")))
                 checks.append(("the comment control opens an editor", bool(editing and reopened), ""))
                 if editing:
@@ -341,6 +339,33 @@ def main() -> int:
                         lambda: "很有帮助" in (cdp.eval("document.querySelector('.rx-rank').innerText") or "")
                     )
                     checks.append(("the comment round-trips into the footer", bool(saved), ""))
+                    rank_layout = cdp.eval(
+                        "(() => {"
+                        " const f = [...document.querySelectorAll('.rx-message-footer')]"
+                        "   .find(v => v.querySelector('.rx-rank-comment'));"
+                        " if (!f) return null;"
+                        " const c = f.querySelector('.rx-rank-comment');"
+                        " const up = f.querySelector('.rx-rank-up');"
+                        " const last = f.querySelector('.rx-rank-comment-btn');"
+                        " if (!c || !up || !last) return null;"
+                        " const fr = f.getBoundingClientRect(), cr = c.getBoundingClientRect(),"
+                        "   ur = up.getBoundingClientRect(), lr = last.getBoundingClientRect();"
+                        " const right = f.querySelector('.rx-message-footer-right');"
+                        " return { commentBefore: cr.right <= ur.left + 1,"
+                        "   rightGap: fr.right - lr.right,"
+                        "   rightGrow: right ? getComputedStyle(right).flexGrow : null };"
+                        "})()"
+                    )
+                    checks.append(
+                        (
+                            "the rank buttons stay right-aligned after the comment text",
+                            bool(rank_layout)
+                            and rank_layout["commentBefore"]
+                            and rank_layout["rightGap"] <= 2
+                            and rank_layout["rightGrow"] == "0",
+                            str(rank_layout),
+                        )
+                    )
 
                 # The sidebar scrolls internally instead of growing the page.
                 scroll = cdp.eval(
@@ -389,7 +414,9 @@ def main() -> int:
                     "(() => { const b = document.querySelector('#channel-switch .channel-menu-button');"
                     " if (!b) return null;"
                     " const s = getComputedStyle(b);"
-                    " return { text: b.innerText.trim(), bg: s.backgroundColor, br: s.borderRadius,"
+                    " const svg = b.querySelector('svg');"
+                    " return { svg: !!svg && svg.classList.contains('rx-icon-kebab'),"
+                    "   bg: s.backgroundColor, br: s.borderRadius,"
                     "   opacity: s.opacity, pointer: s.pointerEvents, w: s.width, h: s.height };"
                     "})()"
                 )
@@ -397,7 +424,7 @@ def main() -> int:
                     (
                         "the kebab placeholder is transparent until the row is hovered",
                         bool(kebab_rest)
-                        and kebab_rest["text"] == "⋮"
+                        and kebab_rest["svg"]
                         and kebab_rest["bg"] in ("rgba(0, 0, 0, 0)", "transparent")
                         and kebab_rest["opacity"] == "0"
                         and kebab_rest["pointer"] == "none",
@@ -455,6 +482,28 @@ def main() -> int:
                         "the kebab menu opens with rename and delete actions",
                         bool(menu_open) and items == ["重命名", "删除"],
                         f"open={menu_open} items={items}",
+                    )
+                )
+                menu_geometry = cdp.eval(
+                    "(() => { const m = document.querySelector('#channel-switch .channel-menu.open');"
+                    " if (!m) return null;"
+                    " const b = m.querySelector(':scope > .body');"
+                    " const side = document.getElementById('channel-sidebar');"
+                    " const br = b.getBoundingClientRect(), sr = side.getBoundingClientRect();"
+                    " const s = getComputedStyle(b);"
+                    " return { w: br.width, h: br.height, rightGap: sr.right - br.right,"
+                    "   topGap: br.top - m.getBoundingClientRect().bottom, radius: s.borderRadius };"
+                    "})()"
+                )
+                checks.append(
+                    (
+                        "the kebab menu is compact, inset from the sidebar edge and spaced below",
+                        bool(menu_geometry)
+                        and menu_geometry["w"] >= 150
+                        and menu_geometry["h"] <= 60
+                        and menu_geometry["rightGap"] >= 8
+                        and menu_geometry["topGap"] >= 2,
+                        str(menu_geometry),
                     )
                 )
                 cdp.click_js(

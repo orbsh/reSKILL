@@ -245,3 +245,10 @@ assistant 消息面上的两个内置扩展；均已落地。
 - [x] `rank` 在 `extensions/rank/contract.py` 声明 `rank.store`（`mode="first"`）；内置 `SQLiteRankStore` 以优先级 1000 注册兜底（schema 不变；内部 key 编码 `channel_id:message_id`，既有文件继续可用），启动时绑定、关闭时释放。footer island props 带 `channel_id`、`message_id` 以及（有 meta 时）初始状态；无 meta 时回退 `store.load_many([key])`。写路径用同一结构化 key，列后端可直接 `UPDATE channel_messages ... WHERE channel_id=? AND id=? AND user_id=?`。
 - [x] 测试：`tests/test_rank.py` 覆盖批量读取与 owner 过滤、来自 `MessageRef` 和经 `_message_node` 来自 `ChannelMessage.meta` 的初始状态、覆盖 SQLite 兜底的查询 provider，以及既有投票/评论 landing。文档（`DESIGN*`、`README*`、本账本）同步。
 - [x] 验证：reSKILL 264 单测通过；`tools/gate_extensions.py` 26/26 通过。
+
+## SVG 图标、kebab 菜单与页脚尺寸 — 2026-12-28
+
+- [x] `src/reskill/icons.py` 用 fluxen 既有 `h.svg` + `h.path` 自绘内联 SVG 图标（16px 方框，`stroke: currentColor`，`.rx-icon .path` 规则）；不改 fluxen，动作按钮不再用 emoji/文字符号。channel 的 kebab / plus / check / close、rank 的赞/踩 / 评论 / 关闭、chat 的复制 / 停止都改用这些图标。
+- [x] kebab 菜单弹层更紧凑并向内收：body `min-width: 10.5rem`、`padding: 3px`、无 gap，菜单项 `3px 8px`、`0.85em/1.25`，`margin-top: 4px; margin-right: 12px`（实测 168 × 52px，距侧栏右边 24px，距触发器下方 4px）。菜单文字保持原样。
+- [x] 页脚不再把 rank 控件撑到中间：fluxen `.flex` 默认 `flex: 1 0 auto`，所以 `.rx-message-footer-left`、`.rx-message-footer-right`、`.rx-rank` 改为 `flex: 0 0 auto`；已保存评论排在按钮组之前，使 24px 图标按钮始终贴在页脚右边缘（2px 内），评论再长也不漂移。rank 按钮是 24px 圆形悬停目标，评论按钮仅图标。
+- [x] 验证：reSKILL 264 单测通过；`tools/gate_extensions.py` 28/28 通过（新增 SVG 图标、紧凑菜单、评论前后右对齐检查）；`tools/gate_thinking.py` 20/20 通过（停止/复制图标选择器已更新）。

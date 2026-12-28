@@ -97,7 +97,8 @@ def main() -> int:
                     " const note = footer && footer.querySelector('.rx-message-note');"
                     " const thinking = row && row.querySelector('.rx-thinking');"
                     " const icon = thinking && thinking.querySelector('.rx-thinking-icon');"
-                    " const stop = footer && [...footer.querySelectorAll('button')].find(b => b.textContent.trim() === '■');"
+                    " const stop = footer && footer.querySelector('.rx-stop-icon');"
+                    " const stopIcon = !!(stop && stop.querySelector('svg.rx-icon-stop'));"
                     " const copy = footer && footer.querySelector('.reflux-copy');"
                     " const actions = footer && footer.querySelector('.rx-message-actions');"
                     " const composerStop = [...document.querySelectorAll('#composer-row button')].some(b => b.textContent.includes('停止'));"
@@ -112,7 +113,7 @@ def main() -> int:
                     "   && nr.left - ar.right <= 12;"
                     " return {note: note.textContent, noteInBubble: !!note.closest('.rx-message-assistant'),"
                     "   stopInBubble: !!stop.closest('.rx-message-assistant'),"
-                    "   stopText: stop.textContent.trim(), stopId: stop.id,"
+                    "   stopIcon: stopIcon, stopId: stop.id,"
                     "   anim: getComputedStyle(icon).animationName, composerStop,"
                     "   sameLine, flow, footerW: fr.width, actionsW: ar.width, footerH: fr.height,"
                     "   bubbleFooterGap: fr.top - br.bottom,"
@@ -127,7 +128,7 @@ def main() -> int:
                         and live["note"] == "本内容由AI生成"
                         and not live["noteInBubble"]
                         and not live["stopInBubble"]
-                        and live["stopText"] == "■"
+                        and live["stopIcon"]
                         and live["anim"] == "glyph-breathe"
                         and live["sameLine"]
                         and live["flow"]
@@ -327,13 +328,16 @@ def main() -> int:
                     "(() => {"
                     " const row = document.querySelector('.rx-message-live');"
                     " const footer = row && row.querySelector('.rx-message-footer');"
-                    " const stop = footer && [...footer.querySelectorAll('button')].find(b => b.textContent.trim() === '■');"
+                    " const stop = footer && footer.querySelector('.rx-stop-icon');"
                     " if (!footer || !stop) return null;"
                     " const fr = footer.getBoundingClientRect(), sr = stop.getBoundingClientRect();"
                     " return {stopLeft: sr.left - fr.left};"
                     "})()"
                 )
-                cdp.click_js("[...document.querySelectorAll('.rx-message-live .rx-message-footer button')].find(b => b.textContent.trim() === '■')")
+                cdp.click_js(
+                    "[...document.querySelectorAll('.rx-message-live .rx-message-footer button')]"
+                    ".find(b => b.querySelector('svg.rx-icon-stop'))"
+                )
                 wait_for(lambda: "停止中" in (cdp.eval("document.body.innerText") or ""))
                 Thinker.release.set()
                 Thinker.tool_release.set()
@@ -350,7 +354,7 @@ def main() -> int:
                     " if (!row || !bubble || !footer || !stop || !note || !copy) return null;"
                     " const fr = footer.getBoundingClientRect(), sr = stop.getBoundingClientRect(),"
                     "   nr = note.getBoundingClientRect(), cr = copy.getBoundingClientRect();"
-                    " return {stopText: stop.textContent.trim(),"
+                    " return {stopIcon: !!(stop && stop.querySelector('svg.rx-icon-stop')),"
                     "   inBubble: !!stop.closest('.rx-message-assistant'),"
                     "   markerInBubble: (bubble.innerText || '').includes('⏹'),"
                     "   opacity: parseFloat(getComputedStyle(stop).opacity),"
@@ -368,7 +372,7 @@ def main() -> int:
                         and bool(stopped_row)
                         and not stopped_row["markerInBubble"]
                         and not stopped_row["inBubble"]
-                        and stopped_row["stopText"] == "■"
+                        and stopped_row["stopIcon"]
                         and stopped_row["opacity"] <= 0.5
                         and stopped_row["pointer"] == "none"
                         and stopped_row["order"]
