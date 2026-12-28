@@ -7,7 +7,7 @@ own half first, the producer side last. The renderer mirrors scalar members onto
 as `data-<member>`, and the browser-side table (`www/static/reflux.js`'s `TOKENS`) maps them to
 `:root` custom properties. This page therefore introduces no new frame and no new action:
 
-1. **Write**: one group's outlet is `Sink(dest="__CONFIG__", scope="both", path="/")`; `both` means
+1. **Write**: one group's outlet is `Sink(dest="__CONFIG__", scope="both", merge=True)`; `both` means
    "change locally first and send upstream at the same time" (fluxen ADR 0031 §1). A group has only
    one outlet, so this requirement has no other legal shape.
 2. **Remember**: `extension.py` claims the uplink for `on_config`, which validates against the
@@ -657,7 +657,7 @@ def page(ctx: Context, match) -> Accrete:
                 grid={"grid-template-rows": f"auto repeat({len(groups)}, auto)", "gap": "14px"},
                 id="config-rows",
             ),
-            sink=Sink(dest=CONFIG, scope="both", path="/"),
+            sink=Sink(dest=CONFIG, scope="both", merge=True),
             submit=["change"],
             reset="keep",
             id="config-form",
