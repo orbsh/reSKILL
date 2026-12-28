@@ -299,10 +299,10 @@ assistant 消息面上的两个内置扩展；均已落地。
 
 设计见 ADR 0011。个人技能按 owner 隔离，通过抽象 store 存储；共享技能根目录不写入。
 
-- [ ] `skill_author` 扩展与 `UserSkillStore` 契约（`list/get/put/delete/revision/subscribe`，`SkillSummary`/`SkillBundle`/`SkillChange`）；`user_skill.store` 点提供文件后端（独立、可配置的 `user-skills/` 根目录，`<owner_id>/<name>/SKILL.md`，原子写，安全编码 owner 路径）和对等数据库后端。
-- [ ] 通过 `skill.personal` 接入 provider：可见技能是 `skill.filter` 允许的共享技能加上 owner 的 `personal/<name>`；通过 revision/`SkillChange` 动态刷新；prompt、发现、instructions、references 和工具视图包含个人层且无需重启。
-- [ ] 创作工具 `create_skill` / `patch_skill` / `delete_skill`（以及 reference 写入）：只生成带 `generated: true` 的 classic `SKILL.md` 指导型技能；owner 只从上下文取；patch/delete 只操作生成技能；不生成 `skill.py` 或 scripts。
-- [ ] 测试：跨 owner 隔离、文件/数据库 store 行为一致、动态重载、与 RBAC 的可见性组合、路径安全和生成技能校验；文档同步。
+- [x] `skill_author` 扩展与 `UserSkillStore` 契约（`list/get/put/delete/revision/subscribe`，`SkillSummary`/`SkillBundle`/`SkillChange`）；`user_skill.store` 点提供文件后端（独立、可配置的 `user-skills/` 根目录，`<owner_id>/<name>/SKILL.md`，原子写，安全编码 owner 路径）和对等数据库后端。
+- [x] 通过 `skill.personal` 接入 provider：可见技能是 `skill.filter` 允许的共享技能加上 owner 的 `personal/<name>`；通过 revision/`SkillChange` 动态刷新；prompt、发现、instructions、references 和工具视图包含个人层且无需重启。
+- [x] 创作工具 `create_skill` / `patch_skill` / `delete_skill`（以及 reference 写入）：只生成带 `generated: true` 的 classic `SKILL.md` 指导型技能；owner 只从上下文取；patch/delete 只操作生成技能；不生成 `skill.py` 或 scripts。
+- [x] 测试：跨 owner 隔离、文件/数据库 store 行为一致、动态重载、与 RBAC 的可见性组合、路径安全和生成技能校验；文档同步。
 
 ## executor 独立扩展与信任边界 — 2026-12-28
 

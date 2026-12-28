@@ -125,6 +125,10 @@ class RbacSource(Point):
     mode = "read"
 
 
+class SkillPersonal(Point):
+    """`(ctx) -> list[LoadedSkill]` — owner-scoped generated skills overlaid on the shared catalog."""
+
+
 class SkillHook(Group):
     """The skill store: one provider replaces another, so these are unique."""
 
@@ -133,6 +137,7 @@ class SkillHook(Group):
     load: SkillLoad
     execute: SkillExecute
     filter: SkillFilter
+    personal: SkillPersonal
 
 
 class TurnHook(Group):

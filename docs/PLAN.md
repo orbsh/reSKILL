@@ -299,10 +299,10 @@ Design: ADR 0010. One built-in `jobs` extension, one `job` entity; the board is 
 
 Design: ADR 0011. Personal skills are owner-scoped and stored behind an abstract store; shared skill roots are never written.
 
-- [ ] `skill_author` extension and `UserSkillStore` contract (`list/get/put/delete/revision/subscribe`, `SkillSummary`/`SkillBundle`/`SkillChange`); `user_skill.store` point with a file backend (separate configurable `user-skills/` root, `<owner_id>/<name>/SKILL.md`, atomic writes, safe owner path encoding) and a peer database backend.
-- [ ] Provider integration through `skill.personal`: visible skills are `skill.filter`-allowed shared skills plus the owner's `personal/<name>`; dynamic refresh via revision/`SkillChange`; prompt, discovery, instructions, references and tool views include the personal layer without restarting.
-- [ ] Authoring tools `create_skill` / `patch_skill` / `delete_skill` (and reference write): instruction-only classic `SKILL.md` with `generated: true`; owner from context only; patch/delete only generated skills; no `skill.py` or scripts.
-- [ ] Tests: cross-owner isolation, file/DB store parity, dynamic reload, visibility composition with RBAC, path safety and generated-skill validation; docs sync.
+- [x] `skill_author` extension and `UserSkillStore` contract (`list/get/put/delete/revision/subscribe`, `SkillSummary`/`SkillBundle`/`SkillChange`); `user_skill.store` point with a file backend (separate configurable `user-skills/` root, `<owner_id>/<name>/SKILL.md`, atomic writes, safe owner path encoding) and a peer database backend.
+- [x] Provider integration through `skill.personal`: visible skills are `skill.filter`-allowed shared skills plus the owner's `personal/<name>`; dynamic refresh via revision/`SkillChange`; prompt, discovery, instructions, references and tool views include the personal layer without restarting.
+- [x] Authoring tools `create_skill` / `patch_skill` / `delete_skill` (and reference write): instruction-only classic `SKILL.md` with `generated: true`; owner from context only; patch/delete only generated skills; no `skill.py` or scripts.
+- [x] Tests: cross-owner isolation, file/DB store parity, dynamic reload, visibility composition with RBAC, path safety and generated-skill validation; docs sync.
 
 ## Executor extension and trust boundary — 2026-12-28
 

@@ -23,9 +23,17 @@ from reskill.extensions.skills_tree.provider import DEFAULT_PRUNE, SkillsTreePro
 from reskill.skills import (
     ClassicSkillFormat,
     PythonSkillFormat,
+    SkillsProvider,
     available_formats,
 )
 from reskill.skills.access import visible_names, visible_names_blocking
+from reskill.skills.personal import (
+    personal_prompt_snippet,
+    personal_skills,
+    personal_skills_blocking,
+    personal_specs,
+    wrap_tools,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -77,22 +85,31 @@ def register(api) -> None:
     async def catalog(ctx) -> list:
         specs = await asyncio.to_thread(provider.catalog)
         allowed = await visible_names(ctx, specs, hooks=api.app.hooks)
-        return [spec for spec in specs if spec.name in allowed]
+        personal = await personal_skills(ctx, api.app.hooks)
+        return [spec for spec in specs if spec.name in allowed] + personal_specs(personal)
 
     @api.hooks.skill.select
     async def select(ctx, message) -> list:
         specs = await asyncio.to_thread(provider.catalog)
         allowed = await visible_names(ctx, specs, hooks=api.app.hooks)
-        return [spec for spec in specs if spec.name in allowed]
+        personal = await personal_skills(ctx, api.app.hooks)
+        return [spec for spec in specs if spec.name in allowed] + personal_specs(personal)
 
     @api.hooks.skill.load
     async def load(ctx, skill, kind, path) -> str:
+        personal = await personal_skills(ctx, api.app.hooks)
+        loaded = personal.get(str(skill))
+        if loaded is not None:
+            return loaded.read(kind, path)
         specs = await asyncio.to_thread(provider.catalog)
         allowed = await visible_names(ctx, specs, hooks=api.app.hooks)
         return await asyncio.to_thread(provider.load, skill, kind, path, allowed)
 
     @api.hooks.skill.execute
     async def execute(ctx, skill, agent, script, args, params, task_id) -> dict[str, Any]:
+        personal = await personal_skills(ctx, api.app.hooks)
+        if str(skill) in personal:
+            return {"error": "personal skills have no scripts", "code": -1}
         specs = await asyncio.to_thread(provider.catalog)
         allowed = await visible_names(ctx, specs, hooks=api.app.hooks)
         if agent is not None:
@@ -122,13 +139,20 @@ def register(api) -> None:
     async def system_prompt(ctx, agent, message) -> str:
         specs = await asyncio.to_thread(provider.catalog)
         allowed = await visible_names(ctx, specs, hooks=api.app.hooks)
-        return provider.system_prompt_snippet(allowed)
+        personal = await personal_skills(ctx, api.app.hooks)
+        base = provider.system_prompt_snippet(allowed)
+        extra = personal_prompt_snippet(personal_specs(personal))
+        return "\n".join(part for part in (base, extra) if part)
 
     @api.hooks.llm.tools
     async def tools(ctx, agent, message) -> list:
         specs = await asyncio.to_thread(provider.catalog)
         allowed = await visible_names(ctx, specs, hooks=api.app.hooks)
-        return provider.tool_specs(agent, allowed)
+        personal = await personal_skills(ctx, api.app.hooks)
+        found = provider.tool_specs(agent, allowed)
+        if not found and personal:
+            found = SkillsProvider([]).tool_specs(agent, allowed)
+        return wrap_tools(found, personal)
 
     @api.hooks.file.changed
     async def file_changed(changes) -> None:
@@ -140,7 +164,8 @@ def register(api) -> None:
         blocking bridge — a broken permission backend raises instead of opening the catalog."""
         specs = provider.catalog()
         allowed = visible_names_blocking(ctx, specs, hooks=api.app.hooks)
-        return [spec for spec in specs if spec.name in allowed]
+        personal = personal_skills_blocking(ctx, api.app.hooks)
+        return [spec for spec in specs if spec.name in allowed] + personal_specs(personal)
 
     def nav(scope: Any, props: dict[str, Any]) -> Accrete:
         return h.link("技能", href="/skills", id="nav-skills", classes="is-hover-wash")
@@ -209,7 +234,11 @@ def register(api) -> None:
                 grid={"gap": "8px"},
             )
         try:
-            text = provider.load(name, "instructions")
+            personal = personal_skills_blocking(ctx, api.app.hooks)
+            if name in personal:
+                text = personal[name].read("instructions")
+            else:
+                text = provider.load(name, "instructions")
         except Exception as exc:  # noqa: BLE001 - a broken skill file is an answer on the page, not a crash
             text = f"读不出正文：{exc}"
         if len(text) > BODY_LIMIT:

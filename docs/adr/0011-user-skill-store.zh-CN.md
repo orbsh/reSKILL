@@ -2,7 +2,7 @@
 
 [English](0011-user-skill-store.md) | 简体中文
 
-- 状态：Accepted（2026-12-28）；实现待办见 `docs/PLAN.md`
+- 状态：Accepted（2026-12-28）；2026-12-28 已落地
 - 范围：内置 `skill_author` 扩展、`UserSkillStore` 契约及文件/数据库后端、provider 接入和生成技能可见性
 
 ## 背景

@@ -2,7 +2,7 @@
 
 English | [简体中文](0011-user-skill-store.zh-CN.md)
 
-- Status: Accepted (2026-12-28); implementation pending in `docs/PLAN.md`
+- Status: Accepted (2026-12-28); landed 2026-12-28
 - Scope: the built-in `skill_author` extension, the `UserSkillStore` contract and its file/DB backends, provider integration, and generated-skill visibility
 
 ## Context

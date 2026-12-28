@@ -1,0 +1,10 @@
+name = "skill_author"
+namespace = "skill_author"
+api = 1
+entry = "extension.py"
+
+[setting]
+backend = "file"
+root = "user-skills"
+database = ".reskill/user-skills.sqlite3"
+writers = []
