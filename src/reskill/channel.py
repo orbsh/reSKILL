@@ -9,8 +9,8 @@ implementation can use the same small surface without teaching the page which SQ
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Protocol
+from dataclasses import dataclass, field
+from typing import Any, Mapping, Protocol
 
 __all__ = ["Channel", "ChannelMessage", "ChannelStore"]
 
@@ -30,12 +30,19 @@ class ChannelMessage:
     `views` is the message's data envelope — a JSON list of small dicts the page renders as rows
     (today: one per tool call, `{label, ok, brief}`). It is data, not nodes: the page rebuilds the
     node shape, so a UI change never needs a data migration.
+
+    `meta` is an opaque per-message mapping loaded with the row and handed to chat contributions
+    through `MessageRef.meta`. A channel backend that keeps extension data on the message row (for
+    example feedback columns read by a rank store) puts it here from the same SELECT; the core
+    contract does not name individual extensions. It is not persisted by the page and is dropped
+    with the row after rendering.
     """
 
     role: str
     content: str
     id: str = ""
     views: str = ""
+    meta: Mapping[str, Any] = field(default_factory=dict)
 
 
 class ChannelStore(Protocol):

@@ -237,3 +237,11 @@ assistant 消息面上的两个内置扩展；均已落地。
 - [x] 悬停编辑/删除块改为纵向三点 kebab（`⋮`）+ 锚定菜单：旧 `.channel-row-actions` 浮层与绿/红两段删除。行网格为 `minmax(0, 1fr) auto`；kebab 列是透明 24px 占位（静止 `opacity: 0; pointer-events: none`，行 `:hover` / `:focus-within` / `.channel-menu.open` 时显示），按钮裸样式（`background: transparent; border: 0; box-shadow: none; width/height: 24px; border-radius: 999px`），按钮自身悬停显示更深圆形底（`color-mix(in oklab, var(--fg) 20%, transparent)`）。菜单使用 fluxen 既有锚定弹层（`frame(place="anchor", direction={h:right,v:bottom}, dismiss=True, open={toggle:False}, head=loom(button("⋮"), sink=noop))`），body 里是沿用旧 `_begin_edit` sink 的 rename/delete loom；点击项把行替换为既有 inline 表单。head 按钮放在 loom 里，让 picker 行的 click handler 把它当交互控件而不是选中行。无需改 fluxen：`place="anchor"` 弹层与 `head` 开关已存在；悬停圆圈是 reSKILL CSS。
 - [x] 该菜单引出的 reflux 修复：`_name_landings` 现在同时遍历 frame 的 `head`（dict 与 model 节点）和 `children`，使 frame head 内的闭包 sink 能被命名与派发；测试 `tests/test_landings.py::AHeadClosureIsNamed`；reflux 725 例通过。
 - [x] 验证：reSKILL 260 单测通过；`tools/gate_extensions.py` 26/26（新增 60 个种子会话：侧栏内部滚动且页面高度不变；kebab 静止透明、悬停圆形更深、菜单含「重命名/删除」、菜单项打开 inline 重命名编辑器；原有 composer/状态/高亮/省略号/rank/Tab 检查保持通过）。
+
+## rank 存储插件化与 ChannelMessage.meta — 2026-12-28
+
+- [x] `src/reskill/rank.py`：反馈存储的领域契约——结构化 `FeedbackKey(channel_id, message_id)`、`Feedback(vote, comment)`、`RANK_META_KEY = "rank"`、`feedback_from_meta`，以及 `RankStore` 协议（`load_many(keys, user_id)`、`set_vote`、`set_comment`）。
+- [x] `ChannelMessage.meta` 是 channel store 随消息加载的不透明 per-message 映射；`MessageRef.meta` 把它带进 chat 贡献（`chat._message_node` 从已存 `ChannelMessage` 复制）。内置 channel store 留空；把反馈列放在 `channel_messages` 上的自定义后端在同一次 SELECT 返回 `{RANK_META_KEY: {"vote": ..., "comment": ...}}`，footer 直接从 ref 取初始状态，无需第二次查询。
+- [x] `rank` 在 `extensions/rank/contract.py` 声明 `rank.store`（`mode="first"`）；内置 `SQLiteRankStore` 以优先级 1000 注册兜底（schema 不变；内部 key 编码 `channel_id:message_id`，既有文件继续可用），启动时绑定、关闭时释放。footer island props 带 `channel_id`、`message_id` 以及（有 meta 时）初始状态；无 meta 时回退 `store.load_many([key])`。写路径用同一结构化 key，列后端可直接 `UPDATE channel_messages ... WHERE channel_id=? AND id=? AND user_id=?`。
+- [x] 测试：`tests/test_rank.py` 覆盖批量读取与 owner 过滤、来自 `MessageRef` 和经 `_message_node` 来自 `ChannelMessage.meta` 的初始状态、覆盖 SQLite 兜底的查询 provider，以及既有投票/评论 landing。文档（`DESIGN*`、`README*`、本账本）同步。
+- [x] 验证：reSKILL 264 单测通过；`tools/gate_extensions.py` 26/26 通过。

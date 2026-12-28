@@ -1,27 +1,25 @@
-"""Message feedback storage for the rank extension (one row per message and user).
+"""SQLite message feedback store for the rank extension (one row per message and user).
 
-A vote is ``up`` / ``down`` / empty (no vote); a comment is one short text per user and message.
-The table lives in the extension's own SQLite file so the channel store contract stays untouched.
+The schema keeps the feedback key as a `message_key` string internally; the rank contract passes
+structured `FeedbackKey`s and this backend encodes them (`channel_id:message_id`) so an existing
+SQLite file keeps working. A custom backend that stores feedback on the channel message row
+implements the same contract directly against its own columns.
 """
 
 from __future__ import annotations
 
 import sqlite3
 import threading
-from dataclasses import dataclass
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 
-__all__ = ["Feedback", "RankStore"]
+from reskill.rank import Feedback, FeedbackKey
+
+__all__ = ["SQLiteRankStore"]
 
 
-@dataclass(frozen=True, slots=True)
-class Feedback:
-    vote: str = ""
-    comment: str = ""
-
-
-class RankStore:
+class SQLiteRankStore:
     """Synchronous SQLite store with one locked connection (the page renders on worker threads)."""
 
     def __init__(self, path: str) -> None:
@@ -44,6 +42,10 @@ class RankStore:
             )
             self._conn.commit()
 
+    @staticmethod
+    def _encode(key: FeedbackKey) -> str:
+        return f"{key.channel_id}:{key.message_id}"
+
     def close(self) -> None:
         with self._lock:
             try:
@@ -51,7 +53,28 @@ class RankStore:
             except Exception:
                 pass
 
-    def get(self, message_key: str, user_id: str) -> Feedback:
+    def load_many(
+        self, keys: Sequence[FeedbackKey], user_id: str
+    ) -> dict[FeedbackKey, Feedback]:
+        wanted = list(keys)
+        if not wanted:
+            return {}
+        encoded = {self._encode(key): key for key in wanted}
+        placeholders = ",".join("?" for _ in encoded)
+        with self._lock:
+            rows = self._conn.execute(
+                f"SELECT message_key, vote, comment FROM feedback "
+                f"WHERE user_id = ? AND message_key IN ({placeholders})",
+                (user_id, *encoded),
+            ).fetchall()
+        out: dict[FeedbackKey, Feedback] = {}
+        for row in rows:
+            key = encoded.get(str(row["message_key"]))
+            if key is not None:
+                out[key] = Feedback(vote=str(row["vote"] or ""), comment=str(row["comment"] or ""))
+        return out
+
+    def _get(self, message_key: str, user_id: str) -> Feedback:
         with self._lock:
             row = self._conn.execute(
                 "SELECT vote, comment FROM feedback WHERE message_key = ? AND user_id = ?",
@@ -61,21 +84,23 @@ class RankStore:
             return Feedback()
         return Feedback(vote=str(row["vote"] or ""), comment=str(row["comment"] or ""))
 
-    def set_vote(self, message_key: str, user_id: str, vote: str) -> Feedback:
+    def set_vote(self, key: FeedbackKey, user_id: str, vote: str) -> Feedback:
         """Toggle a vote: clicking the current direction clears it, another direction replaces it."""
         if vote not in ("up", "down"):
             raise ValueError(f"unknown vote: {vote!r}")
+        encoded = self._encode(key)
         with self._lock:
-            current = self.get(message_key, user_id)
+            current = self._get(encoded, user_id)
             next_vote = "" if current.vote == vote else vote
-            self._write(message_key, user_id, next_vote, current.comment)
+            self._write(encoded, user_id, next_vote, current.comment)
             return Feedback(vote=next_vote, comment=current.comment)
 
-    def set_comment(self, message_key: str, user_id: str, comment: str) -> Feedback:
+    def set_comment(self, key: FeedbackKey, user_id: str, comment: str) -> Feedback:
+        encoded = self._encode(key)
         with self._lock:
-            current = self.get(message_key, user_id)
+            current = self._get(encoded, user_id)
             text = comment.strip()
-            self._write(message_key, user_id, current.vote, text)
+            self._write(encoded, user_id, current.vote, text)
             return Feedback(vote=current.vote, comment=text)
 
     def _write(self, message_key: str, user_id: str, vote: str, comment: str) -> None:

@@ -14,7 +14,7 @@ import hashlib
 import inspect
 import json
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -67,6 +67,7 @@ class MessageRef:
     text: str
     live: bool = False
     stopped: bool = False
+    meta: Mapping[str, Any] = field(default_factory=dict)
 
     @property
     def key(self) -> str:
@@ -486,8 +487,11 @@ def _message_node(
     selector = role if role in ("user", "assistant") else "assistant"
     text = item.content if isinstance(item, ChannelMessage) else item.text
     stored_id: str | None = None
-    if isinstance(item, ChannelMessage) and item.id not in (None, ""):
-        stored_id = str(item.id)
+    meta: Mapping[str, Any] = {}
+    if isinstance(item, ChannelMessage):
+        if item.id not in (None, ""):
+            stored_id = str(item.id)
+        meta = item.meta or {}
     ref = MessageRef(
         row_id=row_id,
         message_id=stored_id,
@@ -495,6 +499,7 @@ def _message_node(
         role=selector,
         text=text,
         stopped=_message_stopped(item) if selector == "assistant" else False,
+        meta=meta,
     )
     tail = _error_tail(text)
     if tail is not None:

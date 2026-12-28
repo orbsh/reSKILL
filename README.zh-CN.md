@@ -33,7 +33,7 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 | 技能树 | `reskill/extensions/skills_tree`（内置） | 树形 provider：枝节点描述进 prompt，叶节点只放名字，叶描述用 BM25 发现 |
 | 技能权限 | `reskill/extensions/skill_rbac` + `reskill/extensions/rbac_sql`（内置） | 角色与组之上的 RBAC，挂在 `skill.filter` hook 后；SQLite 源挂在 `rbac.source` 后；`/skill-rbac` 管理页 |
 | 设置 | `reskill/extensions/settings`（内置） | core.css 令牌的页面选项编辑器；节流写入 `.reskill-settings.json` |
-| Rank | `reskill/extensions/rank`（内置） | assistant 消息 footer 右侧：👍 / 👎 投票切换与评论编辑；SQLite 存储 `.reskill/rank.sqlite3` |
+| Rank | `reskill/extensions/rank`（内置） | assistant 消息 footer 右侧：👍 / 👎 投票切换与评论编辑；可插拔 `RankStore`（`rank.store`；默认 SQLite `.reskill/rank.sqlite3` 兜底）+ `ChannelMessage.meta` 快路径 |
 | Suggest | `reskill/extensions/suggest`（内置） | 用配置的模型生成 0–3 条下一步候选回复，作为输入框字段框上方的候选 picker（Tab/Shift+Tab 移动，Enter/点击填 textarea；框内前缀留给上传/引用）；SQLite 存储 `.reskill/suggest.sqlite3` |
 | 认证 | `reskill/extensions/auth/`（内置） | `flow.py` 的 static/token 校验流程与登录视图；reflux 保存身份和 token |
 | 记忆 | `reskill/extensions/memory_pg`（内置，可选） | PostgreSQL `memory_pg` 的 hook（`memory.open`、`memory.task.gate`、`llm.tools`）；存储代码原样搬入；启用 `memory_pg` + `[memory] enabled = true`；安装 `uv sync --extra memory-pg` |

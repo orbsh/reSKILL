@@ -33,7 +33,7 @@ Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2
 | Skill tree | `reskill/extensions/skills_tree` (built-in) | Hierarchical provider: branch descriptions in the prompt, leaf names only, BM25 discovery over leaf descriptions |
 | Skill permissions | `reskill/extensions/skill_rbac` + `reskill/extensions/rbac_sql` (built-in) | RBAC over roles and groups behind the `skill.filter` hook; SQLite source behind `rbac.source`; `/skill-rbac` admin page |
 | Settings | `reskill/extensions/settings` (built-in) | Page-options editor for core.css tokens; throttled persistence in `.reskill-settings.json` |
-| Rank | `reskill/extensions/rank` (built-in) | Right side of assistant message footers: 👍 / 👎 vote toggle and comment editor; SQLite store `.reskill/rank.sqlite3` |
+| Rank | `reskill/extensions/rank` (built-in) | Right side of assistant message footers: 👍 / 👎 vote toggle and comment editor; pluggable `RankStore` (`rank.store`; SQLite `.reskill/rank.sqlite3` fallback) with `ChannelMessage.meta` fast path |
 | Suggest | `reskill/extensions/suggest` (built-in) | 0-3 next-step candidate replies from the configured model as a picker above the composer field box (Tab/Shift+Tab move, Enter/click fills the textarea; the box's internal prefix stays free for uploads/references); SQLite store `.reskill/suggest.sqlite3` |
 | Auth | `reskill/extensions/auth` (built-in) | The static/token verification flow and login view in `flow.py`; reflux stores identity and tokens |
 | Memory | `reskill/extensions/memory_pg` (built-in, optional) | PostgreSQL `memory_pg` hooks (`memory.open`, `memory.task.gate`, `llm.tools`); storage code ported unchanged; enable with `memory_pg` + `[memory] enabled = true`; install with `uv sync --extra memory-pg` |
