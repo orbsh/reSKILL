@@ -189,9 +189,65 @@
         white-space: nowrap;
     }
 
-    /* The composer text sits further from the box sides than fluxen's compact default. */
+    /* The composer text sits further from the box sides than fluxen's compact default. The
+       outer `.input-box` is only the template wrapper: suggestions (a direct child of the input
+       template) sit above the field, and `.rx-composer-field` is the visible field box; the
+       field box's internal prefix (left of the hole) is reserved for uploads/references. */
     #composer-row .input-box {
-        padding-inline: 0.75em;
+        flex-direction: column;
+        flex-wrap: nowrap;
+        align-items: stretch;
+        gap: 6px;
+        padding: 0;
+        border: 0;
+        background-color: transparent;
+        box-shadow: none;
+    }
+
+    #composer-row .input-box:focus-within {
+        border: 0;
+    }
+
+    #composer-row .input-box > .stack.rx-composer-field {
+        flex: 0 0 auto;
+        width: 100%;
+        padding: 0.35em 0.75em;
+        background-color: var(--bg);
+        border: var(--border-width) var(--border-style) var(--border-color);
+        border-radius: var(--input-round);
+        box-shadow:
+            0 1px 3px 0 var(--shadow-ink),
+            0 1px 2px -1px var(--shadow-ink);
+        transition: box-shadow 0.15s ease-in-out 0s;
+    }
+
+    #composer-row .input-box > .stack.rx-composer-field:hover {
+        box-shadow:
+            0 4px 6px -1px var(--shadow-ink),
+            0 2px 4px -2px var(--shadow-ink);
+    }
+
+    #composer-row .input-box:focus-within > .stack.rx-composer-field {
+        border: var(--border-width) solid var(--disabled);
+    }
+
+    #composer-row .input-box > .rx-suggest-picker {
+        flex: 0 0 auto;
+        width: 100%;
+        margin: 0;
+        padding: 0 2px;
+    }
+
+    /* A picker row's hover/selected wash is a full-row surface; every picker in the product
+       (unfolded rows and folded popup rows alike) gets the configured corner radius instead of
+       a square stripe. */
+    .picker-row > * {
+        border-radius: var(--round);
+    }
+
+    .picker .selected,
+    .picker-pop .selected {
+        border-radius: var(--round);
     }
 
     .rx-swatch-paper {
@@ -329,51 +385,11 @@
         min-width: 10rem;
     }
 
-    .rx-suggestions {
-        display: flex;
-        flex-direction: row;
-        flex-wrap: wrap;
-        align-items: flex-start;
-        gap: 6px;
-        align-self: flex-start;
-        flex: 0 0 auto;
-        min-width: 0;
-    }
-
-    .rx-suggestions-slot {
-        display: contents;
-    }
-
-    .rx-suggestions-slot:empty {
-        display: none;
-    }
-
-    .rx-suggestion.button {
-        background: var(--surface);
-        border: 1px solid var(--line);
-        border-radius: 999px;
-        box-shadow: none;
-        color: var(--fg);
-        padding: 3px 10px;
-        min-height: 0;
-        font-size: 0.88em;
-        line-height: 1.35;
-        text-align: left;
-        white-space: normal;
-    }
-
-    .rx-suggestion.button:hover {
-        border-color: var(--primary);
-        color: var(--primary);
-    }
-
     #composer-row .rx-suggest-picker {
-        flex: 1 0 100%;
         display: flex;
         flex-direction: row;
         flex-wrap: wrap;
         gap: 6px;
-        padding: 0 2px 2px;
         min-width: 0;
     }
 
@@ -391,6 +407,10 @@
         font-size: 0.88em;
         color: var(--fg);
         cursor: pointer;
+    }
+
+    #composer-row .rx-suggest-picker .picker-row > * {
+        border-radius: 999px;
     }
 
     #composer-row .rx-suggest-picker .picker-row:has(.active) {
@@ -459,6 +479,26 @@
         width: 100%;
         max-width: 100%;
         min-width: 0;
+    }
+
+    /* The selected conversation is a rounded tinted highlight, not a left gutter glyph; hover on
+       every row is the rounded wash from fluxen's picker rule. */
+    #channel-switch .picker-row > .channel-row-shell {
+        border-radius: var(--round);
+    }
+
+    #channel-switch .picker-row:has(.channel-row.is-selected) > .channel-row-shell {
+        background-color: color-mix(in oklab, var(--primary) 14%, transparent);
+        border-radius: var(--round);
+    }
+
+    #channel-switch .channel-row.is-selected .channel-title {
+        color: var(--primary);
+        font-weight: 600;
+    }
+
+    #channel-switch .channel-row-actions {
+        border-radius: 0 var(--round) var(--round) 0;
     }
 
     .channel-title {

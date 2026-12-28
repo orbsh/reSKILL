@@ -221,9 +221,7 @@ def _row(
             grid={"grid-template-columns": "minmax(0, 1fr) auto auto", "gap": "4px"},
         )
 
-    mark = "›" if selected else " "
     return h.frame(
-        h.text(mark, variant="muted"),
         h.text(title or "新对话", classes=["channel-title"]),
         h.frame(
             h.loom(
@@ -244,8 +242,9 @@ def _row(
             classes=["channel-row-actions"],
         ),
         horizontal=True,
+        classes=["is-selected"] if selected else None,
         id=row_id,
-        grid={"grid-template-columns": "16px minmax(0, 1fr)", "gap": "4px"},
+        grid={"grid-template-columns": "minmax(0, 1fr)", "gap": "4px"},
     )
 
 

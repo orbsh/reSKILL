@@ -814,7 +814,10 @@ def composer(scope: Any, props: dict[str, Any]) -> Accrete:
                     # `stack` is fluxen's responsive input-template trait (ADR 0101): one row
                     # with the textarea and the `stack-actions` group wide enough, content above
                     # and the button group below under the box's 24rem breakpoint. Extension
-                    # contributions (a candidate picker, fluxen ADR 0107) sit before the row.
+                    # contributions (the candidate picker, fluxen ADR 0107) sit before the field
+                    # box, above it; product CSS draws the `.rx-composer-field` frame as the visible
+                    # box so the suggestions stay outside it, and the box's internal prefix (left
+                    # of the hole) is reserved for uploads/references.
                     *extras,
                     h.frame(
                         h.input(),
@@ -822,7 +825,7 @@ def composer(scope: Any, props: dict[str, Any]) -> Accrete:
                             h.button("发送"),
                             classes=["stack-actions", "gap-md"],
                         ),
-                        classes=["stack", "gap-md"],
+                        classes=["stack", "gap-md", "rx-composer-field"],
                     ),
                 ],
             ),

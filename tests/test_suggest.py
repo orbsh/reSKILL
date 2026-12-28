@@ -1,4 +1,4 @@
-"""The suggest extension: generation, storage, inline candidates and the composer picker."""
+"""The suggest extension: generation, storage and the composer above-input picker."""
 
 from __future__ import annotations
 
@@ -94,14 +94,11 @@ class SuggestContributionCase(unittest.TestCase):
         [fn] = chat_ui.contributions(self.app, area)
         return fn
 
-    def test_tail_before_generation_is_an_empty_slot_placeholder(self) -> None:
-        nodes = self._fn("message_tail")(self.ctx, self.ref)
-        self.assertEqual(len(nodes), 1)
-        dumped = _dump(nodes)
-        self.assertIn("rx-suggestions-slot", dumped)
-        self.assertIn("suggest.inline.", dumped)
+    def test_suggest_registers_no_message_tail_contribution(self) -> None:
+        self.assertFalse(chat_ui.contributions(self.app, "message_tail"))
+        self.assertFalse(chat_ui.contributions(self.app, "message_footer"))
 
-    def test_turn_done_stores_texts_and_writes_the_inline_slot(self) -> None:
+    def test_turn_done_stores_texts_and_syncs_composer_rows(self) -> None:
         before = len(self.device.frames)
         result = self._fn("turn_done")(self.ctx, self.chat, self.ref)
         self.assertTrue(asyncio.iscoroutine(result))
@@ -112,41 +109,9 @@ class SuggestContributionCase(unittest.TestCase):
         finally:
             store.close()
         frames = _dump(self.device.frames[before:])
-        self.assertIn("rx-suggestions", frames)
+        self.assertIn("suggest.picker", frames)
         self.assertIn("好的", frames)
         self.assertIn("再说说", frames)
-
-    def test_tail_after_generation_returns_static_candidates(self) -> None:
-        asyncio.run(self._fn("turn_done")(self.ctx, self.chat, self.ref))
-        nodes = self._fn("message_tail")(self.ctx, self.ref)
-        dumped = _dump(nodes)
-        self.assertIn("rx-suggestions", dumped)
-        self.assertIn("好的", dumped)
-        picks = [entry for entry in self.device.landings.values() if entry[0].__name__ == "on_pick"]
-        self.assertGreaterEqual(len(picks), 2)
-
-    def test_clicking_a_candidate_sends_it_as_the_user_reply(self) -> None:
-        asyncio.run(self._fn("turn_done")(self.ctx, self.chat, self.ref))
-        self._fn("message_tail")(self.ctx, self.ref)
-        picks = [entry for entry in self.device.landings.values() if entry[0].__name__ == "on_pick"]
-        self.assertTrue(picks)
-        sent: list[str] = []
-        old_send = chat.send
-
-        async def fake_send(ctx, current, text):
-            sent.append(text)
-
-        chat.send = fake_send
-        try:
-            async def click():
-                await picks[0][0](None)
-                await asyncio.sleep(0)
-                await asyncio.sleep(0)
-
-            asyncio.run(click())
-        finally:
-            chat.send = old_send
-        self.assertEqual(sent, ["好的"])
 
     def test_composer_contribution_is_a_picker_with_rows_synced(self) -> None:
         before = len(self.device.frames)
@@ -167,15 +132,21 @@ class SuggestContributionCase(unittest.TestCase):
         self._fn("composer")(self.ctx, self.chat)
         self.assertEqual(len(self.device.frames), before)
 
-    def test_no_candidates_stores_empty_and_tail_contributes_nothing(self) -> None:
+    def test_no_candidates_stores_empty_and_clears_picker_rows(self) -> None:
+        asyncio.run(self._fn("turn_done")(self.ctx, self.chat, self.ref))
+        self.assertEqual(len(self.ctx.data["suggest_picker"]["ids"]), 2)
         self.module.propose = lambda transcript: []
+        before = len(self.device.frames)
         asyncio.run(self._fn("turn_done")(self.ctx, self.chat, self.ref))
         store = SuggestStore(self.path)
         try:
             self.assertEqual(store.get("chan-1:9"), [])
         finally:
             store.close()
-        self.assertEqual(self._fn("message_tail")(self.ctx, self.ref), [])
+        self._fn("composer")(self.ctx, self.chat)
+        self.assertEqual(self.ctx.data["suggest_picker"]["ids"], [])
+        frames = _dump(self.device.frames[before:])
+        self.assertIn('"action": "remove"', frames)
 
 
 if __name__ == "__main__":

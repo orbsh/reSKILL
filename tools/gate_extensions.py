@@ -2,9 +2,11 @@
 """Extensions gate — rank and next-step suggestions in a real browser.
 
 Covers the pieces only a browser can prove: the composer's template picker (fluxen ADR 0107)
-takes Tab / Shift+Tab / Enter while focus stays in the textarea, a click fills the textarea,
-an inline candidate click sends the reply, the rank footer island is on the right and its vote /
-comment controls round-trip through the store, and the empty-composer Tab rule inserts a tab.
+takes Tab / Shift+Tab / Enter while focus stays in the textarea, a click fills the textarea, the
+candidate row sits above the field box (not inside it, and never below the assistant reply), the
+rank footer island is on the right and its vote / comment controls round-trip through the store,
+the empty-composer Tab rule inserts a tab, and the history row highlights are rounded with no left
+gutter glyph.
 
     python3 tools/gate_extensions.py
 
@@ -70,12 +72,6 @@ def press(cdp, key: str, code: str, vk: int, shift: bool = False) -> None:
         nativeVirtualKeyCode=vk,
         modifiers=modifiers,
     )
-
-
-def suggestions(cdp) -> list[str]:
-    return cdp.eval(
-        "[...document.querySelectorAll('.rx-suggestion')].map(b => b.textContent.trim())"
-    ) or []
 
 
 def picker_rows(cdp) -> list[str]:
@@ -149,22 +145,69 @@ def main() -> int:
                 )
                 checks.append(("the turn produced an assistant reply", bool(replied), ""))
 
-                got_inline = wait_for(lambda: len(suggestions(cdp)) >= 2)
-                inline = suggestions(cdp)
-                checks.append(
-                    (
-                        "inline suggestions appear under the reply",
-                        got_inline and inline == ["好的，谢谢", "再说详细一点"],
-                        str(inline),
-                    )
-                )
                 got_rows = wait_for(lambda: len(picker_rows(cdp)) >= 2)
                 rows = picker_rows(cdp)
                 checks.append(
                     (
-                        "composer candidate rows appear near the input",
+                        "composer candidate rows appear above the input",
                         got_rows and rows == ["好的，谢谢", "再说详细一点"],
                         str(rows),
+                    )
+                )
+                inline_buttons = cdp.eval(
+                    "document.querySelectorAll('#messages .rx-suggestion, #messages .rx-suggestions').length"
+                )
+                checks.append(
+                    (
+                        "no suggestion buttons are drawn under the assistant reply",
+                        inline_buttons == 0,
+                        f"count={inline_buttons}",
+                    )
+                )
+                geometry = cdp.eval(
+                    "(() => {"
+                    " const p = document.querySelector('.rx-suggest-picker');"
+                    " const f = document.querySelector('#composer-row .rx-composer-field');"
+                    " const b = document.querySelector('#composer-row .input-box');"
+                    " if (!p || !f || !b) return null;"
+                    " const pr = p.getBoundingClientRect(), fr = f.getBoundingClientRect();"
+                    " const ps = getComputedStyle(p), fs = getComputedStyle(f), bs = getComputedStyle(b);"
+                    " return { above: pr.bottom <= fr.top + 0.5, gap: fr.top - pr.bottom,"
+                    "   boxBorder: bs.borderTopWidth, boxBg: bs.backgroundColor,"
+                    "   fieldRadius: fs.borderTopLeftRadius, fieldDisplay: fs.display };"
+                    "})()"
+                )
+                checks.append(
+                    (
+                        "the candidate row sits above the field box, outside its border",
+                        bool(geometry)
+                        and geometry["above"]
+                        and geometry["gap"] >= 2
+                        and geometry["boxBorder"] == "0px"
+                        and geometry["boxBg"] in ("rgba(0, 0, 0, 0)", "transparent")
+                        and geometry["fieldRadius"] != "0px",
+                        str(geometry),
+                    )
+                )
+                sidebar = cdp.eval(
+                    "(() => {"
+                    " const sel = document.querySelector('#channel-switch .channel-row.is-selected');"
+                    " const shell = sel ? sel.closest('.channel-row-shell') : null;"
+                    " const list = document.querySelector('#channel-sidebar');"
+                    " const cs = shell ? getComputedStyle(shell) : null;"
+                    " return { selected: !!sel, glyph: list ? list.innerText.includes('›') : false,"
+                    "   bg: cs ? cs.backgroundColor : '', br: cs ? cs.borderRadius : '' };"
+                    "})()"
+                )
+                checks.append(
+                    (
+                        "the selected history row is a rounded highlight without a left glyph",
+                        bool(sidebar)
+                        and sidebar["selected"]
+                        and not sidebar["glyph"]
+                        and sidebar["br"] not in ("", "0px")
+                        and sidebar["bg"] not in ("", "rgba(0, 0, 0, 0)", "transparent"),
+                        str(sidebar),
                     )
                 )
 
@@ -235,23 +278,6 @@ def main() -> int:
                     ("clicking a candidate fills the textarea", value == "好的，谢谢", repr(value))
                 )
                 checks.append(("focus stays in the textarea after the click", bool(focused), ""))
-
-                # Clicking an inline candidate sends it as the user reply.
-                cdp.eval(
-                    "(() => { const t = document.querySelector('textarea'); t.value='';"
-                    " t.dispatchEvent(new Event('input', {bubbles:true})); })()"
-                )
-                before_users = len(cdp.eval(
-                    "[...document.querySelectorAll('#messages .rx-message-user,"
-                    " #messages [class*=message-user]')]"
-                ) or [])
-                cdp.click_js("document.querySelector('.rx-suggestion')")
-                sent = wait_for(
-                    lambda: len(cdp.eval(
-                        "[...document.querySelectorAll('#messages [class*=message-user]')]"
-                    ) or []) > before_users
-                )
-                checks.append(("clicking an inline candidate sends it as a user reply", bool(sent), ""))
 
                 # Comment editor round-trip.
                 reopened = wait_for(lambda: bool(cdp.eval("!!document.querySelector('.rx-rank')")))

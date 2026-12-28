@@ -1,11 +1,11 @@
-"""Next-step suggestions after an assistant reply.
+"""Next-step suggestions above the composer.
 
 A background call asks the app's model for 0-3 candidate user replies from the conversation
-context. Results are stored per assistant message and shown in two places:
-
-- inline below the assistant message (a click sends the candidate as the user's reply);
-- in the composer's input template as a candidate picker (fluxen ADR 0107): Tab/Shift+Tab move
-  the active row, Enter accepts it into the textarea, and a click does the same.
+context. Results are stored per assistant message and shown only in the composer's input template
+as a candidate picker (fluxen ADR 0107): Tab/Shift+Tab move the active row, Enter accepts it into
+the textarea, and a click does the same. The picker sits in the input `children` template so the
+input's keyboard wiring owns it; product CSS draws it as a row above the field box (the box's
+internal prefix is reserved for uploads/references).
 
 The generation call is sync under `propose` (monkeypatchable in tests) and runs in a worker thread
 from the async turn-done observer.
@@ -112,44 +112,6 @@ def register(api) -> None:
 
     api.app.shutdown(close_store)
 
-    def _safe(key: str) -> str:
-        return hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
-
-    def _inline_slot(ctx: Any, key: str) -> Any:
-        return ctx.slot / "suggest" / "inline" / _safe(key)
-
-    def _inline_node(ctx: Any, message: Any, texts: list[str]) -> Any:
-        def candidate(text: str):
-            async def on_pick(_value: Any = None) -> None:
-                try:
-                    current = chat_module.state(ctx)
-                except Exception:
-                    return
-                if current.session_id != message.session_id:
-                    return
-                chat_module.launch(chat_module.send(ctx, current, text))
-
-            return on_pick
-
-        buttons = [
-            h.loom(
-                h.button(text, classes=["rx-suggestion"]),
-                sink=candidate(text),
-                submit=["button"],
-            )
-            for text in texts
-        ]
-        node = h.frame(*buttons, horizontal=True, classes=["rx-suggestions"])
-        return ctx.name_landings(node, path="layout")
-
-    def _write_inline(ctx: Any, message: Any, texts: list[str]) -> None:
-        slot = _inline_slot(ctx, message.key)
-        node = _inline_node(ctx, message, texts) if texts else h.frame(classes=["rx-suggestions"])
-        try:
-            slot.set(node)
-        except Exception as error:  # noqa: BLE001 - a closed connection has nowhere to paint
-            log_event("suggest.slot.failed", level="warning", error=str(error))
-
     def _sync_picker(ctx: Any, chat: Any) -> None:
         try:
             texts = store.latest_for_session(chat.session_id)
@@ -186,38 +148,12 @@ def register(api) -> None:
             store.save(message.key, message.session_id, str(message.message_id), texts)
         except Exception as error:  # noqa: BLE001
             log_event("suggest.store.failed", level="warning", error=str(error))
-        _write_inline(ctx, message, texts)
         try:
             current = chat_module.state(ctx)
         except Exception:
             current = None
         if current is not None and current.session_id == message.session_id:
             _sync_picker(ctx, current)
-
-    def tail(ctx: Any, message: Any) -> list[Any]:
-        if message.role != "assistant" or message.live or not message.message_id:
-            return []
-        try:
-            texts = store.get(message.key)
-        except Exception:
-            texts = None
-        if texts is None:
-            return [
-                h.frame(
-                    source=_inline_slot(ctx, message.key),
-                    classes=["rx-suggestions-slot"],
-                )
-            ]
-        if not texts:
-            return []
-        # Only the latest reply's candidates stay inline as history grows; older replies keep
-        # their stored rows for the record but do not offer stale choices.
-        try:
-            if store.latest_key_for_session(message.session_id) != message.key:
-                return []
-        except Exception:
-            pass
-        return [_inline_node(ctx, message, texts)]
 
     def composer(ctx: Any, chat: Any) -> list[Any]:
         _sync_picker(ctx, chat)
@@ -234,6 +170,5 @@ def register(api) -> None:
             return None
         return _publish(ctx, chat, message)
 
-    api.chat_tail(tail)
     api.chat_composer(composer)
     api.chat_turn_done(turn_done)

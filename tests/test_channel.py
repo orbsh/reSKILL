@@ -614,6 +614,34 @@ class TestChannelPage(unittest.TestCase):
             f"channel-delete-{first.session_id}",
         ])
 
+    def test_selected_row_is_marked_by_class_not_a_left_glyph(self) -> None:
+        device = self._draw()
+
+        def nodes(value):
+            if isinstance(value, dict):
+                if "id" in value:
+                    yield value
+                for child in value.values():
+                    yield from nodes(child)
+            elif isinstance(value, list):
+                for child in value:
+                    yield from nodes(child)
+
+        drawn = [
+            node
+            for frame in device.frames
+            if isinstance(frame, list)
+            for op in frame
+            if isinstance(op, dict)
+            for node in nodes(op.get("data"))
+        ]
+        rows = [node for node in drawn if str(node.get("id") or "").startswith("channel-row-")]
+        self.assertTrue(rows)
+        self.assertTrue(
+            any("is-selected" in node.get("attrs", {}).get("class", []) for node in rows)
+        )
+        self.assertNotIn("›", json.dumps(drawn, ensure_ascii=False))
+
     def test_opening_the_selected_channel_is_a_no_op(self) -> None:
         device = self._draw()
         ctx = self.app.context(device)
