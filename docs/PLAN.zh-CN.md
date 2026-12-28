@@ -258,3 +258,9 @@ assistant 消息面上的两个内置扩展；均已落地。
 - [x] 点击重命名输入框现在能获得焦点：fluxen `3cfc598` 在 picker 行的 `mousedown` 落点位于交互控件（`button`/`a`/`input`/`select`/`textarea`/contenteditable）内部时保留浏览器默认，不再一律 `preventDefault`；重命名表单位于 picker 行内，之前输入框无法接受键盘焦点。本地 reflux vendor 已装入 `3cfc598`。
 - [x] 重命名行布局：输入框/确认按钮所在 loom 是 grid 项，需要 `min-width: 0`；fluxen 的 loom 根类是 `.case`（不是 `.loom`），所以用 `#channel-switch .channel-row > .case` 和 `.case input[type="text"] { flex: 1 1 0; width: 0; min-width: 0 }` 让输入框保持 145px、两个 24px 的确认/关闭图标并排且不溢出；`.channel-icon.button { flex: 0 0 24px }`。
 - [x] 验证：reSKILL 264 单测通过；`tools/gate_extensions.py` 33/33 通过（新增重命名行几何、真实鼠标点击聚焦、输入、Enter 保存）；reflux 725 例通过。
+
+## 浮动输入区与建议芯片样式 — 2026-12-28
+
+- [x] 输入区改为浮在消息列表上方，不再独占一行：`chat.py` 给消息/输入的外层 frame 加 `rx-chat-main` 类，grid 只留一行 `minmax(0, 1fr)`；`#messages` 和 `#composer-row` 同处一格，输入区贴底、`padding: 0 18px 14px`、背景透明且 `pointer-events: none`，`#messages` 加底部内距（无建议 `72px`，有建议行时 `122px`）让最后一条消息能滚到输入区上方。输入框和建议芯片恢复 `pointer-events: auto`，空隙可穿透点击，透过空隙能看到下面的消息。
+- [x] 输入框和建议共用毛玻璃表面：`#composer-row` 定义 `--rx-composer-surface: color-mix(in oklab, var(--bg) 86%, transparent)` 与 `--rx-composer-blur: blur(16px) saturate(1.15)`，同时用于 `.rx-composer-field` 和 `.rx-suggest-picker .picker-row`，并统一 `--border-width/style/color` 边框、`--input-round` 圆角和阴影（建议不再是 `--surface`/`--line` 的胶囊样式）。选中的候选保持背景不变，只高亮边框（`border-color: var(--primary)` 加 1px 主题色描边）。
+- [x] 验证：reSKILL 264 单测通过；`tools/gate_extensions.py` 36/36 通过（新增建议/输入表面一致性、全高叠放与空隙穿透、仅边框高亮检查）。

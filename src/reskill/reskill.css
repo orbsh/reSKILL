@@ -174,6 +174,60 @@
         min-width: 0;
     }
 
+    /* The chat body is one overlaying grid cell: messages fill the whole height and the composer
+       floats over their lower edge, transparent around its fields and suggestion chips, so the
+       conversation stays visible in the gaps (and behind the frosted surfaces). Extra bottom
+       padding on the scroller keeps the last message reachable above the floating composer. */
+    .rx-chat-main {
+        position: relative;
+        grid-template-columns: minmax(0, 1fr) !important;
+        grid-template-rows: minmax(0, 1fr) !important;
+        gap: 0 !important;
+    }
+
+    .rx-chat-main > #messages {
+        grid-row: 1;
+        grid-column: 1;
+        min-height: 0;
+        padding-bottom: 72px;
+    }
+
+    .rx-chat-main:has(.rx-suggest-picker .picker-row) > #messages {
+        padding-bottom: 122px;
+    }
+
+    .rx-chat-main > #composer-row {
+        grid-row: 1;
+        grid-column: 1;
+        align-self: end;
+        justify-self: stretch;
+        z-index: 4;
+        padding: 0 18px 14px;
+        background-color: transparent;
+        pointer-events: none;
+    }
+
+    #composer-row {
+        --rx-composer-surface: color-mix(in oklab, var(--bg) 86%, transparent);
+        --rx-composer-blur: blur(16px) saturate(1.15);
+    }
+
+    #composer-row .input-box {
+        pointer-events: none;
+    }
+
+    #composer-row .rx-suggest-picker {
+        pointer-events: none;
+    }
+
+    #composer-row .rx-suggest-picker .picker-row {
+        pointer-events: auto;
+    }
+
+    #composer-row .rx-composer-field {
+        pointer-events: auto;
+    }
+
     /* The LLM status marker is the field box's head; fluxen's `head_pos` attaches it to the
        field frame's top-left edge, so suggestions above the box never move it. Keep the marker's
        small inset and its own surface patch. */
@@ -213,7 +267,9 @@
         flex: 0 0 auto;
         width: 100%;
         padding: 0.35em 0.75em;
-        background-color: var(--bg);
+        background-color: var(--rx-composer-surface);
+        -webkit-backdrop-filter: var(--rx-composer-blur);
+        backdrop-filter: var(--rx-composer-blur);
         border: var(--border-width) var(--border-style) var(--border-color);
         border-radius: var(--input-round);
         box-shadow:
@@ -443,22 +499,29 @@
     #composer-row .rx-suggest-picker .picker-row {
         flex: 0 1 auto;
         max-width: 100%;
-        padding: 3px 10px;
-        border-radius: 999px;
-        background: var(--surface);
-        border: 1px solid var(--line);
+        padding: 4px 10px;
+        border-radius: var(--input-round);
+        background-color: var(--rx-composer-surface);
+        -webkit-backdrop-filter: var(--rx-composer-blur);
+        backdrop-filter: var(--rx-composer-blur);
+        border: var(--border-width) var(--border-style) var(--border-color);
+        box-shadow:
+            0 1px 3px 0 var(--shadow-ink),
+            0 1px 2px -1px var(--shadow-ink);
         font-size: 0.88em;
         color: var(--fg);
         cursor: pointer;
     }
 
     #composer-row .rx-suggest-picker .picker-row > * {
-        border-radius: 999px;
+        border-radius: var(--input-round);
     }
 
     #composer-row .rx-suggest-picker .picker-row:has(.active) {
         border-color: var(--primary);
-        background: var(--wash);
+        box-shadow:
+            0 0 0 1px color-mix(in oklab, var(--primary) 35%, transparent),
+            0 1px 3px 0 var(--shadow-ink);
     }
 
     .rx-stop-done.button {

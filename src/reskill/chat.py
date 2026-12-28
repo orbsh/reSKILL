@@ -865,7 +865,8 @@ def page(ctx: Context, match: Any) -> Accrete:
         h.tiles(source=slots / "messages", id="messages", variant="chat", items=_bubbles(), overflow="grow"),
         h.island(composer, key="composer"),
         id="chat-main" if sidebar is not None else "chat-page",
-        grid={"grid-template-rows": "minmax(0, 1fr) auto", "height": "100%", "min-height": "0", "gap": "6px"},
+        classes=["rx-chat-main"],
+        grid={"grid-template-rows": "minmax(0, 1fr)", "height": "100%", "min-height": "0"},
     )
     if sidebar is None:
         return main

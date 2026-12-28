@@ -211,6 +211,70 @@ def main() -> int:
                         str(geometry),
                     )
                 )
+                surface = cdp.eval(
+                    "(() => {"
+                    " const row = document.querySelector('.rx-suggest-picker .picker-row');"
+                    " const field = document.querySelector('#composer-row .rx-composer-field');"
+                    " if (!row || !field) return null;"
+                    " const rs = getComputedStyle(row), fs = getComputedStyle(field);"
+                    " return { rowBg: rs.backgroundColor, fieldBg: fs.backgroundColor,"
+                    "   rowBorder: [rs.borderTopWidth, rs.borderTopStyle, rs.borderTopColor],"
+                    "   fieldBorder: [fs.borderTopWidth, fs.borderTopStyle, fs.borderTopColor],"
+                    "   rowRadius: rs.borderTopLeftRadius, fieldRadius: fs.borderTopLeftRadius,"
+                    "   rowBlur: rs.backdropFilter, fieldBlur: fs.backdropFilter };"
+                    "})()"
+                )
+                checks.append(
+                    (
+                        "the candidate chips share the field's border, background and frosted surface",
+                        bool(surface)
+                        and surface["rowBg"] == surface["fieldBg"]
+                        and surface["rowBg"] not in ("rgba(0, 0, 0, 0)", "transparent")
+                        and surface["rowBorder"][:2] == surface["fieldBorder"][:2]
+                        and surface["rowBorder"][2] != "rgba(0, 0, 0, 0)"
+                        and surface["rowRadius"] == surface["fieldRadius"]
+                        and surface["rowBlur"] == surface["fieldBlur"]
+                        and "blur" in str(surface["rowBlur"]),
+                        str(surface),
+                    )
+                )
+                floating = cdp.eval(
+                    "(() => {"
+                    " const main = document.querySelector('.rx-chat-main');"
+                    " const msgs = document.querySelector('#messages');"
+                    " const comp = document.querySelector('#composer-row');"
+                    " const field = document.querySelector('#composer-row .rx-composer-field');"
+                    " const picker = document.querySelector('.rx-suggest-picker');"
+                    " if (!main || !msgs || !comp || !field || !picker) return null;"
+                    " const mr = main.getBoundingClientRect(), gr = msgs.getBoundingClientRect(),"
+                    "   cr = comp.getBoundingClientRect(), fr = field.getBoundingClientRect(),"
+                    "   pr = picker.getBoundingClientRect();"
+                    " const cs = getComputedStyle(comp), fs = getComputedStyle(field);"
+                    " const gapY = (pr.bottom + fr.top) / 2;"
+                    " const hit = document.elementFromPoint(fr.left + fr.width / 2, gapY);"
+                    " return { sameHeight: Math.abs(gr.height - mr.height) <= 1,"
+                    "   overlaps: cr.top < gr.bottom && Math.abs(cr.bottom - gr.bottom) <= 1,"
+                    "   compBg: cs.backgroundColor, compPointer: cs.pointerEvents,"
+                    "   fieldPointer: fs.pointerEvents,"
+                    "   gap: fr.top - pr.bottom, gapHitsComposer: !!(hit && hit.closest('#composer-row')),"
+                    "   padBottom: parseFloat(getComputedStyle(msgs).paddingBottom) };"
+                    "})()"
+                )
+                checks.append(
+                    (
+                        "the composer floats over the full-height message list with a transparent shell",
+                        bool(floating)
+                        and floating["sameHeight"]
+                        and floating["overlaps"]
+                        and floating["compBg"] in ("rgba(0, 0, 0, 0)", "transparent")
+                        and floating["compPointer"] == "none"
+                        and floating["fieldPointer"] == "auto"
+                        and floating["gap"] >= 8
+                        and not floating["gapHitsComposer"]
+                        and floating["padBottom"] >= 60,
+                        str(floating),
+                    )
+                )
                 sidebar = cdp.eval(
                     "(() => {"
                     " const sel = document.querySelector('#channel-switch .channel-row.is-selected');"
@@ -280,6 +344,28 @@ def main() -> int:
                     " || {}).textContent"
                 )
                 checks.append(("Tab marks the first candidate row", active == "好的，谢谢", str(active)))
+                highlight = cdp.eval(
+                    "(() => {"
+                    " const rows = [...document.querySelectorAll('.rx-suggest-picker .picker-row')];"
+                    " const on = rows.find(r => r.querySelector('.active'));"
+                    " const off = rows.find(r => !r.querySelector('.active'));"
+                    " if (!on || !off) return null;"
+                    " const a = getComputedStyle(on), b = getComputedStyle(off);"
+                    " return { activeBorder: a.borderTopColor, normalBorder: b.borderTopColor,"
+                    "   activeWidth: a.borderTopWidth, activeBg: a.backgroundColor,"
+                    "   normalBg: b.backgroundColor };"
+                    "})()"
+                )
+                checks.append(
+                    (
+                        "the chosen candidate highlights its border only",
+                        bool(highlight)
+                        and highlight["activeBorder"] != highlight["normalBorder"]
+                        and highlight["activeWidth"] != "0px"
+                        and highlight["activeBg"] == highlight["normalBg"],
+                        str(highlight),
+                    )
+                )
                 press(cdp, "Tab", "Tab", 9)
                 time.sleep(0.15)
                 active = cdp.eval(
