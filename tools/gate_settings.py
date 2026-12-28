@@ -2,8 +2,8 @@
 """Settings gate — reSKILL's `/settings` in a real browser.
 
 The unit tests own the server's half (unpacking the group, the whitelist, the ranges, the throttled
-write). What only a browser answers is the half the page itself owns: that all twenty-nine tokens
-get a row (the colour branch once called a builder reflux had dropped, and the page raised on draw),
+write). What only a browser answers is the half the page itself owns: that every token gets a row
+(the colour branch once called a builder reflux had dropped, and the page raised on draw),
 that a colour is a `picker` kind with a face and a three-number panel, and that a change crosses the
 channel and reaches the store.
 
@@ -75,22 +75,30 @@ def main() -> int:
             with open_page(app=app, path=PAGE, settle=0.8) as (cdp, _base):
                 drawn = wait_for(lambda: "设置" in (cdp.eval("document.body.innerText") or ""))
                 text = cdp.eval("document.body.innerText") or ""
+                token_count = len(settings_page.TOKENS)
                 missing = [name for name in settings_page.TOKENS if name not in text]
                 checks.append(
                     (
-                        "every one of the twenty-nine tokens has a row",
+                        f"every one of the {token_count} tokens has a row",
                         bool(drawn and not missing),
                         f"missing={missing}",
                     )
                 )
 
+                expected_colours = sum(
+                    1 for kind in settings_page.TOKENS.values() if kind == "color"
+                )
+                expected_folded = sum(
+                    1 for kind in settings_page.TOKENS.values() if kind == "keyword"
+                ) + 1  # the paper picker is separate from TOKENS
+                expected_pickers = expected_colours + expected_folded
                 colours = cdp.eval("document.querySelectorAll('#settings-page .color').length") or 0
                 pickers = cdp.eval("document.querySelectorAll('#settings-page .picker').length") or 0
                 checks.append(
                     (
-                        "fifteen colour fields, one folded picker",
-                        colours == 15 and pickers == 1,
-                        f"colour={colours} picker={pickers}",
+                        f"{expected_colours} colour fields and {expected_folded} folded pickers",
+                        colours == expected_colours and pickers == expected_pickers,
+                        f"colour={colours}/{expected_colours} picker={pickers}/{expected_pickers}",
                     )
                 )
 
