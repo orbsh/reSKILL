@@ -294,3 +294,20 @@ assistant 消息面上的两个内置扩展；均已落地。
 - [ ] `/jobs` 看板页与导航区域：按状态列（`queued/running/done/failed`）展示 job，支持创建、取消、重试和查看结果；不建 task 表、不设独立列实体或手工排序，第一版不拖拽。
 - [ ] 测试：store 入队/认领/重试/取消/重启恢复/handler 失败；`llm.tools` 与 `llm.system_prompt`；页面节点形状；浏览器门 `tools/gate_jobs.py`。
 - [ ] 文档同步：`docs/DESIGN{,.zh-CN}.md`、`README{,.zh-CN}.md`、`llms{,.zh-CN}.md`，落地后更新 ADR 0010 状态。
+
+## 用户生成的 skill：个人层与存储抽象 — 2026-12-28
+
+设计见 ADR 0011。个人技能按 owner 隔离，通过抽象 store 存储；共享技能根目录不写入。
+
+- [ ] `skill_author` 扩展与 `UserSkillStore` 契约（`list/get/put/delete/revision/subscribe`，`SkillSummary`/`SkillBundle`/`SkillChange`）；`user_skill.store` 点提供文件后端（独立、可配置的 `user-skills/` 根目录，`<owner_id>/<name>/SKILL.md`，原子写，安全编码 owner 路径）和对等数据库后端。
+- [ ] 通过 `skill.personal` 接入 provider：可见技能是 `skill.filter` 允许的共享技能加上 owner 的 `personal/<name>`；通过 revision/`SkillChange` 动态刷新；prompt、发现、instructions、references 和工具视图包含个人层且无需重启。
+- [ ] 创作工具 `create_skill` / `patch_skill` / `delete_skill`（以及 reference 写入）：只生成带 `generated: true` 的 classic `SKILL.md` 指导型技能；owner 只从上下文取；patch/delete 只操作生成技能；不生成 `skill.py` 或 scripts。
+- [ ] 测试：跨 owner 隔离、文件/数据库 store 行为一致、动态重载、与 RBAC 的可见性组合、路径安全和生成技能校验；文档同步。
+
+## executor 独立扩展与信任边界 — 2026-12-28
+
+设计见 ADR 0012。executor 是独立的用户机器执行能力，不是 skill 执行器；第一阶段不对接。
+
+- [ ] 单独的 `executor` 扩展和 `run_code` 工具（Nu/Python），不依赖 `skill_author`、技能存储或 skill RBAC；用户连接绑定身份/设备，调用只路由到 owner 的 executor；同步工具结果。
+- [ ] 信任和隔离：连接即信任授予；executor 不拦截命令；host class 是机器权限；隔离放在外部（container/Docker/VM）。复用现有 executor 的适配评估（连接/路由、超时、结果归一化、cwd/env、内容传输）暂缓实施。
+- [ ] 测试与文档：跨用户路由拒绝、断开/超时错误、结果归一化和审计身份；落地后同步 DESIGN/README/llms 与 ADR 0012 状态。

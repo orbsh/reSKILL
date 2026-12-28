@@ -294,3 +294,20 @@ Design: ADR 0010. One built-in `jobs` extension, one `job` entity; the board is 
 - [ ] `/jobs` board page and nav region: jobs grouped by status columns (`queued/running/done/failed`), create/cancel/retry and inspect result; no task table, no separate columns or manual ordering, no drag-and-drop in the first version.
 - [ ] Tests: store enqueue/claim/retry/cancel/restart recovery/handler failure; `llm.tools` and `llm.system_prompt`; page node shape; browser gate `tools/gate_jobs.py`.
 - [ ] Documentation sync: `docs/DESIGN{,.zh-CN}.md`, `README{,.zh-CN}.md`, `llms{,.zh-CN}.md`, and ADR 0010 status when landed.
+
+## User-generated skills: personal layer and storage — 2026-12-28
+
+Design: ADR 0011. Personal skills are owner-scoped and stored behind an abstract store; shared skill roots are never written.
+
+- [ ] `skill_author` extension and `UserSkillStore` contract (`list/get/put/delete/revision/subscribe`, `SkillSummary`/`SkillBundle`/`SkillChange`); `user_skill.store` point with a file backend (separate configurable `user-skills/` root, `<owner_id>/<name>/SKILL.md`, atomic writes, safe owner path encoding) and a peer database backend.
+- [ ] Provider integration through `skill.personal`: visible skills are `skill.filter`-allowed shared skills plus the owner's `personal/<name>`; dynamic refresh via revision/`SkillChange`; prompt, discovery, instructions, references and tool views include the personal layer without restarting.
+- [ ] Authoring tools `create_skill` / `patch_skill` / `delete_skill` (and reference write): instruction-only classic `SKILL.md` with `generated: true`; owner from context only; patch/delete only generated skills; no `skill.py` or scripts.
+- [ ] Tests: cross-owner isolation, file/DB store parity, dynamic reload, visibility composition with RBAC, path safety and generated-skill validation; docs sync.
+
+## Executor extension and trust boundary — 2026-12-28
+
+Design: ADR 0012. Executor is an independent user-machine capability, not a skill executor; it is not integrated in the first phase.
+
+- [ ] Separate `executor` extension and `run_code` tool (Nu/Python) with no dependency on `skill_author`, skill storage or skill RBAC; user connection binds identity/device and routes calls only to the owner's executor; synchronous tool result.
+- [ ] Trust and isolation: connection is the trust grant; executor does not intercept commands; host class has machine authority; isolation is external (container/Docker/VM). Adapter evaluation for reusing the existing executor (connection/routing, timeout, result normalization, cwd/env, content transport) stays deferred.
+- [ ] Tests and docs for cross-user routing refusal, disconnected/timeout errors, result normalization, and the audit identity; sync DESIGN/README/llms and ADR 0012 status when landed.
