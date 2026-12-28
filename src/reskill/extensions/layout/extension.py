@@ -21,7 +21,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from pydantic import BaseModel
-from reflux import AUTH_SLOT, ROUTES_SLOT, TOKEN_SLOT, Context
+from reflux import AUTH_OPEN_SLOT, AUTH_SLOT, ROUTES_SLOT, TOKEN_SLOT, Context
 from reflux.sdk import h
 from reflux.sdk.types import Accrete
 
@@ -162,7 +162,8 @@ async def shell(ctx: Context) -> Accrete:
     )
     header, overlay = _header(ctx)
     # The login surface is reflux's to draw and the page's to place (`AUTH_SLOT`). It is a MODAL:
-    # a `frame` at `place="viewport"` whose explicit `open` reads that slot — true = shown,
+    # a `frame` at `place="viewport"` whose explicit `open` reads reflux's reserved boolean slot
+    # (`AUTH_OPEN_SLOT`) while its body reads the surface from `AUTH_SLOT` — true = shown,
     # false/empty = hidden — so the renderer draws the fixed full-viewport layer and its mask, and
     # opening it moves nothing (a fixed element is out of flow and takes no grid track). It is a
     # sibling of header and body at the shell root, so a page turn does not dismiss it. It is NOT
@@ -176,7 +177,7 @@ async def shell(ctx: Context) -> Accrete:
         h.frame(source=ctx.slot(AUTH_SLOT), id="layout-auth"),
         id="layout-auth-layer",
         place="viewport",
-        open=ctx.slot(AUTH_SLOT),
+        open=ctx.slot(AUTH_OPEN_SLOT),
         dismiss=CONFIG.login_dismiss,
     )
     token = h.frame(source=ctx.slot(TOKEN_SLOT), id="layout-token", variant="contents")

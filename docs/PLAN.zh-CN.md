@@ -277,3 +277,9 @@ assistant 消息面上的两个内置扩展；均已落地。
 - [x] `.rx-chat-main` 不再把 inline `grid={...}` 和 `!important` 覆盖混在一起：从 `chat.py` 去掉 inline grid，产品类直接声明网格（`display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 0; height: 100%; min-height: 0`）。
 - [x] 聊天页脚/助手行/rank 的布局保持产品自管：`reskill.css` 保留 `.rx-message-assistant-row`、`.rx-message-footer`、`.rx-message-actions`、`.rx-message-footer-left/right`、`.rx-rank` 的 `display: flex; flex-direction: row/column; flex: 0 0 auto`；此前把页脚语义交给通用 trait（`nogrow`/`horizontal`）的试验已撤回。
 - [x] 验证：reSKILL 264 单测、`tools/gate_extensions.py` 36/36、`tools/gate_thinking.py` 20/20 通过。
+
+## 登录模态门禁修复：显式布尔可见性槽 — 2026-12-28
+
+- [x] `layout` 不再把模态的 `open` 绑到 `AUTH_SLOT`（该槽装的是 frame 节点，fluxen 的布尔 `open_bool` 会读成 false，导致登录面已填充但层一直隐藏）：`open=ctx.slot(AUTH_OPEN_SLOT)`（reflux `reflux:auth-open` 布尔节点）读可见性，内部 `frame(source=ctx.slot(AUTH_SLOT))` 承载登录面。登录/拒绝/登出由 reflux 同时写入或清空两者。
+- [x] `tools/gate_login_modal.py` 改为在外层 `#layout-auth-layer` 面板里定位真正的 `.layer`（面板现在是外层 div，`.layer` 是带 display/position/mask 的 top-layer popover）。
+- [x] 文档同步（`docs/DESIGN{,.zh-CN}.md`、`tests/test_layout.py`、PLAN 双语）；验证：`gate_login_modal.py` 10/10、reSKILL 264 例、reflux 725 例通过，fluxen 门禁无变化。

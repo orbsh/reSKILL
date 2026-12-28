@@ -277,3 +277,9 @@ Two built-in extensions over the assistant message surface; both landed.
 - [x] `.rx-chat-main` no longer mixes an inline `grid={...}` attribute with `!important` overrides: removed the inline grid from `chat.py` and made the product class a plain grid (`display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 0; height: 100%; min-height: 0`).
 - [x] Chat footer/assistant/rank layout stays product-owned: `reskill.css` keeps `display: flex; flex-direction: row/column; flex: 0 0 auto` for `.rx-message-assistant-row`, `.rx-message-footer`, `.rx-message-actions`, `.rx-message-footer-left/right` and `.rx-rank`; the temporary generic-trait experiment (`nogrow`/`horizontal`) on footer semantics was reverted.
 - [x] Verification: reSKILL 264 unit tests, `tools/gate_extensions.py` 36/36, `tools/gate_thinking.py` 20/20 pass.
+
+## 登录模态门禁修复：显式布尔可见性槽 — 2026-12-28
+
+- [x] `layout` no longer binds the modal's `open` to `AUTH_SLOT` (a frame node, so fluxen's boolean `open_bool` read false and the login layer stayed hidden even while the surface filled): `open=ctx.slot(AUTH_OPEN_SLOT)` (reflux `reflux:auth-open` boolean node) reads visibility, while the inner `frame(source=ctx.slot(AUTH_SLOT))` carries the surface. Login/refusal/logout writes and clears both in reflux.
+- [x] `tools/gate_login_modal.py` addresses the modal `.layer` inside the `#layout-auth-layer` panel wrapper (the panel is now the outer `div`; `.layer` is the top-layer popover with the computed display/position/mask).
+- [x] Docs synced (`docs/DESIGN{,.zh-CN}.md`, `tests/test_layout.py`, PLAN twins); verification: `gate_login_modal.py` 10/10, reSKILL 264 tests, reflux 725 tests, fluxen gate unchanged.

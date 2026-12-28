@@ -43,7 +43,9 @@ GEOMETRY = """(() => {
 })()"""
 
 LAYER = """(() => {
-  const el = document.getElementById('layout-auth-layer');
+  const root = document.getElementById('layout-auth-layer');
+  if (!root) return null;
+  const el = root.matches('.layer') ? root : root.querySelector('.layer');
   if (!el) return null;
   const box = (id) => {
     const target = document.getElementById(id);

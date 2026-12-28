@@ -11,7 +11,7 @@ import unittest
 from typing import Any
 from unittest import mock
 
-from reflux import TOKEN_SLOT
+from reflux import AUTH_OPEN_SLOT, TOKEN_SLOT
 from reflux.sdk import Source, h
 
 from reskill.ext import regions
@@ -142,9 +142,9 @@ class TestShell(unittest.TestCase):
         """reflux draws the login form into slot `auth`, and the placement is a viewport frame.
 
         A plain row put the form in the grid: opening it pushed the header and body down instead
-        of floating over them. The frame's explicit `open` reads the same slot — a non-empty
-        value shows the body, empty hides it — so clearing `auth` on login closes the layer and
-        its mask. The credential marker has its own slot (`TOKEN_SLOT`), read in a
+        of floating over them. The frame's explicit `open` reads reflux's boolean visibility slot
+        (`AUTH_OPEN_SLOT`), while its body reads the surface from `auth`; login clears both, so
+        the layer and its mask close. The credential marker has its own slot (`TOKEN_SLOT`), read in a
         `display: contents` frame so it is not a grid item.
         """
         app = fresh_app()
@@ -171,7 +171,7 @@ class TestShell(unittest.TestCase):
             False,
             "the login gate is not dismissible by default",
         )
-        self.assertEqual((layer.get("open") or {}).get("slot"), "auth")
+        self.assertEqual((layer.get("open") or {}).get("slot"), AUTH_OPEN_SLOT)
         self.assertIn(layer, shell["children"], "the layer sits beside the grid, not inside a row")
         inner = _find(layer, "layout-auth")
         assert inner is not None
