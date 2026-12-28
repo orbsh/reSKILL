@@ -127,6 +127,18 @@ class SuggestContributionCase(unittest.TestCase):
         frames = _dump(self.device.frames[before:])
         self.assertIn('"action": "remove"', frames)
 
+    def test_switching_sessions_drops_old_candidates(self) -> None:
+        asyncio.run(self._fn("turn_done")(self.ctx, self.chat, self.ref))
+        self.assertIn("chan-1", self.ctx.data["suggest_texts"])
+        other = SimpleNamespace(session_id="chan-2", turns=[])
+        before = len(self.device.frames)
+        self._fn("composer")(self.ctx, other)
+        self.assertNotIn("chan-1", self.ctx.data["suggest_texts"])
+        self.assertEqual(self.ctx.data.get("suggest_picker", {}).get("ids"), [])
+        self.assertIn('"action": "remove"', _dump(self.device.frames[before:]))
+        self._fn("composer")(self.ctx, self.chat)
+        self.assertEqual(self.ctx.data.get("suggest_picker", {}).get("ids"), [])
+
 
 if __name__ == "__main__":
     unittest.main()

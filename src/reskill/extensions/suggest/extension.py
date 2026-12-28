@@ -111,6 +111,11 @@ def register(api) -> None:
         return [str(item) for item in value] if isinstance(value, list) else []
 
     def _sync_picker(ctx: Any, chat: Any) -> None:
+        held_texts = ctx.data.get("suggest_texts")
+        if isinstance(held_texts, dict):
+            for session_id in list(held_texts):
+                if session_id != chat.session_id:
+                    held_texts.pop(session_id, None)
         texts = _session_texts(ctx, chat.session_id)
         wanted: list[tuple[str, str]] = []
         for index, text in enumerate(texts):
@@ -139,15 +144,17 @@ def register(api) -> None:
         except Exception as error:  # noqa: BLE001 - suggestions are optional, never break a turn
             log_event("suggest.generate.failed", level="warning", error=str(error))
             texts = []
+        try:
+            current = chat_module.state(ctx)
+        except Exception:
+            current = None
+        if current is not None and current.session_id != message.session_id:
+            return
         session_texts = ctx.data.get("suggest_texts")
         if not isinstance(session_texts, dict):
             session_texts = {}
             ctx.data["suggest_texts"] = session_texts
         session_texts[chat.session_id] = list(texts)
-        try:
-            current = chat_module.state(ctx)
-        except Exception:
-            current = None
         if current is not None and current.session_id == message.session_id:
             _sync_picker(ctx, current)
 
