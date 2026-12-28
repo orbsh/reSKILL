@@ -1,0 +1,4 @@
+name = "rank"
+namespace = "rank"
+api = 1
+entry = "extension.py"

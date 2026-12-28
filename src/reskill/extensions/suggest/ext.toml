@@ -1,0 +1,10 @@
+name = "suggest"
+namespace = "suggest"
+api = 1
+entry = "extension.py"
+
+[setting]
+path = ".reskill/suggest.sqlite3"
+count = 3
+history = 8
+max_chars = 120

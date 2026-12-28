@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import inspect
 import json
 import threading
 from collections.abc import Callable
@@ -26,6 +27,7 @@ from reflux.slots import Slot
 from .cards import card_node
 from .channel import ChannelMessage, ChannelStore
 from .core.events import ReasoningContentDeltaEvent, ToolCallCompletedEvent, ToolCallStartedEvent
+from .ext.chat_ui import contributions as chat_ui_contributions
 from .ingress import ingress
 from .model import ReskillModel, Turn
 from .skill_runtime import ChatSkillRuntime
@@ -33,6 +35,7 @@ from .skill_runtime import ChatSkillRuntime
 __all__ = [
     "Chat",
     "ChatSettings",
+    "MessageRef",
     "composer",
     "discard",
     "on_disconnect",
@@ -47,6 +50,64 @@ __all__ = [
 TEXT_VALUE = "/source/default"
 MAX_CHARS = 4096
 WINDOW = 12
+
+
+@dataclass(frozen=True, slots=True)
+class MessageRef:
+    """What a chat contribution sees of one message: its row, stored id and text.
+
+    `key` is stable for a stored message (`session:message_id`); a live or store-less row falls
+    back to its connection-local row id, which extensions persist-bearing features skip.
+    """
+
+    row_id: str
+    message_id: str | None
+    session_id: str
+    role: str
+    text: str
+    live: bool = False
+    stopped: bool = False
+
+    @property
+    def key(self) -> str:
+        if self.message_id not in (None, ""):
+            return f"{self.session_id}:{self.message_id}"
+        return self.row_id
+
+
+def _chat_contributions(ctx: Any, area: str, *args: Any) -> list[Any]:
+    """Ask the extensions for one chat surface; each node's closures become preserved landings.
+
+    Contributions run while a row or the composer is built, which may happen on a worker thread
+    or during a later slot refresh (not only the page draw). `path="layout"` puts their landing
+    names in the table reflux keeps across page turns, because a message row is not re-rendered
+    when the page tree is redrawn.
+    """
+    app = getattr(ctx, "app", None) if ctx is not None else None
+    if app is None:
+        return []
+    out: list[Any] = []
+    for fn in chat_ui_contributions(app, area):
+        try:
+            result = fn(ctx, *args)
+        except Exception as error:  # noqa: BLE001 - one extension's defect must not break the row
+            log_event(
+                "chat.contribution.failed", level="warning", area=area, error=str(error)
+            )
+            continue
+        if result is None:
+            continue
+        items = result if isinstance(result, (list, tuple)) else [result]
+        for node in items:
+            if node is None:
+                continue
+            try:
+                out.append(ctx.name_landings(node, path="layout"))
+            except Exception as error:  # noqa: BLE001
+                log_event(
+                    "chat.contribution.failed", level="warning", area=area, error=str(error)
+                )
+    return out
 
 
 @dataclass
@@ -277,8 +338,13 @@ def _assistant_footer(
     live: bool = False,
     stopped: bool = False,
     ctx: Any = None,
+    ref: MessageRef | None = None,
 ) -> Accrete:
-    """What sits under the assistant bubble, left to right: copy, stop, then the AI note."""
+    """What sits under the assistant bubble, left to right: copy, stop, then the AI note.
+
+    Extensions may add controls on the right (rank's like / comment area) via `chat.footer`; the
+    left group keeps its existing shape when nobody contributes.
+    """
     actions: list[Accrete] = [
         h.loom(
             h.button("⧉", classes=["rx-copy", "reflux-copy"]),
@@ -302,13 +368,25 @@ def _assistant_footer(
                 submit=["button"],
             )
         )
+    extra = _chat_contributions(ctx, "message_footer", ref) if ref is not None else []
+    note = h.text(
+        "本内容由AI生成",
+        variant="muted",
+        classes=["text-sm", "rx-message-note"],
+    )
+    if extra:
+        return h.frame(
+            h.frame(
+                h.frame(*actions, classes=["rx-message-actions", "nogrow"]),
+                note,
+                classes=["rx-message-footer-left"],
+            ),
+            h.frame(*extra, classes=["rx-message-footer-right"]),
+            classes=["rx-message-footer"],
+        )
     return h.frame(
         h.frame(*actions, classes=["rx-message-actions", "nogrow"]),
-        h.text(
-            "本内容由AI生成",
-            variant="muted",
-            classes=["text-sm", "rx-message-note"],
-        ),
+        note,
         classes=["rx-message-footer"],
     )
 
@@ -320,14 +398,17 @@ def _assistant_row(
     live: bool = False,
     stopped: bool = False,
     ctx: Any = None,
+    ref: MessageRef | None = None,
 ) -> Accrete:
     """The assistant row: bubble card plus the footer outside it, under the tile template shell."""
     classes = ["rx-message-assistant-row", "reflux-copy-scope"]
     if live:
         classes.append("rx-message-live")
+    tail_nodes = _chat_contributions(ctx, "message_tail", ref) if ref is not None else []
     return h.frame(
         bubble,
-        _assistant_footer(row_id, live=live, stopped=stopped, ctx=ctx),
+        _assistant_footer(row_id, live=live, stopped=stopped, ctx=ctx, ref=ref),
+        *tail_nodes,
         id=row_id,
         selector="assistant",
         classes=classes,
@@ -377,23 +458,44 @@ def _message_rows(ctx: Context, chat: Chat) -> list[tuple[str, Any]]:
     return rows
 
 
-def _message_node(item: Any, row_id: str, *, ctx: Any = None) -> Accrete:
+def _message_node(
+    item: Any, row_id: str, *, ctx: Any = None, session_id: str = ""
+) -> Accrete:
     """One message row: the turn's views (thinking, tool rows, cards, skill views) then its text.
 
     The views are the process and the interactions that led to the answer, so they draw above it;
     a form submitted mid-turn stays above the confirmation the model writes afterwards.
     """
     if isinstance(item, Live):
+        ref = MessageRef(
+            row_id=row_id,
+            message_id=None,
+            session_id=session_id,
+            role="assistant",
+            text="",
+            live=True,
+        )
         bubble = h.frame(
             _views(item.views),
             h.text(source=item.reply, format="md", classes=["reflux-copy-text"]),
             variant="message-assistant",
             classes=["rx-message-assistant"],
         )
-        return _assistant_row(bubble, row_id, live=True, ctx=ctx)
+        return _assistant_row(bubble, row_id, live=True, ctx=ctx, ref=ref)
     role = getattr(item, "role", "")
     selector = role if role in ("user", "assistant") else "assistant"
     text = item.content if isinstance(item, ChannelMessage) else item.text
+    stored_id: str | None = None
+    if isinstance(item, ChannelMessage) and item.id not in (None, ""):
+        stored_id = str(item.id)
+    ref = MessageRef(
+        row_id=row_id,
+        message_id=stored_id,
+        session_id=session_id,
+        role=selector,
+        text=text,
+        stopped=_message_stopped(item) if selector == "assistant" else False,
+    )
     tail = _error_tail(text)
     if tail is not None:
         return _error_row(text[: len(text) - len(tail)], tail, row_id, selector=selector, ctx=ctx)
@@ -412,7 +514,9 @@ def _message_node(item: Any, row_id: str, *, ctx: Any = None) -> Accrete:
     if selector == "user":
         return row(*children, id=row_id, selector=selector)
     bubble = h.frame(*children, variant="message-assistant", classes=["rx-message-assistant"])
-    return _assistant_row(bubble, row_id, stopped=_message_stopped(item), ctx=ctx)
+    return _assistant_row(
+        bubble, row_id, stopped=ref.stopped, ctx=ctx, ref=ref
+    )
 
 
 ERROR_HEAD = "⚠️ 模型出错"
@@ -671,7 +775,9 @@ def _bind_messages(ctx: Context, chat: Chat) -> Any:
     with _messages_lock(ctx):
         signal = VirtualSignal(
             load=lambda: _message_rows(ctx, chat),
-            render=lambda item, row_id: _message_node(item, row_id, ctx=ctx),
+            render=lambda item, row_id: _message_node(
+                item, row_id, ctx=ctx, session_id=chat.session_id
+            ),
         )
         bound = signal.bind(ctx.slot / "messages")
         chat.messages = bound
@@ -693,6 +799,10 @@ def _refresh_messages(ctx: Context, chat: Chat) -> None:
 def composer(scope: Any, props: dict[str, Any]) -> Accrete:
     """The composer island: one box holding the textarea and both buttons."""
     ctx = scope.ctx
+    extras: list[Any] = []
+    app = getattr(ctx, "app", None)
+    if app is not None and chat_ui_contributions(app, "composer"):
+        extras = _chat_contributions(ctx, "composer", state(ctx))
     return h.frame(
         h.loom(
             h.input(
@@ -703,7 +813,9 @@ def composer(scope: Any, props: dict[str, Any]) -> Accrete:
                 children=[
                     # `stack` is fluxen's responsive input-template trait (ADR 0101): one row
                     # with the textarea and the `stack-actions` group wide enough, content above
-                    # and the button group below under the box's 24rem breakpoint.
+                    # and the button group below under the box's 24rem breakpoint. Extension
+                    # contributions (a candidate picker, fluxen ADR 0107) sit before the row.
+                    *extras,
                     h.frame(
                         h.input(),
                         h.frame(
@@ -711,7 +823,7 @@ def composer(scope: Any, props: dict[str, Any]) -> Accrete:
                             classes=["stack-actions", "gap-md"],
                         ),
                         classes=["stack", "gap-md"],
-                    )
+                    ),
                 ],
             ),
             sink=ctx.slot / "chat" / "send",
@@ -776,6 +888,37 @@ def _save(ctx: Context, chat: Chat, role: str, text: str, *, views: str = "") ->
             settings.channel_refresh(ctx)
         except Exception:
             return
+
+
+def _saved_message_id(ctx: Context, chat: Chat) -> str | None:
+    """The stored id of the message `_save` just appended (None without a store or a user)."""
+    store = settings.channel_store
+    if store is None or not ctx.user or not chat.session_id:
+        return None
+    try:
+        rows = store.messages(chat.session_id, ctx.user, 1)
+    except Exception:
+        return None
+    if not rows:
+        return None
+    ident = getattr(rows[-1], "id", None)
+    return str(ident) if ident not in (None, "") else None
+
+
+def _fire_turn_done(ctx: Context, chat: Chat, ref: MessageRef) -> None:
+    """Tell the extensions a stored assistant reply just landed; an awaitable runs in background."""
+    app = getattr(ctx, "app", None)
+    if app is None:
+        return
+    for fn in chat_ui_contributions(app, "turn_done"):
+        try:
+            result = fn(ctx, chat, ref)
+            if inspect.isawaitable(result):
+                launch(result)
+        except Exception as error:  # noqa: BLE001 - an observer must not break the turn
+            log_event(
+                "chat.contribution.failed", level="warning", area="turn_done", error=str(error)
+            )
 
 
 async def send(ctx: Context, chat: Chat, text: str) -> None:
@@ -957,11 +1100,25 @@ async def stream(
         chat.live = None
         _refresh_messages(ctx, chat)
         return
-    chat.record("assistant", "".join(pieces), _views_json(chat, calls))
-    _save(ctx, chat, "assistant", "".join(pieces), views=_views_json(chat, calls))
+    text = "".join(pieces)
+    views_json = _views_json(chat, calls)
+    chat.record("assistant", text, views_json)
+    _save(ctx, chat, "assistant", text, views=views_json)
+    saved_id = _saved_message_id(ctx, chat)
     chat.live = None
     _refresh_messages(ctx, chat)
     _set_status(ctx, chat, chat.status())
+    _fire_turn_done(
+        ctx,
+        chat,
+        MessageRef(
+            row_id=f"message-{saved_id}" if saved_id else f"turn-{chat.total - 1}",
+            message_id=saved_id,
+            session_id=chat.session_id,
+            role="assistant",
+            text=text,
+        ),
+    )
     await _drain_queue(ctx, chat)
 
 

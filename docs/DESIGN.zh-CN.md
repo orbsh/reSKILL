@@ -8,8 +8,8 @@ reSKILL 是三层栈的顶层：reSKILL → reflux → fluxen。它是 agent 应
 
 - **一个进程。** reflux App + `reskill.core`（LLM 工具循环、事件流、会话绑定）+ extensions 跑在同一个 Python 进程里。没有 FastAPI 服务，没有独立的 React 前端，也没有新旧 UI 格式之间的兼容层。
 - **一套 UI 输出。** 页面、登录、会话列表、聊天，以及工具生成的 UI，全部变成 reflux 节点和 reflux 帧；旧结构化 block 那条路已经删除。
-- **微内核。** `build_app()` 只创建 reflux App 并应用扩展贡献，不认识具体页面或认证实现。内置扩展是 `layout`、`channel`、`chat`、`auth`、`cgi`、`filewatch`、`skills`、`skills_tree`、`skill_rbac`、`rbac_sql` 和 `settings`；项目可以按名字覆盖其中任何一个。
-- **区域，不是铁板一块。** 内置 `layout` 扩展拥有外壳：头部三区（左 `nav`、中 `status`、右 `profile`），下面是一张 body 卡片，内含 `left` / `center` / `right` 区域；空 body 区域自动折叠，侧栏是卡片内嵌的区域，不是并列的另一张卡片。扩展用 `@api.region("left", key="...")` 把自己的 island 挂进对应区域，所以 `channel` 可以拥有会话侧栏而完全不需要认识 `chat`。
+- **微内核。** `build_app()` 只创建 reflux App 并应用扩展贡献，不认识具体页面或认证实现。内置扩展是 `layout`、`channel`、`chat`、`auth`、`cgi`、`filewatch`、`rank`、`suggest`、`skills`、`skills_tree`、`skill_rbac`、`rbac_sql` 和 `settings`；项目可以按名字覆盖其中任何一个。
+- **区域，不是铁板一块。** 内置 `layout` 扩展拥有外壳：头部三区（左 `nav`、中 `status`、右 `profile`），下面是一张 body 卡片，内含 `left` / `center` / `right` 区域；空 body 区域自动折叠，侧栏是卡片内嵌的区域，不是并列的另一张卡片。扩展用 `@api.region("left", key="...")` 把自己的 island 挂进对应区域，所以 `channel` 可以拥有会话侧栏而完全不需要认识 `chat`。**聊天界面也是贡献面：** `api.chat_footer(fn)` 往 assistant 消息 footer 右侧加控件（`fn(ctx, message_ref)`），`api.chat_tail(fn)` 往消息行下方加块（inline 候选按钮），`api.chat_composer(fn)` 往输入框布局模板内加节点（picker 候选列表），`api.chat_turn_done(fn)` 观察一条已存 assistant 回复（可返回 awaitable 做后台工作）。表在 `reskill/ext/chat_ui.py`，按 app 分表；`MessageRef` 带行 id、已存消息 id、会话 id、角色与文本（`key` 对已存消息稳定）。贡献节点的闭包按保留的 `layout` landing 命名空间取名，消息行跨页翻转仍可交互。`rank` 与 `suggest` 是搭在这些空位上的内置扩展。
 - **会话是存储出来的，不是复制的。** `channel` 扩展默认用 SQLite 持久化会话和消息（PostgreSQL 是显式后端）；消息列表是 `VirtualSignal`，按窗口从 store 读，模型自己保留有界的上下文窗口。逻辑与查询后端分离：`channel` 声明 `channel.store` 点（自身配置的 SQLite/PostgreSQL store 以优先级 1000 注册为兜底），查询扩展可以用自己的 provider 替换它而不必复制侧栏或聊天逻辑；store 在启动时绑定。侧栏读取走可选的批量快路径 `list_for_sidebar` / `has_messages`，渲染时不再逐会话探测；内置 PostgreSQL store 保持热连接以及有上限的侧栏/消息缓存。`channel` 扩展还提供内置 LLM 工具 `set_session_title`：对话主题明显变化时，模型可以重命名当前会话；同一扩展附带提示指令，标题通过 `ChannelStore.rename` 持久化。
 - **技能是扩展点。** `skills_tree` 按目录构建层级：分支描述进入 system prompt，叶子名称进入但不带描述，叶子描述建 SQLite FTS5 索引，供 BM25 通过 `discover_skills` 按需发现。扁平的 `skills` provider 作为替代方案保留。用户级可见性是在这份启动期 catalog 上按请求做的投影；缝见 `docs/skill-permissions.zh-CN.md`，角色模型见 `docs/skill-rbac.zh-CN.md`。可选的 `filewatch` 扩展触发通用 `file.changed` 点，两个 provider 都订阅并只重载变化的技能目录（ADR 0009）。
 - **三种技能格式。** 受信任的 `skill.py` 进程内运行，通过 `@entry` 暴露工具，也可以用 `@app.island` 声明交互式视图；`SKILL.md` + `scripts/` 以子进程运行并按需读 references；`skill.php` 通过 `php-cgi` 运行，接既有 CGI/PHP 系统。
@@ -48,6 +48,8 @@ reflux 只接管第 2、3 件中的页面与连接部分。第 1 件的 API 面�
 | Auth | `reskill/extensions/auth/`（内置） | 现代模式：reflux 登录接缝、凭据表单、token 校验 |
 | SSO | `reskill/extensions/auth_sso/`（内置） | 传统模式：宿主站点设好的 cookie，握手时读取 |
 | 设置 | `reskill/extensions/settings/`（内置） | core.css 令牌的页面选项编辑器；节流持久化 |
+| Rank | `reskill/extensions/rank/`（内置） | 已存 assistant 消息的反馈：footer island 含投票切换与评论编辑；SQLite store |
+| Suggest | `reskill/extensions/suggest/`（内置） | 模型生成的 0–3 条下一步候选回复；inline 跟在回复下方，并作为输入框模板 picker（fluxen ADR 0107 的 Tab/Enter/点击）；SQLite store |
 | Chat | `reskill/extensions/chat/`（内置） | 会话页面、island、agent 事件到槽的适配 |
 | Skills | `reskill/extensions/skills` + `reskill/skills/` | 格式检测、加载、执行、提示词与工具；扁平 provider |
 | CGI 格式 | `reskill/extensions/cgi/` | 扩展自带的 CGI/PHP 格式；只支持 `skill.php`，入口可配置 |

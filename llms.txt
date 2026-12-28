@@ -238,6 +238,10 @@ def register(api) -> None:
 | `api.island(name=None)` | declare an island (`@api.island`, `()`, or `("name")`) |
 | `api.uplink(name, *, auth=False, slot=True)` | answer an uplink (`app.slot / name`); `slot=False` for reflux host events (`disconnect`) — handlers take `(ctx, frame)` |
 | `api.region(area, *, key=None)` | declare the island AND claim a layout area (both in one decorator) |
+| `api.chat_footer(fn)` | contribute nodes to the right of an assistant message footer; `fn(ctx, message_ref) -> nodes` |
+| `api.chat_tail(fn)` | contribute blocks below an assistant message row; `fn(ctx, message_ref) -> nodes` |
+| `api.chat_composer(fn)` | contribute nodes inside the composer input template (candidate picker); `fn(ctx, chat) -> nodes` |
+| `api.chat_turn_done(fn)` | observe a stored assistant reply; `fn(ctx, chat, message_ref)`, may return an awaitable for background work |
 | `api.shell(fn)` | claim reflux's shell seam (exclusive; `layout` is the built-in owner — do not claim it elsewhere) |
 | `api.login(verify=None, *, view=None)` | install reflux's login seam and its surface; the auth extension owns the flow |
 | `api.skill_format(fmt)` | register a skill format plugin (`detect` + `load`) in the process registry — load before providers |

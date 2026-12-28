@@ -21,6 +21,7 @@ from reflux.settle import maybe
 from reskill.skills.registry import register_skill_format
 
 from . import regions
+from . import chat_ui
 
 __all__ = ["ReskillAPI"]
 
@@ -149,6 +150,22 @@ class ReskillAPI(ExtensionAPI):
         return add(verify)
 
     # --- this application's registries ------------------------------------------------
+
+    def chat_footer(self, fn: Callable[..., Any]) -> Callable[..., Any]:
+        """Contribute controls to the right side of an assistant message footer."""
+        return chat_ui.claim(self.app, area="message_footer", fn=fn)
+
+    def chat_tail(self, fn: Callable[..., Any]) -> Callable[..., Any]:
+        """Contribute blocks drawn below an assistant message (inline suggestions)."""
+        return chat_ui.claim(self.app, area="message_tail", fn=fn)
+
+    def chat_composer(self, fn: Callable[..., Any]) -> Callable[..., Any]:
+        """Contribute nodes to the composer input template (candidate picker)."""
+        return chat_ui.claim(self.app, area="composer", fn=fn)
+
+    def chat_turn_done(self, fn: Callable[..., Any]) -> Callable[..., Any]:
+        """Observe a stored assistant reply (suggestion generation starts here)."""
+        return chat_ui.claim(self.app, area="turn_done", fn=fn)
 
     def skill_format(self, fmt: Any) -> None:
         """Register a skill format plugin (`detect` + `load`) for the shared provider."""

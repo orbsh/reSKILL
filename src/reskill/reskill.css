@@ -269,6 +269,135 @@
         color: var(--muted-fg);
     }
 
+    .rx-message-footer-left {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+    }
+
+    .rx-message-footer-right {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 6px;
+        margin-left: auto;
+        min-width: 0;
+    }
+
+    .rx-rank-holder {
+        display: contents;
+    }
+
+    .rx-rank {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+    }
+
+    .rx-rank-btn.button {
+        background: transparent;
+        border: 0;
+        box-shadow: none;
+        color: var(--muted-fg);
+        min-height: 0;
+        padding: 0 3px;
+        line-height: 1;
+        font-size: 0.9em;
+    }
+
+    .rx-rank-btn.button:hover {
+        color: var(--fg);
+        background: transparent;
+    }
+
+    .rx-rank-btn.is-on {
+        color: var(--primary);
+    }
+
+    .rx-rank-comment {
+        max-width: 16rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .rx-rank-input {
+        min-width: 10rem;
+    }
+
+    .rx-suggestions {
+        display: flex;
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 6px;
+        align-self: flex-start;
+        flex: 0 0 auto;
+        min-width: 0;
+    }
+
+    .rx-suggestions-slot {
+        display: contents;
+    }
+
+    .rx-suggestions-slot:empty {
+        display: none;
+    }
+
+    .rx-suggestion.button {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        box-shadow: none;
+        color: var(--fg);
+        padding: 3px 10px;
+        min-height: 0;
+        font-size: 0.88em;
+        line-height: 1.35;
+        text-align: left;
+        white-space: normal;
+    }
+
+    .rx-suggestion.button:hover {
+        border-color: var(--primary);
+        color: var(--primary);
+    }
+
+    #composer-row .rx-suggest-picker {
+        flex: 1 0 100%;
+        display: flex;
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 0 2px 2px;
+        min-width: 0;
+    }
+
+    #composer-row .rx-suggest-picker:not(:has(.picker-row)) {
+        display: none;
+    }
+
+    #composer-row .rx-suggest-picker .picker-row {
+        flex: 0 1 auto;
+        max-width: 100%;
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        font-size: 0.88em;
+        color: var(--fg);
+        cursor: pointer;
+    }
+
+    #composer-row .rx-suggest-picker .picker-row:has(.active) {
+        border-color: var(--primary);
+        background: var(--wash);
+    }
+
     .rx-stop-done.button {
         opacity: 0.35;
         pointer-events: none;

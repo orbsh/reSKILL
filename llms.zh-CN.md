@@ -238,6 +238,10 @@ def register(api) -> None:
 | `api.island(name=None)` | 声明 island（`@api.island`、`()` 或 `("name")`） |
 | `api.uplink(name, *, auth=False, slot=True)` | 应答 uplink（`app.slot / name`）；`slot=False` 给 reflux 宿主事件（`disconnect`）——处理器收 `(ctx, frame)` |
 | `api.region(area, *, key=None)` | 同时声明 island 并认领布局区域（一个装饰器两件事） |
+| `api.chat_footer(fn)` | 往 assistant 消息 footer 右侧加节点；`fn(ctx, message_ref) -> nodes` |
+| `api.chat_tail(fn)` | 往 assistant 消息行下方加块；`fn(ctx, message_ref) -> nodes` |
+| `api.chat_composer(fn)` | 往输入框模板内加节点（候选 picker）；`fn(ctx, chat) -> nodes` |
+| `api.chat_turn_done(fn)` | 观察一条已存 assistant 回复；`fn(ctx, chat, message_ref)`，可返回 awaitable 做后台工作 |
 | `api.shell(fn)` | 认领 reflux 的 shell 缝（排他；`layout` 是内置主人——别处不要认领） |
 | `api.login(verify=None, *, view=None)` | 安装 reflux 登录缝及其视图；认证流程归 auth 扩展 |
 | `api.skill_format(fmt)` | 在进程注册表登记技能格式插件（`detect` + `load`）——必须排在 provider 之前 |

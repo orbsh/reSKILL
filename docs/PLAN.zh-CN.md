@@ -222,8 +222,11 @@
 
 ## 聊天 rank 反馈与下一步建议 — 2026-12-28
 
-assistant 消息面上的两个内置扩展；已记入计划，尚未落地。
+assistant 消息面上的两个内置扩展；均已落地。
 
-- [ ] `rank` 扩展：LLM 回复下方，左边放复制、停止等消息工具，右边是点赞 + 评论反馈区域。
-- [ ] 下一步建议扩展：模型根据会话场景推测用户可能的行为，给出 0–3 条候选回复；点击一条即作为用户回复直接发出，无需自己打字。两种位置：跟在 LLM 输出后面；放在输入框附近（Tab 选择候选，或鼠标点击填入输入框）。
-- [ ] Tab 行为改造（fluxen 上游，需 ADR）：Tab 不再离开聚焦的输入控件——picker 内部切换行（Tab 向后、Shift+Tab 向前、Enter 选择）；input 用 Tab 做自动补全；复合输入框弹出菜单打开时 Tab/Shift+Tab 交给 picker 行、Enter 选择，DOM 焦点始终留在输入部分。现在这些都不存在（input 只处理 Enter；picker 行是不可聚焦的 `div`，只有 click；点行会让 textarea 失焦），且"采用候选写回输入框"需要一条客户端接缝。待定细节：textarea/input 没有候选时 Tab 做什么——已定：textarea 插入 `\t`，单行 input 吞掉。
+- [x] Tab 行为改造（fluxen 上游，ADR 0107，fluxen `ad79521`）：菜单 picker 可键盘操作（根可聚焦，Tab / Shift+Tab 移动 `.active` 行，Enter 打开折叠 picker 或选择活动行，Escape 关闭）；文本类输入框消费 Tab（无候选时多行插入 `\t`，单行吞掉）；输入框 `children` 模板里的菜单 picker 是该输入框的候选列表——Tab/Shift+Tab 移动行而 DOM 焦点留在可编辑控件，Enter（只在有活动行时）或点击接受该行并把可见标签经普通变更路径写进值；行 `mousedown` 阻止失焦。纯客户端；协议保持 19。在 Chromium 验证：活动行循环、Enter 填入 textarea、点击填入且保持焦点、独立折叠 picker 打开并选择。
+- [x] 核心聊天空位：`reskill/ext/chat_ui.py`（按 app 分表）+ `ReskillAPI.chat_footer` / `chat_tail` / `chat_composer` / `chat_turn_done`；`reskill/chat.py` 每行构造 `MessageRef`，footer 贡献放 assistant footer 右侧，tail 贡献放其下，composer 贡献放输入模板 `.stack` 字段行之前，并在助手回复落库后触发 `turn_done`（`_saved_message_id`，可等待回调交给后台任务）。贡献节点的闭包按保留的 `layout` landing 命名空间取名，消息行跨页翻转仍可用。
+- [x] `rank` 内置扩展（`src/reskill/extensions/rank/`）：SQLite `.reskill/rank.sqlite3` store；每条已存 assistant 消息的 footer island（键 `session:message_id`），含 👍 / 👎 切换（同方向取消，另一方向替换）与 💬 评论编辑（按已存评论预填，提交去掉首尾空白并按 `max_comment_chars` 截断，以 muted 文本显示）。配置 `path`、`max_comment_chars`；app 关闭时关 store。测试：`tests/test_rank.py`。
+- [x] `suggest` 内置扩展（`src/reskill/extensions/suggest/`）：SQLite `.reskill/suggest.sqlite3` store；`propose(transcript)` 用应用配置的模型生成 0–3 条候选回复（同步，在工作线程跑；测试可替换），去重截断；`turn_done` 按消息保存并写 inline 槽；inline 候选是按钮，点击即作为用户回复发出（`chat.send`）；composer 贡献是输入框模板里绑定每连接 list 槽的 `picker`，槽行与当前会话最新建议同步（Tab/Shift+Tab 切换，Enter/点击填入 textarea）。0 条候选存 `[]` 且不贡献节点。配置 `path`、`count`、`history`、`max_chars`；关闭时关 store。测试：`tests/test_suggest.py`。
+- [x] `src/reskill/reskill.css` 增加 footer 左右组、rank 控件、inline 候选 chip、composer picker 样式（在 `.input-box` 内占整行，无行时隐藏）。文档同步（`docs/DESIGN*`、`README*`、PLAN 孪生）。
+- [x] 验证：`tests/test_chat.py` + reSKILL 全量 261 例通过（249 + 新增 12）；`tools/gate_extensions.py` 18/18（空输入框 Tab 插 `\t` 且专注保持，回复后出现 inline 候选按钮与 composer 行，rank 控件在 footer 右侧，Tab 切行，Enter/点击填 textarea 且专注保持，inline 点击发出用户回复，评论往返，控制台干净）。
