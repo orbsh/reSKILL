@@ -276,4 +276,5 @@ assistant 消息面上的两个内置扩展；均已落地。
 
 - [x] 页脚贴内容尺寸的 frame 改用 fluxen 的 `nogrow` trait，不再写产品 CSS：`rx-message-footer-left`、`rx-message-footer-right`、`rx-rank` 携带 `nogrow`，删掉它们的 `flex: 0 0 auto` 声明；助手行/页脚 frame 仍保留 CSS 的 `flex: 0 0 auto`。
 - [x] `.rx-chat-main` 不再把 inline `grid={...}` 和 `!important` 覆盖混在一起：从 `chat.py` 去掉 inline grid，产品类直接声明网格（`display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 0; height: 100%; min-height: 0`）。
+- [x] 页脚/助手 frame 改用 fluxen 的 `horizontal=True` 与 `nogrow`，不再用 CSS `display: flex; flex-direction: row; flex: 0 0 auto`：`.rx-message-assistant-row` 与 `.rx-message-footer` 也携带 `nogrow`，行方向由 fluxen 负责，产品 CSS 只剩对齐/间距/min-width。
 - [x] 验证：reSKILL 264 单测、`tools/gate_extensions.py` 36/36、`tools/gate_thinking.py` 20/20 通过。

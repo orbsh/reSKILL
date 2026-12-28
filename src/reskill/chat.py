@@ -382,17 +382,28 @@ def _assistant_footer(
     if extra:
         return h.frame(
             h.frame(
-                h.frame(*actions, classes=["rx-message-actions", "nogrow"]),
+                h.frame(
+                    *actions,
+                    horizontal=True,
+                    classes=["rx-message-actions", "nogrow"],
+                ),
                 note,
+                horizontal=True,
                 classes=["rx-message-footer-left", "nogrow"],
             ),
-            h.frame(*extra, classes=["rx-message-footer-right", "nogrow"]),
-            classes=["rx-message-footer"],
+            h.frame(
+                *extra,
+                horizontal=True,
+                classes=["rx-message-footer-right", "nogrow"],
+            ),
+            horizontal=True,
+            classes=["rx-message-footer", "nogrow"],
         )
     return h.frame(
-        h.frame(*actions, classes=["rx-message-actions", "nogrow"]),
+        h.frame(*actions, horizontal=True, classes=["rx-message-actions", "nogrow"]),
         note,
-        classes=["rx-message-footer"],
+        horizontal=True,
+        classes=["rx-message-footer", "nogrow"],
     )
 
 
@@ -406,7 +417,7 @@ def _assistant_row(
     ref: MessageRef | None = None,
 ) -> Accrete:
     """The assistant row: bubble card plus the footer outside it, under the tile template shell."""
-    classes = ["rx-message-assistant-row", "reflux-copy-scope"]
+    classes = ["rx-message-assistant-row", "reflux-copy-scope", "nogrow"]
     if live:
         classes.append("rx-message-live")
     tail_nodes = _chat_contributions(ctx, "message_tail", ref) if ref is not None else []

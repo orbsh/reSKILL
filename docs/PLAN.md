@@ -276,4 +276,5 @@ Two built-in extensions over the assistant message surface; both landed.
 
 - [x] Footer hug-content frames now use fluxen's `nogrow` trait instead of product CSS: `rx-message-footer-left`, `rx-message-footer-right` and `rx-rank` carry `nogrow`; removed their `flex: 0 0 auto` declarations. Assistant row/footer frames keep their CSS `flex: 0 0 auto`.
 - [x] `.rx-chat-main` no longer mixes an inline `grid={...}` attribute with `!important` overrides: removed the inline grid from `chat.py` and made the product class a plain grid (`display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 0; height: 100%; min-height: 0`).
+- [x] Footer/assistant frames use fluxen's `horizontal=True` and `nogrow` instead of CSS `display: flex; flex-direction: row; flex: 0 0 auto`: `.rx-message-assistant-row` and `.rx-message-footer` also carry `nogrow`, and the row direction comes from fluxen (only alignment/gap/min-width remain in product CSS).
 - [x] Verification: reSKILL 264 unit tests, `tools/gate_extensions.py` 36/36, `tools/gate_thinking.py` 20/20 pass.
