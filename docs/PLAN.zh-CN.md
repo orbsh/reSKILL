@@ -262,5 +262,5 @@ assistant 消息面上的两个内置扩展；均已落地。
 ## 浮动输入区与建议芯片样式 — 2026-12-28
 
 - [x] 输入区改为浮在消息列表上方，不再独占一行：`chat.py` 给消息/输入的外层 frame 加 `rx-chat-main` 类，grid 只留一行 `minmax(0, 1fr)`；`#messages` 和 `#composer-row` 同处一格，输入区贴底、`padding: 0 18px 14px`、背景透明且 `pointer-events: none`，`#messages` 加底部内距（无建议 `72px`，有建议行时 `122px`）让最后一条消息能滚到输入区上方。输入框和建议芯片恢复 `pointer-events: auto`，空隙可穿透点击，透过空隙能看到下面的消息。
-- [x] 输入框和建议共用毛玻璃表面：`#composer-row` 定义 `--rx-composer-surface: color-mix(in oklab, var(--bg) 86%, transparent)` 与 `--rx-composer-blur: blur(16px) saturate(1.15)`，同时用于 `.rx-composer-field` 和 `.rx-suggest-picker .picker-row`，并统一 `--border-width/style/color` 边框、`--input-round` 圆角和阴影（建议不再是 `--surface`/`--line` 的胶囊样式）。选中的候选保持背景不变，只高亮边框（`border-color: var(--primary)` 加 1px 主题色描边）。
-- [x] 验证：reSKILL 264 单测通过；`tools/gate_extensions.py` 36/36 通过（新增建议/输入表面一致性、全高叠放与空隙穿透、仅边框高亮检查）。
+- [x] 输入框和建议共用毛玻璃表面：`#composer-row` 定义 `--rx-composer-surface: color-mix(in oklab, var(--bg) 86%, transparent)` 与 `--rx-composer-blur: blur(16px) saturate(1.15)`，同时用于 `.rx-composer-field` 和 `.rx-suggest-picker .picker-row`，并统一 `--border-width/style/color` 边框、`--input-round` 圆角和阴影（建议不再是 `--surface`/`--line` 的胶囊样式）。选中的候选保持背景不变，只高亮最外层芯片边框（`border-color: var(--primary)`）；fluxen 内部 `.active` 的底色/内描边以及内部 hover 底色已重置为透明/`box-shadow: none`。
+- [x] 验证：reSKILL 264 单测通过；`tools/gate_extensions.py` 36/36 通过（新增建议/输入表面一致性、全高叠放与空隙穿透、仅外层边框高亮且内部无高亮检查）。

@@ -517,11 +517,17 @@
         border-radius: var(--input-round);
     }
 
+    /* Only the chip's own border marks the active row: fluxen's picker paints `.active` on the
+       inner row node (wash + inset ring), which would double-highlight inside the chip. */
+    #composer-row .rx-suggest-picker .picker-row > *,
+    #composer-row .rx-suggest-picker .picker-row > .active,
+    #composer-row .rx-suggest-picker .picker-row > *:hover {
+        background-color: transparent;
+        box-shadow: none;
+    }
+
     #composer-row .rx-suggest-picker .picker-row:has(.active) {
         border-color: var(--primary);
-        box-shadow:
-            0 0 0 1px color-mix(in oklab, var(--primary) 35%, transparent),
-            0 1px 3px 0 var(--shadow-ink);
     }
 
     .rx-stop-done.button {

@@ -351,9 +351,13 @@ def main() -> int:
                     " const off = rows.find(r => !r.querySelector('.active'));"
                     " if (!on || !off) return null;"
                     " const a = getComputedStyle(on), b = getComputedStyle(off);"
+                    " const inner = on.querySelector('.active');"
+                    " const innerStyle = inner ? getComputedStyle(inner) : null;"
                     " return { activeBorder: a.borderTopColor, normalBorder: b.borderTopColor,"
                     "   activeWidth: a.borderTopWidth, activeBg: a.backgroundColor,"
-                    "   normalBg: b.backgroundColor };"
+                    "   normalBg: b.backgroundColor,"
+                    "   innerBg: innerStyle ? innerStyle.backgroundColor : null,"
+                    "   innerShadow: innerStyle ? innerStyle.boxShadow : null };"
                     "})()"
                 )
                 checks.append(
@@ -362,7 +366,9 @@ def main() -> int:
                         bool(highlight)
                         and highlight["activeBorder"] != highlight["normalBorder"]
                         and highlight["activeWidth"] != "0px"
-                        and highlight["activeBg"] == highlight["normalBg"],
+                        and highlight["activeBg"] == highlight["normalBg"]
+                        and highlight["innerBg"] in ("rgba(0, 0, 0, 0)", "transparent")
+                        and highlight["innerShadow"] == "none",
                         str(highlight),
                     )
                 )
