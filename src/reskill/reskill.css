@@ -503,13 +503,8 @@
         cursor: pointer;
     }
 
-    /* The chip owns the outer surface: fluxen's inner row hover wash is cleared here so the chip
-       only shows its own frosted background; the active state lives on `.picker-row` itself and
-       highlights its outer border. */
-    #composer-row .rx-suggest-picker .picker-row > *:hover {
-        background-color: transparent;
-        box-shadow: none;
-    }
+    /* The chip owns the outer surface: its frosted background covers fluxen's row hover wash,
+       and the active state lives on `.picker-row` itself and highlights its outer border. */
 
     #composer-row .rx-suggest-picker .picker-row.active {
         border-color: var(--primary);
