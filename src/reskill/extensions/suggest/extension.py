@@ -210,6 +210,13 @@ def register(api) -> None:
             ]
         if not texts:
             return []
+        # Only the latest reply's candidates stay inline as history grows; older replies keep
+        # their stored rows for the record but do not offer stale choices.
+        try:
+            if store.latest_key_for_session(message.session_id) != message.key:
+                return []
+        except Exception:
+            pass
         return [_inline_node(ctx, message, texts)]
 
     def composer(ctx: Any, chat: Any) -> list[Any]:

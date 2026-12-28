@@ -78,17 +78,15 @@ class SuggestStore:
         return [str(item) for item in value if isinstance(item, str)]
 
     def latest_for_session(self, session_id: str) -> list[str]:
+        key = self.latest_key_for_session(session_id)
+        if key is None:
+            return []
+        return self.get(key) or []
+
+    def latest_key_for_session(self, session_id: str) -> str | None:
         with self._lock:
             row = self._conn.execute(
-                "SELECT texts FROM suggestions WHERE session_id = ? ORDER BY id DESC LIMIT 1",
+                "SELECT message_key FROM suggestions WHERE session_id = ? ORDER BY id DESC LIMIT 1",
                 (session_id,),
             ).fetchone()
-        if row is None:
-            return []
-        try:
-            value = json.loads(str(row["texts"]))
-        except ValueError:
-            return []
-        if not isinstance(value, list):
-            return []
-        return [str(item) for item in value if isinstance(item, str)]
+        return str(row["message_key"]) if row is not None else None
