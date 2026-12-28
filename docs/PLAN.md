@@ -219,3 +219,11 @@ Design principle recorded in `~/.hermes/wiki/ui-interaction-layering.md` §11 (r
 - [x] Synced `docs/DESIGN*`, `llms*`, PLAN entries and `tests/*`; fixed the stale status-line check in `tools/gate_live_model.py` for the compact `● 就绪` marker.
 - [x] Footer is one horizontal row: copy stays left, and a right-aligned `rx-message-tail` holds the live stop square and the `本内容由AI生成` note on the same line; verified `gate_thinking` 18/18 (same-line midpoints, tail flush right, copy flush left).
 - [x] Verified: full unittest suite 245 tests OK; `tools/gate_thinking.py` 18/18 (live stop icon, AI note outside bubble, live ring/gear animation, client-side copy check, no composer stop), `gate_cards.py` 6/6, `gate_chat_error.py` 5/5, `gate_live_model.py` 5/5; reflux `gate_t6.py` 9/9 (client copy action).
+
+## Chat rank feedback and next-step suggestions — 2026-12-28
+
+Two built-in extensions over the assistant message surface; planned, nothing landed yet.
+
+- [ ] `rank` extension: under each LLM reply, the left side holds copy, stop, and similar message tools; the right side is the like + comment feedback area.
+- [ ] Next-step suggestions extension: the model infers the user's likely next move from the conversation scene and offers 0–3 candidate replies; clicking one sends it as the user's reply without typing. Two placements: inline below the LLM output, and near the composer (Tab selects a candidate or a click fills the input).
+- [ ] Open question: can the picker's keyboard selection (Tab through candidates) work today? Check fluxen/reflux picker keyboard and focus support; land the upstream change first if it is missing.
