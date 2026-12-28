@@ -2,7 +2,7 @@
 
 [English](0013-activity-strip.md) | 简体中文
 
-- 状态：Accepted（2026-12-28）；实现待办见 `docs/PLAN.md`
+- 状态：Accepted（2026-12-28）；feed、layout 状态条和 jobs 发布者已于 2026-12-28 落地；executor 发布者等 ADR 0012
 - 范围：layout header 中央 `status` 区、activity feed API、`jobs` / `executor` 状态项及专用页面、hover 详情面板和 id 色生成
 
 ## 背景

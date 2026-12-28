@@ -2,7 +2,7 @@
 
 English | [简体中文](0013-activity-strip.zh-CN.md)
 
-- Status: Accepted (2026-12-28); implementation pending in `docs/PLAN.md`
+- Status: Accepted (2026-12-28); feed, layout strip and jobs publisher landed 2026-12-28; executor publisher awaits ADR 0012
 - Scope: the layout header's centre `status` zone, the activity feed API, the `jobs` and `executor` status items, their dedicated pages, hover detail panels, and id colour generation
 
 ## Context

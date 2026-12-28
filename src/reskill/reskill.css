@@ -893,4 +893,160 @@
         display: flex;
         gap: 6px;
     }
+
+    /* Deterministic activity/id colours: 24 Morandi-scale OKLCH hue slots (ADR 0013). The helper
+       `reskill.id_color.id_color(key)` returns one of these class tokens. */
+    .rx-id-0 { --rx-id-color: oklch(0.68 0.06 0); }
+    .rx-id-1 { --rx-id-color: oklch(0.68 0.06 15); }
+    .rx-id-2 { --rx-id-color: oklch(0.68 0.06 30); }
+    .rx-id-3 { --rx-id-color: oklch(0.68 0.06 45); }
+    .rx-id-4 { --rx-id-color: oklch(0.68 0.06 60); }
+    .rx-id-5 { --rx-id-color: oklch(0.68 0.06 75); }
+    .rx-id-6 { --rx-id-color: oklch(0.68 0.06 90); }
+    .rx-id-7 { --rx-id-color: oklch(0.68 0.06 105); }
+    .rx-id-8 { --rx-id-color: oklch(0.68 0.06 120); }
+    .rx-id-9 { --rx-id-color: oklch(0.68 0.06 135); }
+    .rx-id-10 { --rx-id-color: oklch(0.68 0.06 150); }
+    .rx-id-11 { --rx-id-color: oklch(0.68 0.06 165); }
+    .rx-id-12 { --rx-id-color: oklch(0.68 0.06 180); }
+    .rx-id-13 { --rx-id-color: oklch(0.68 0.06 195); }
+    .rx-id-14 { --rx-id-color: oklch(0.68 0.06 210); }
+    .rx-id-15 { --rx-id-color: oklch(0.68 0.06 225); }
+    .rx-id-16 { --rx-id-color: oklch(0.68 0.06 240); }
+    .rx-id-17 { --rx-id-color: oklch(0.68 0.06 255); }
+    .rx-id-18 { --rx-id-color: oklch(0.68 0.06 270); }
+    .rx-id-19 { --rx-id-color: oklch(0.68 0.06 285); }
+    .rx-id-20 { --rx-id-color: oklch(0.68 0.06 300); }
+    .rx-id-21 { --rx-id-color: oklch(0.68 0.06 315); }
+    .rx-id-22 { --rx-id-color: oklch(0.68 0.06 330); }
+    .rx-id-23 { --rx-id-color: oklch(0.68 0.06 345); }
+
+    .rx-activity-root {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .rx-activity-root:not(:has(.rx-activity-item)) {
+        display: none;
+    }
+
+    .rx-activity-strip {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        max-width: calc(8 * 24px + 7 * 4px);
+        overflow: visible;
+    }
+
+    .rx-activity-item {
+        --rx-id-color: oklch(0.68 0.06 0);
+        display: flex;
+        flex: 0 0 24px;
+        width: 24px;
+        height: 24px;
+        align-items: center;
+        justify-content: center;
+        border-radius: 999px;
+    }
+
+    .rx-activity-link {
+        display: flex;
+        width: 24px;
+        height: 24px;
+        align-items: center;
+        justify-content: center;
+        color: var(--rx-id-color);
+        text-decoration: none;
+        border-radius: 999px;
+    }
+
+    .rx-activity-link:hover,
+    .rx-activity-link:focus-visible {
+        background-color: color-mix(in oklab, var(--rx-id-color) 18%, transparent);
+    }
+
+    .rx-activity-glyph {
+        display: inline-block;
+        font-size: 0.78rem;
+        line-height: 1;
+        font-weight: 700;
+    }
+
+    .rx-activity-item.rx-activity-breath .rx-activity-glyph {
+        animation: rx-activity-breathe 1.5s ease-in-out infinite;
+    }
+
+    @keyframes rx-activity-breathe {
+        0%, 100% { opacity: 0.38; transform: scale(0.86); }
+        50% { opacity: 1; transform: scale(1.08); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .rx-activity-item.rx-activity-breath .rx-activity-glyph {
+            animation: none;
+        }
+    }
+
+    .rx-activity-panel {
+        display: none;
+        position: absolute;
+        top: calc(100% + 8px);
+        left: 50%;
+        z-index: 100;
+        min-width: 14rem;
+        max-width: min(24rem, 80vw);
+        padding: 10px 12px;
+        transform: translateX(-50%);
+        color: var(--fg);
+        background: var(--bg);
+        border: 1px solid var(--border-color);
+        border-radius: var(--round);
+        box-shadow: 0 6px 20px color-mix(in oklab, var(--fg) 16%, transparent);
+        pointer-events: auto;
+    }
+
+    .rx-activity-root:has(.rx-activity-strip > .rx-activity-item:hover) .rx-activity-panel,
+    .rx-activity-root:has(.rx-activity-strip > .rx-activity-item:focus-within) .rx-activity-panel {
+        display: block;
+    }
+
+    .rx-activity-panel .rx-activity-detail-item {
+        --rx-id-color: oklch(0.68 0.06 0);
+        display: none;
+        flex-direction: column;
+        gap: 4px;
+        padding-left: 8px;
+        border-left: 3px solid var(--rx-id-color);
+        font-size: 0.82rem;
+    }
+
+    .rx-activity-detail-text {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    .rx-activity-root:has(.rx-activity-strip > .rx-activity-item:nth-child(1):hover) .rx-activity-panel .rx-activity-detail-item:nth-child(1),
+    .rx-activity-root:has(.rx-activity-strip > .rx-activity-item:nth-child(1):focus-within) .rx-activity-panel .rx-activity-detail-item:nth-child(1),
+    .rx-activity-root:has(.rx-activity-strip > .rx-activity-item:nth-child(2):hover) .rx-activity-panel .rx-activity-detail-item:nth-child(2),
+    .rx-activity-root:has(.rx-activity-strip > .rx-activity-item:nth-child(2):focus-within) .rx-activity-panel .rx-activity-detail-item:nth-child(2),
+    .rx-activity-root:has(.rx-activity-strip > .rx-activity-item:nth-child(3):hover) .rx-activity-panel .rx-activity-detail-item:nth-child(3),
+    .rx-activity-root:has(.rx-activity-strip > .rx-activity-item:nth-child(3):focus-within) .rx-activity-panel .rx-activity-detail-item:nth-child(3),
+    .rx-activity-root:has(.rx-activity-strip > .rx-activity-item:nth-child(4):hover) .rx-activity-panel .rx-activity-detail-item:nth-child(4),
+    .rx-activity-root:has(.rx-activity-strip > .rx-activity-item:nth-child(4):focus-within) .rx-activity-panel .rx-activity-detail-item:nth-child(4),
+    .rx-activity-root:has(.rx-activity-strip > .rx-activity-item:nth-child(5):hover) .rx-activity-panel .rx-activity-detail-item:nth-child(5),
+    .rx-activity-root:has(.rx-activity-strip > .rx-activity-item:nth-child(5):focus-within) .rx-activity-panel .rx-activity-detail-item:nth-child(5),
+    .rx-activity-root:has(.rx-activity-strip > .rx-activity-item:nth-child(6):hover) .rx-activity-panel .rx-activity-detail-item:nth-child(6),
+    .rx-activity-root:has(.rx-activity-strip > .rx-activity-item:nth-child(6):focus-within) .rx-activity-panel .rx-activity-detail-item:nth-child(6),
+    .rx-activity-root:has(.rx-activity-strip > .rx-activity-item:nth-child(7):hover) .rx-activity-panel .rx-activity-detail-item:nth-child(7),
+    .rx-activity-root:has(.rx-activity-strip > .rx-activity-item:nth-child(7):focus-within) .rx-activity-panel .rx-activity-detail-item:nth-child(7),
+    .rx-activity-root:has(.rx-activity-strip > .rx-activity-item:nth-child(8):hover) .rx-activity-panel .rx-activity-detail-item:nth-child(8),
+    .rx-activity-root:has(.rx-activity-strip > .rx-activity-item:nth-child(8):focus-within) .rx-activity-panel .rx-activity-detail-item:nth-child(8) {
+        display: flex;
+    }
 }

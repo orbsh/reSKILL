@@ -47,12 +47,14 @@ class JobRunner:
         concurrency: int = 4,
         poll_interval: float = 0.5,
         execute: Any = None,
+        on_change: Any = None,
     ) -> None:
         self._store = store
         self._hooks = hooks
         self._concurrency = max(1, int(concurrency))
         self._poll_interval = max(0.05, float(poll_interval))
         self._execute = execute
+        self._on_change = on_change
         self._loop_task: asyncio.Task | None = None
         self._active: set[asyncio.Task] = set()
         self._wake = asyncio.Event()
@@ -92,6 +94,16 @@ class JobRunner:
                 pass
         self._wake.set()
 
+    def _notify(self, job_id: str) -> None:
+        if self._on_change is None:
+            return
+        try:
+            job = self._store.get(job_id)
+            if job is not None:
+                self._on_change(job)
+        except Exception:
+            pass
+
     async def _run_loop(self) -> None:
         try:
             while not self._closing:
@@ -102,6 +114,7 @@ class JobRunner:
                     task = asyncio.create_task(self._run_job(job))
                     self._active.add(task)
                     task.add_done_callback(self._active.discard)
+                    self._notify(job.id)
                 try:
                     await asyncio.wait_for(self._wake.wait(), timeout=self._poll_interval)
                 except asyncio.TimeoutError:
@@ -122,9 +135,11 @@ class JobRunner:
                 text = json.dumps(result, ensure_ascii=False, default=str)
             self._store.complete(job.id, text)
             log_event("jobs.completed", job=job.id, owner=job.owner)
+            self._notify(job.id)
         except asyncio.CancelledError:
             try:
                 self._store.release(job.id)
+                self._notify(job.id)
             except Exception:
                 pass
             raise
@@ -132,4 +147,5 @@ class JobRunner:
             error = str(exc)
             self._store.fail(job.id, error)
             log_event("jobs.failed", level="warning", job=job.id, owner=job.owner, error=error)
+            self._notify(job.id)
             self.wake()

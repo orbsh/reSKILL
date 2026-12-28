@@ -316,10 +316,11 @@ assistant 消息面上的两个内置扩展；均已落地。
 
 设计见 ADR 0013。header 中央是当前活动的紧凑 tiles feed；hover 详情是推送的，不懒加载；jobs 和 executor 有专用页面。
 
-- [ ] `reskill/ext/activity.py` feed API（`api.activity.set/remove`）和 `ActivityItem`（`key`、`kind`、`owner_id`、`glyph`、`active`、`detail`、`href`）；内存快照、按连接 owner 过滤、不持久化。
-- [ ] Layout 中央状态条用 `tiles` 渲染（`source` 列表槽、`items` 行模板、`dir="row"`），固定尺寸行，产品 CSS 限制宽度/可见数量；hover/focus 详情 overlay 在被裁剪的 tiles 之外；隐藏时保持挂载并原地更新。
-- [ ] 共享 `id_color(key)` 用 FoF 式 FNV-1a/OKLCH；呼吸状态遵守 reduced-motion；`jobs` 发布 `job:<id>`，`executor` 发布 `executor:<device_id>`，两者注册 `/jobs` 和 `/executor` 页面并让 hover 面板与看板复用详情构建器。
-- [ ] 测试：owner 隔离、feed set/remove/replace、tiles 行形状、hover 面板几何与更新、id 色稳定性、导航和页面路由；文档同步。
+- [x] `reskill/ext/activity.py` feed API（`api.activity.set/remove`）和 `ActivityItem`（`key`、`kind`、`owner_id`、`glyph`、`active`、`detail`、`href`、`order`）；内存快照、按连接 owner 过滤、不持久化，状态条有上限并用 `+N` 汇总。
+- [x] Layout 中央状态条用 keyed `tiles` 渲染（`source` 列表槽、`dir="row"`），固定尺寸行，产品 CSS 限制宽度/可见数量；hover/focus 详情 overlay 在状态条之外；隐藏时保持挂载并原地更新。
+- [x] 共享 `id_color(key)` 用 FoF 式 FNV-1a/24 槽 OKLCH；呼吸状态遵守 reduced-motion；`jobs` 发布 `job:<id>`，终态移除，并让 hover 面板与 `/jobs` 看板复用 `job_detail`。
+- [ ] executor 发布者（`executor:<device_id>`、`/executor` 页面、执行时呼吸）随 ADR 0012 的 executor 扩展一起实现。
+- [x] 测试：owner 隔离、feed set/remove/replace、tiles 行形状、hover 面板几何与更新、id 色稳定性、reduced-motion；浏览器门 `tools/gate_activity.py`（10/10）；文档同步。
 
 ## 输入建议去掉持久化 — 2026-12-28
 

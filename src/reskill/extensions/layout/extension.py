@@ -27,6 +27,8 @@ from reflux.sdk.types import Accrete
 
 from reskill.ext.regions import regions as claimed
 
+from .activity import activity_region
+
 __all__ = ["LayoutConfig", "shell"]
 
 AREAS = ("nav", "status", "profile", "notification", "left", "center", "right")
@@ -200,4 +202,5 @@ def register(api) -> None:
     CONFIG = api.config(LayoutConfig)
     api.region("nav", key="chat")(_nav_chat)
     api.region("profile", key="settings")(_nav_settings)
+    api.region("status", key="activity")(activity_region)
     api.shell(shell)

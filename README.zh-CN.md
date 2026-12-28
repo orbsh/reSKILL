@@ -25,8 +25,8 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 | 页面与连接 | reflux | 路由、shell、device、socket、槽与帧；页面是组合根 |
 | 视图模型 | reflux `@app.island` | 每个 island 有自己的作用域、信号、生命周期，可嵌在任意节点位置 |
 | Agent | `reskill.core` | LLM 工具循环、事件流、会话绑定，不依赖 HTTP 框架 |
-| 扩展 | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.region` / `api.uplink` / `api.shell` / `api.login` / `api.skill_format` / `api.chat_footer` / `api.chat_tail` / `api.chat_composer` / `api.chat_turn_done`；chat、channel、layout、auth、cgi、skills_tree、settings、rank、suggest 自身就是扩展 |
-| 布局 | `reskill/extensions/layout`（内置） | 拥有 shell：头部三区（左 `nav`、中 `status`、右 `profile`），主体 `left` / `center` / `right` 三列；空的上体区域不显示；通知层位置可配置 |
+| 扩展 | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.region` / `api.uplink` / `api.shell` / `api.login` / `api.skill_format` / `api.chat_footer` / `api.chat_tail` / `api.chat_composer` / `api.chat_turn_done` / `api.activity`；chat、channel、layout、auth、cgi、skills_tree、settings、rank、suggest 自身就是扩展 |
+| 布局 | `reskill/extensions/layout`（内置） | 拥有外壳：头部三区（左 `nav`、中 `status`、右 `profile`），主体 `left` / `center` / `right` 三列；空的上体区域不显示；通知层位置可配置；中央 `status` 承载 keyed 活动状态条（ADR 0013） |
 | Channel | `reskill/extensions/channel`（内置） | 在 `layout.left` 显示持久化会话列表；存储后端 `sqlite`（默认）或 `postgres` |
 | 技能（扁平） | `reskill/extensions/skills`（内置） | `skill.py` / `SKILL.md` 类型检测、加载、执行；Python 技能可导出为经典格式 |
 | CGI 格式 | `reskill/extensions/cgi`（内置） | 扩展自带的 `SkillFormat`：只支持 `skill.php`；CGI 环境 + JSON stdin；PHP 运行时外部提供 |

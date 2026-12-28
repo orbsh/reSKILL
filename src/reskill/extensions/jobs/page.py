@@ -7,7 +7,9 @@ from typing import Any
 from reflux.sdk import h
 from reflux.sdk.types import Accrete
 
-from .store import SQLiteJobStore
+from reskill.id_color import id_color
+
+from .store import Job, SQLiteJobStore
 
 PAGE = "/jobs"
 COLUMNS = (
@@ -17,25 +19,60 @@ COLUMNS = (
     ("failed", "失败"),
 )
 
-__all__ = ["PAGE", "build_page"]
+__all__ = ["PAGE", "build_page", "job_detail"]
+
+
+def job_detail(job: Job) -> Accrete:
+    """The job's detail content, shared by the `/jobs` card and the activity hover panel."""
+    summary = job.result if job.status == "done" else (job.last_error or "")
+    return h.frame(
+        h.text(job.title, classes=["rx-job-title"]),
+        h.text(
+            f"{job.id} · 尝试 {job.attempts}/{job.max_attempts}",
+            variant="muted",
+            classes=["text-sm"],
+        ),
+        *(
+            [h.text(job.prompt, variant="muted", classes=["text-sm", "rx-job-summary"])]
+            if job.prompt
+            else []
+        ),
+        *(
+            [h.text(summary, variant="muted", classes=["text-sm", "rx-job-summary"])]
+            if summary
+            else []
+        ),
+        classes=["rx-job-detail"],
+    )
 
 
 class _CardActions:
     """Attach action closures for one card without leaking the store into the template."""
 
-    def __init__(self, store: SQLiteJobStore, user: str, job_id: str) -> None:
+    def __init__(
+        self,
+        store: SQLiteJobStore,
+        user: str,
+        job_id: str,
+        publish: Any = None,
+    ) -> None:
         self._store = store
         self._user = user
         self._job_id = job_id
+        self._publish = publish
+
+    def _changed(self, job: Job | None) -> None:
+        if job is not None and self._publish is not None:
+            self._publish(job)
 
     def cancel(self, _value: Any = None) -> None:
-        self._store.cancel(self._job_id, self._user)
+        self._changed(self._store.cancel(self._job_id, self._user))
 
     def retry(self, _value: Any = None) -> None:
-        self._store.retry(self._job_id, self._user)
+        self._changed(self._store.retry(self._job_id, self._user))
 
 
-def build_page(store: SQLiteJobStore, runner: Any):
+def build_page(store: SQLiteJobStore, runner: Any, publish: Any = None):
     def page(ctx: Any, match: Any = None) -> Accrete:
         user = getattr(ctx, "user", None)
         if not user:
@@ -51,12 +88,14 @@ def build_page(store: SQLiteJobStore, runner: Any):
             prompt = str(data.get("prompt") or "").strip()
             if not title or not prompt:
                 return
-            store.enqueue(
+            job = store.enqueue(
                 title,
                 prompt,
                 owner=user,
                 origin_session=None,
             )
+            if publish is not None:
+                publish(job)
             runner.wake()
             ctx.go(PAGE)
 
@@ -66,7 +105,7 @@ def build_page(store: SQLiteJobStore, runner: Any):
             column_jobs = [job for job in jobs if job.status == status]
             cards: list[Accrete] = []
             for job in column_jobs:
-                actions = _CardActions(store, user, job.id)
+                actions = _CardActions(store, user, job.id, publish=publish)
                 actions_ref = actions
 
                 def _cancel(_value: Any = None, ref: Any = actions_ref, c: Any = ctx) -> None:
@@ -78,28 +117,7 @@ def build_page(store: SQLiteJobStore, runner: Any):
                     c.go(PAGE)
 
                 node = h.frame(
-                    h.text(job.title, classes=["rx-job-title"]),
-                    h.text(
-                        f"{job.id} · 尝试 {job.attempts}/{job.max_attempts}",
-                        variant="muted",
-                        classes=["text-sm"],
-                    ),
-                    *(
-                        [h.text(job.prompt, variant="muted", classes=["text-sm", "rx-job-summary"])]
-                        if job.prompt
-                        else []
-                    ),
-                    *(
-                        [
-                            h.text(
-                                job.result if job.status == "done" else (job.last_error or ""),
-                                variant="muted",
-                                classes=["text-sm", "rx-job-summary"],
-                            )
-                        ]
-                        if (job.result if job.status == "done" else job.last_error)
-                        else []
-                    ),
+                    job_detail(job),
                     h.frame(
                         *(
                             [h.loom(h.button("取消"), sink=_cancel, submit=["button"])]
@@ -114,7 +132,11 @@ def build_page(store: SQLiteJobStore, runner: Any):
                         horizontal=True,
                         classes=["rx-job-actions"],
                     ),
-                    classes=["rx-job-card", f"rx-job-{job.status}"],
+                    classes=[
+                        "rx-job-card",
+                        f"rx-job-{job.status}",
+                        id_color(f"job:{job.id}"),
+                    ],
                     id=f"job-card-{job.id}",
                 )
                 cards.append(node)

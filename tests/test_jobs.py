@@ -125,6 +125,36 @@ class JobRunnerCase(unittest.TestCase):
 
         asyncio.run(scenario())
 
+    def test_runner_notifies_on_claim_and_completion(self) -> None:
+        seen: list[tuple[str, str | None]] = []
+
+        async def execute(job, hooks):
+            return "ok"
+
+        async def scenario() -> None:
+            runner = JobRunner(
+                self.store,
+                None,
+                concurrency=1,
+                poll_interval=0.05,
+                execute=execute,
+                on_change=lambda job: seen.append((job.status, job.result)),
+            )
+            job = self.store.enqueue("work", "do it", owner="u1")
+            runner.start()
+            try:
+                for _ in range(100):
+                    current = self.store.get(job.id)
+                    if current and current.status == "done":
+                        break
+                    await asyncio.sleep(0.02)
+            finally:
+                await runner.stop()
+            self.assertIn(("running", None), seen)
+            self.assertIn(("done", "ok"), seen)
+
+        asyncio.run(scenario())
+
     def test_runner_records_failure(self) -> None:
         async def execute(job, hooks):
             raise RuntimeError("nope")

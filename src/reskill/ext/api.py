@@ -21,6 +21,7 @@ from reflux.settle import maybe
 from reskill.skills.registry import register_skill_format
 
 from . import regions
+from . import activity
 from . import chat_ui
 
 __all__ = ["ReskillAPI"]
@@ -166,6 +167,11 @@ class ReskillAPI(ExtensionAPI):
     def chat_turn_done(self, fn: Callable[..., Any]) -> Callable[..., Any]:
         """Observe a stored assistant reply (suggestion generation starts here)."""
         return chat_ui.claim(self.app, area="turn_done", fn=fn)
+
+    @property
+    def activity(self) -> activity.ActivityAPI:
+        """The per-app activity feed: `api.activity.set(item)` / `.remove(key)` (ADR 0013)."""
+        return activity.ActivityAPI(self.app)
 
     def skill_format(self, fmt: Any) -> None:
         """Register a skill format plugin (`detect` + `load`) for the shared provider."""

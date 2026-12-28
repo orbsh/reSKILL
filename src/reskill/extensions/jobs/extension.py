@@ -7,6 +7,7 @@ once; the runner executes a headless ReskillModel turn on the job owner's identi
 
 from __future__ import annotations
 
+import functools
 import json
 from typing import Any
 
@@ -14,8 +15,9 @@ from pydantic import BaseModel, Field
 from reflux.sdk import h
 
 from reskill.core.ext.tools import ToolSpec
+from reskill.ext.activity import ActivityItem
 
-from .page import PAGE, build_page
+from .page import PAGE, build_page, job_detail
 from .runner import JobRunner
 from .store import Job, SQLiteJobStore
 
@@ -50,22 +52,49 @@ def _job_summary(job: Job) -> dict[str, Any]:
 def register(api) -> None:
     config = api.config(JobsConfig)
     store = SQLiteJobStore(config.database, max_attempts=config.max_attempts)
+    published: set[str] = set()
+
+    def publish_job(job: Job) -> None:
+        key = f"job:{job.id}"
+        if job.status in ("done", "failed", "cancelled"):
+            published.discard(key)
+            api.activity.remove(key)
+            return
+        published.add(key)
+        api.activity.set(
+            ActivityItem(
+                key=key,
+                kind="job",
+                owner_id=job.owner,
+                glyph="●",
+                active=job.status == "running",
+                detail=functools.partial(job_detail, job),
+                href=PAGE,
+            )
+        )
+
     runner = JobRunner(
         store,
         api.app.hooks,
         concurrency=config.concurrency,
         poll_interval=config.poll_interval,
+        on_change=publish_job,
     )
-    page = build_page(store, runner)
+    page = build_page(store, runner, publish=publish_job)
 
     @api.app.startup
     async def startup() -> None:
         store.recover_running()
+        for job in store.list(statuses=("queued", "running"), limit=200):
+            publish_job(job)
         runner.start()
 
     @api.app.shutdown
     async def shutdown() -> None:
         await runner.stop()
+        for key in list(published):
+            api.activity.remove(key)
+        published.clear()
         store.close()
 
     api.page(PAGE, title="任务看板", auth=True)(page)
@@ -98,6 +127,7 @@ def register(api) -> None:
                 )
             except Exception as exc:  # noqa: BLE001 - a tool failure is a tool result
                 return _json({"error": str(exc)})
+            publish_job(job)
             runner.wake()
             return _json({"job_id": job.id, "status": job.status})
 
@@ -122,6 +152,7 @@ def register(api) -> None:
                 return _json({"error": str(exc)})
             if job is None:
                 return _json({"error": "任务不存在"})
+            publish_job(job)
             return _json({"job_id": job.id, "status": job.status})
 
         return [

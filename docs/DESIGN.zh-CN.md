@@ -80,6 +80,8 @@ login_dismiss = false               # true 允许点遮罩关闭登录层
 
 `floating` 把贡献挂到头部旁边的固定悬浮层；`header` 把它们放进头部的 `status` 区。布局只负责位置：通知内容由通知扩展提供，通知按钮由功能扩展放在 `profile`。区域不能用 `set` 写入；需要追加第二个 body island 时用 `ctx.slot("layout.left").append(...)`。
 
+中央 `status` 区承载 layout 拥有的活动状态条（ADR 0013）。扩展通过 `api.activity.set(item)` / `.remove(key)`（`reskill/ext/activity.py`）发布当前状态项；feed 按 app 存在内存里，按连接用户过滤，layout island 连接每连接一个 signal。状态条是 keyed `tiles` 行，固定 24px 单元格（最多八个，溢出显示 `+N` 汇总）；hover/focus 详情面板是状态条之外的兄弟面板，隐藏时也会更新，并复用发布方的详情构建器。`id_color(key)` 让同一 key 在状态条、面板和页面得到相同的确定性 FNV-1a/OKLCH 类。`jobs` 发布 `job:<id>` 并在终态移除；executor 发布者待 ADR 0012。
+
 登录面是模态层。`layout` 把 reflux 的 `auth` 登录面放在一个 `frame(place="viewport", open=ctx.slot(AUTH_OPEN_SLOT), dismiss=CONFIG.login_dismiss)` 里，与 header、body 平级——渲染器画铺满视口的固定层（水平垂直居中）和模糊遮罩，层脱离文档流，所以打开时不会推动任何布局。fluxen 的 `open` 是显式布尔读通道（ADR 0089），不从 body 槽非空推导：`open` 读 reflux 的保留槽 `AUTH_OPEN_SLOT`，内部 `frame(source=ctx.slot(AUTH_SLOT))` 读登录面；reflux 打开门时同时写两者，登录成功同帧清空两者。`login_dismiss` 默认 false：登录是门禁，点遮罩不会关掉它；部署用 `[extension.layout] login_dismiss = true` 显式允许时，才把 `dismiss=True` 交给 frame。凭据标记另有槽（`TOKEN_SLOT`），放在一个 `display: contents` 的 frame 里读，不成为 grid 条目。
 
 ### 3.2 Hook 注册

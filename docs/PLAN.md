@@ -316,10 +316,11 @@ Design: ADR 0012. Executor is an independent user-machine capability, not a skil
 
 Design: ADR 0013. The header centre is a compact tiles feed of current activity; hover detail is pushed, not lazy-loaded; jobs and executor have dedicated pages.
 
-- [ ] `reskill/ext/activity.py` feed API (`api.activity.set/remove`) and `ActivityItem` (`key`, `kind`, `owner_id`, `glyph`, `active`, `detail`, `href`); in-memory snapshot, per-connection owner filtering, no persistence.
-- [ ] Layout centre strip rendered with `tiles` (`source` list slot, `items` row template, `dir="row"`), fixed-footprint rows, product CSS width/visible-count limits; hover/focus detail overlay outside clipped tiles; dynamic in-place updates while hidden.
-- [ ] Shared `id_color(key)` helper using FoF-like FNV-1a/OKLCH; breathing state with reduced-motion; `jobs` publishes `job:<id>`, `executor` publishes `executor:<device_id>`, both register `/jobs` and `/executor` pages and reuse their detail builders with the hover panel and kanban.
-- [ ] Tests: owner isolation, feed set/remove/replace, tiles row shape, hover panel geometry and update, id colour stability, navigation and page routes; docs sync.
+- [x] `reskill/ext/activity.py` feed API (`api.activity.set/remove`) and `ActivityItem` (`key`, `kind`, `owner_id`, `glyph`, `active`, `detail`, `href`, `order`); in-memory snapshot, per-connection owner filtering, no persistence, capped strip with a `+N` summary.
+- [x] Layout centre strip rendered with keyed `tiles` (`source` list slot, `dir="row"`), fixed-footprint rows, product CSS width/visible-count limits; hover/focus detail overlay outside the strip; dynamic in-place updates while hidden.
+- [x] Shared `id_color(key)` helper using FoF-like FNV-1a/24-slot OKLCH; breathing state with reduced-motion; `jobs` publishes `job:<id>`, removes it at terminal states, reuses `job_detail` with the hover panel and `/jobs` kanban.
+- [ ] Executor publisher (`executor:<device_id>`, `/executor` page, breathing while executing) follows the executor extension in ADR 0012.
+- [x] Tests: owner isolation, feed set/remove/replace, tiles row shape, hover panel geometry and update, id colour stability, reduced motion; browser gate `tools/gate_activity.py` (10/10); docs sync.
 
 ## Ephemeral next-step suggestions — 2026-12-28
 
