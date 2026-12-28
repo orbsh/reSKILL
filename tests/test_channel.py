@@ -599,20 +599,27 @@ class TestChannelPage(unittest.TestCase):
         title = next(child for child in row["children"] if "channel-title" in child.get("attrs", {}).get("class", []))
         self.assertEqual(title["type"], "text")
         self.assertEqual(title["source"]["default"], "新对话")
-        actions = [
+        menu = next(
             child
-            for child in next(
-                child
-                for child in row["children"]
-                if "channel-row-actions" in child.get("attrs", {}).get("class", [])
-            )["children"]
-            if "channel-action" in child.get("attrs", {}).get("class", [])
-        ]
-        self.assertEqual(len(actions), 2)
+            for child in row["children"]
+            if "channel-menu" in child.get("attrs", {}).get("class", [])
+        )
+        self.assertEqual(menu["attrs"]["place"], "anchor")
+        self.assertEqual(menu["attrs"]["direction"], {"h": "right", "v": "bottom"})
+        self.assertEqual(menu["open"], {"toggle": False})
+        self.assertTrue(menu["attrs"]["dismiss"])
+        self.assertEqual(menu["id"], f"channel-menu-{first.session_id}")
+        self.assertEqual(menu["head"]["type"], "loom")
+        self.assertEqual(menu["head"]["children"][0]["type"], "button")
+        self.assertIn("channel-menu-button", menu["head"]["children"][0]["attrs"]["class"])
+        actions = menu["children"]
         self.assertEqual([action["id"] for action in actions], [
             f"channel-rename-{first.session_id}",
             f"channel-delete-{first.session_id}",
         ])
+        self.assertTrue(
+            all("channel-menu-item" in action["children"][0]["attrs"]["class"] for action in actions)
+        )
 
     def test_selected_row_is_marked_by_class_not_a_left_glyph(self) -> None:
         device = self._draw()

@@ -170,6 +170,36 @@ def _then(action: Any, refresh: Any) -> Any:
     return run
 
 
+def _row_menu(ctx: Context, channel_id: str) -> Accrete:
+    """The row's hover kebab: one vertical-dots trigger, actions in an anchored popup menu."""
+    return h.frame(
+        h.loom(
+            h.button("重命名", classes=["channel-menu-item"]),
+            sink=lambda _value: _begin_edit(ctx, "rename", channel_id),
+            submit=["button"],
+            id=f"channel-rename-{channel_id}",
+        ),
+        h.loom(
+            h.button("删除", classes=["channel-menu-item", "channel-menu-delete"]),
+            sink=lambda _value: _begin_edit(ctx, "delete", channel_id),
+            submit=["button"],
+            id=f"channel-delete-{channel_id}",
+        ),
+        place="anchor",
+        direction={"h": "right", "v": "bottom"},
+        dismiss=True,
+        open={"toggle": False},
+        head=h.loom(
+            h.button("⋮", classes=["channel-menu-button"]),
+            sink=lambda _value: None,
+            submit=["button"],
+            id=f"channel-menu-button-{channel_id}",
+        ),
+        classes=["channel-menu"],
+        id=f"channel-menu-{channel_id}",
+    )
+
+
 def _row(
     ctx: Context,
     item: tuple[str, str, bool, str],
@@ -223,28 +253,11 @@ def _row(
 
     return h.frame(
         h.text(title or "新对话", classes=["channel-title"]),
-        h.frame(
-            h.loom(
-                h.button("✎", classes=["channel-icon"]),
-                sink=lambda _value: _begin_edit(ctx, "rename", channel_id),
-                submit=["button"],
-                id=f"channel-rename-{channel_id}",
-                classes=["channel-action", "channel-edit"],
-            ),
-            h.loom(
-                h.button("✕", classes=["channel-icon"]),
-                sink=lambda _value: _begin_edit(ctx, "delete", channel_id),
-                submit=["button"],
-                id=f"channel-delete-{channel_id}",
-                classes=["channel-action", "channel-delete"],
-            ),
-            horizontal=True,
-            classes=["channel-row-actions"],
-        ),
+        _row_menu(ctx, channel_id),
         horizontal=True,
         classes=["is-selected"] if selected else None,
         id=row_id,
-        grid={"grid-template-columns": "minmax(0, 1fr)", "gap": "4px"},
+        grid={"grid-template-columns": "minmax(0, 1fr) auto", "gap": "4px"},
     )
 
 
@@ -252,7 +265,7 @@ def _channel_items() -> list[Accrete]:
     """Picker `items`: the fixed menu shell around each option row.
 
     The nested picker is the hole; its class lands on the row root, so the row content owns the
-    title and its own edit/delete landings while the template owns the menu item's chrome.
+    title and its kebab menu while the template owns the menu item's chrome.
     """
     return [h.frame(h.picker(classes=["channel-row"]), classes=["channel-row-shell"])]
 

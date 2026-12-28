@@ -30,6 +30,7 @@ from reflux.testing.cdp import console_errors, open_page, report  # noqa: E402
 from reskill import chat  # noqa: E402
 from reskill.app import build_app  # noqa: E402
 from reskill.core.config import settings as core_settings  # noqa: E402
+from reskill.extensions.channel.store import SQLiteChannelStore  # noqa: E402
 
 NOISE = "viewBox: Unexpected end of attribute"
 
@@ -109,6 +110,12 @@ def main() -> int:
             loaded = sys.modules.get("reflux_ext_suggest")
             if loaded is not None:
                 loaded.propose = lambda transcript: ["好的，谢谢", "再说详细一点"]
+            seeded = SQLiteChannelStore(".reskill/channels.sqlite3", 40)
+            for index in range(60):
+                channel = seeded.create("local-user")
+                seeded.rename(channel.id, "local-user", f"会话 {index:02d} 很长的历史标题")
+                seeded.append(channel.id, "local-user", "user", "hi")
+            seeded.close()
 
             with open_page(app=app, path="/chat", settle=1.0) as (cdp, _base):
                 drawn = wait_for(lambda: bool(cdp.eval("!!document.querySelector('textarea')")))
@@ -334,6 +341,149 @@ def main() -> int:
                         lambda: "很有帮助" in (cdp.eval("document.querySelector('.rx-rank').innerText") or "")
                     )
                     checks.append(("the comment round-trips into the footer", bool(saved), ""))
+
+                # The sidebar scrolls internally instead of growing the page.
+                scroll = cdp.eval(
+                    "(() => {"
+                    " const p = document.querySelector('#channel-switch .picker');"
+                    " const side = document.getElementById('channel-sidebar');"
+                    " if (!p || !side) return null;"
+                    " const s = getComputedStyle(p);"
+                    " p.scrollTop = p.scrollHeight;"
+                    " const pr = p.getBoundingClientRect(), sr = side.getBoundingClientRect();"
+                    " const rows = [...p.querySelectorAll('.picker-row')];"
+                    " const last = rows.length ? rows[rows.length - 1].getBoundingClientRect() : null;"
+                    " const out = { overflow: s.overflowY, sh: p.scrollHeight, ch: p.clientHeight,"
+                    "   top: p.scrollTop, fits: pr.bottom <= sr.bottom + 1,"
+                    "   lastVisible: !!last && last.bottom <= pr.bottom + 1,"
+                    "   pageSh: document.documentElement.scrollHeight,"
+                    "   pageCh: document.documentElement.clientHeight };"
+                    " p.scrollTop = 0;"
+                    " return out;"
+                    "})()"
+                )
+                checks.append(
+                    (
+                        "a long history scrolls inside the sidebar and keeps the page fixed",
+                        bool(scroll)
+                        and scroll["overflow"] == "auto"
+                        and scroll["sh"] > scroll["ch"]
+                        and scroll["top"] > 0
+                        and scroll["fits"]
+                        and scroll["lastVisible"]
+                        and scroll["pageSh"] == scroll["pageCh"],
+                        str(scroll),
+                    )
+                )
+
+                # The hover kebab is a transparent circular placeholder until hovered; its menu
+                # carries rename/delete and opens in the top layer.
+                cdp.eval(
+                    "(() => { const p = document.querySelector('#channel-switch .picker');"
+                    " if (p) p.scrollTop = 0;"
+                    " const row = document.querySelector('#channel-switch .picker-row');"
+                    " if (row) row.scrollIntoView({block: 'center'}); })()"
+                )
+                time.sleep(0.15)
+                kebab_rest = cdp.eval(
+                    "(() => { const b = document.querySelector('#channel-switch .channel-menu-button');"
+                    " if (!b) return null;"
+                    " const s = getComputedStyle(b);"
+                    " return { text: b.innerText.trim(), bg: s.backgroundColor, br: s.borderRadius,"
+                    "   opacity: s.opacity, pointer: s.pointerEvents, w: s.width, h: s.height };"
+                    "})()"
+                )
+                checks.append(
+                    (
+                        "the kebab placeholder is transparent until the row is hovered",
+                        bool(kebab_rest)
+                        and kebab_rest["text"] == "⋮"
+                        and kebab_rest["bg"] in ("rgba(0, 0, 0, 0)", "transparent")
+                        and kebab_rest["opacity"] == "0"
+                        and kebab_rest["pointer"] == "none",
+                        str(kebab_rest),
+                    )
+                )
+                row_box = cdp.box_js("document.querySelector('#channel-switch .picker-row')")
+                cdp.call(
+                    "Input.dispatchMouseEvent", type="mouseMoved", x=row_box["x"], y=row_box["y"]
+                )
+                time.sleep(0.2)
+                kebab_box = cdp.box_js(
+                    "document.querySelector('#channel-switch .channel-menu-button')"
+                )
+                cdp.call(
+                    "Input.dispatchMouseEvent",
+                    type="mouseMoved",
+                    x=kebab_box["x"],
+                    y=kebab_box["y"],
+                )
+                time.sleep(0.25)
+                kebab_hover = cdp.eval(
+                    "(() => { const b = document.querySelector('#channel-switch .channel-menu-button');"
+                    " const s = getComputedStyle(b);"
+                    " return { bg: s.backgroundColor, br: s.borderRadius, opacity: s.opacity };"
+                    "})()"
+                )
+                checks.append(
+                    (
+                        "hovering the kebab shows a darker circular ground",
+                        bool(kebab_hover)
+                        and kebab_hover["opacity"] == "1"
+                        and kebab_hover["br"] == "999px"
+                        and kebab_hover["bg"] not in ("", "rgba(0, 0, 0, 0)", "transparent"),
+                        str(kebab_hover),
+                    )
+                )
+                cdp.click_js("document.querySelector('#channel-switch .channel-menu-button')")
+                menu_open = wait_for(
+                    lambda: bool(
+                        cdp.eval(
+                            "(() => { const m = document.querySelector('#channel-switch .channel-menu');"
+                            " const b = m ? m.querySelector(':scope > .body') : null;"
+                            " return !!(m && m.classList.contains('open') && b && getComputedStyle(b).display !== 'none');"
+                            "})()"
+                        )
+                    )
+                )
+                items = cdp.eval(
+                    "[...document.querySelectorAll('#channel-switch .channel-menu.open > .body button')]"
+                    ".map(b => b.textContent.trim())"
+                ) or []
+                checks.append(
+                    (
+                        "the kebab menu opens with rename and delete actions",
+                        bool(menu_open) and items == ["重命名", "删除"],
+                        f"open={menu_open} items={items}",
+                    )
+                )
+                cdp.click_js(
+                    "[...document.querySelectorAll('#channel-switch .channel-menu.open > .body button')]"
+                    ".find(b => b.textContent.trim() === '重命名')"
+                )
+                editing = wait_for(
+                    lambda: bool(
+                        cdp.eval(
+                            "!!document.querySelector('#channel-switch input[type=\"text\"],"
+                            " #channel-switch input:not([type])')"
+                        )
+                    )
+                )
+                checks.append(
+                    ("a menu action opens the inline rename editor", bool(editing), "")
+                )
+                if editing:
+                    cdp.eval(
+                        "(() => { const b = document.querySelector('[id^=\"channel-undo-\"] button');"
+                        " if (b) b.click(); })()"
+                    )
+                    wait_for(
+                        lambda: bool(
+                            cdp.eval(
+                                "!!document.querySelector('#channel-switch .channel-menu-button')"
+                            )
+                        )
+                    )
 
                 errors = [e for e in console_errors(cdp) if NOISE not in e]
                 checks.append(("the console logged nothing of its own", not errors, f"errors={errors[:2]}"))

@@ -448,20 +448,36 @@
         color: var(--primary);
     }
 
-    /* History rows are menu entries (Picker rows): the row content carries the title and a
-       floating hover action group for edit/delete. The group is out of flow so hidden actions
-       reserve no width; the title keeps the full row until the pointer or keyboard focus reveals
-       the two opaque button segments over its right edge (green edit, red delete), so the title
-       never shows through; the icon ink stays the muted colour. */
-    #channel-switch {
+    /* History rows are menu entries (Picker rows): the row carries the title and a transparent
+       kebab placeholder on the right. The vertical-dots trigger stays invisible until the row is
+       hovered/focused (or its menu is open), sits on a transparent ground, and gets a darker
+       circular ground when hovered itself; the anchored popup holds rename/delete. */
+    #channel-sidebar {
         min-height: 0;
+        overflow: hidden;
     }
 
-    #channel-list {
+    #channel-switch {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        min-height: 0;
+        overflow: hidden;
+    }
+
+    #channel-switch .picker {
+        flex: 1 1 auto;
         display: flex;
         flex-direction: column;
         min-height: 0;
+        width: 100%;
+        max-width: 100%;
         overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    #channel-switch .picker-row {
+        flex: 0 0 auto;
     }
 
     .channel-row-shell,
@@ -520,53 +536,113 @@
         max-width: 100%;
     }
 
-    .channel-row-actions {
-        position: absolute;
-        top: 0;
-        right: 0;
-        bottom: 0;
-        z-index: 1;
+    #channel-switch .channel-menu {
+        position: relative;
         display: flex;
-        align-items: stretch;
-        height: 100%;
-        gap: 0;
-        overflow: hidden;
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 120ms ease;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
     }
 
-    .channel-row-shell:hover .channel-row-actions,
-    .channel-row-shell:focus-within .channel-row-actions {
+    #channel-switch .channel-menu > .trigger {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 100%;
+        cursor: pointer;
+    }
+
+    #channel-switch .channel-menu-button.button {
+        display: grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        min-width: 0;
+        min-height: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        box-shadow: none;
+        color: var(--muted-fg);
+        font-size: 1.05rem;
+        line-height: 1;
+        opacity: 0;
+        pointer-events: none;
+        transition:
+            opacity 120ms ease,
+            background-color 120ms ease,
+            color 120ms ease;
+    }
+
+    #channel-switch .channel-menu > .trigger {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 100%;
+        cursor: pointer;
+    }
+
+    #channel-switch .channel-row-shell:hover .channel-menu-button.button,
+    #channel-switch .channel-row-shell:focus-within .channel-menu-button.button,
+    #channel-switch .channel-menu.open .channel-menu-button.button,
+    #channel-switch .channel-menu-button.button:focus-visible {
         opacity: 1;
         pointer-events: auto;
     }
 
-    /* A segmented pair of solid button blocks over the title's right edge: the icon ink stays
-       the shared muted colour; edit takes a green ground and delete a red one. Both segments
-       span the full row height. */
-    .channel-row-actions .channel-edit {
-        background-color: light-dark(oklch(0.88 0.10 145), oklch(0.36 0.08 145));
+    #channel-switch .channel-menu-button.button:hover,
+    #channel-switch .channel-menu.open .channel-menu-button.button {
+        background-color: color-mix(in oklab, var(--fg) 20%, transparent);
+        color: var(--fg);
     }
 
-    .channel-row-actions .channel-delete {
-        background-color: light-dark(oklch(0.88 0.10 25), oklch(0.36 0.08 25));
+    #channel-switch .channel-menu > .body {
+        flex-direction: column;
+        gap: 2px;
+        min-width: 8.5rem;
+        padding: 4px;
     }
 
-    .channel-row-actions .channel-action {
-        align-items: stretch;
+    #channel-switch .channel-menu > .body > * {
+        width: 100%;
     }
 
-    .channel-row-actions .channel-action .button {
-        align-items: center;
+    .channel-menu-item.button {
         display: flex;
-        height: 100%;
-        padding: 0 4px;
+        align-items: center;
+        justify-content: flex-start;
+        width: 100%;
+        min-height: 0;
+        padding: 5px 10px;
+        border: 0;
+        border-radius: calc(var(--round) - 2px);
+        background: transparent;
+        box-shadow: none;
+        color: var(--fg);
+        font-size: 0.9em;
+        line-height: 1.3;
     }
 
-    /* Row actions are bare icons; the button shell would claim standalone-action weight. */
-    .channel-icon.button,
-    .channel-action .button {
+    .channel-menu-item.button:hover {
+        background: var(--wash);
+        color: var(--fg);
+    }
+
+    .channel-menu-delete.button {
+        color: var(--error);
+    }
+
+    .channel-menu-delete.button:hover {
+        background: color-mix(in oklab, var(--error) 12%, transparent);
+        color: var(--error);
+    }
+
+    /* Row icons are bare glyph buttons; the button shell would claim standalone-action weight. */
+    .channel-icon.button {
         background: transparent;
         border: 0;
         box-shadow: none;
@@ -575,8 +651,7 @@
         padding: 0 2px;
     }
 
-    .channel-icon.button:hover,
-    .channel-action .button:hover {
+    .channel-icon.button:hover {
         color: var(--fg);
         background: transparent;
     }
