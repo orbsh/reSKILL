@@ -7,7 +7,7 @@
 
 ## 背景
 
-内置 `suggest` 扩展目前维护一个 SQLite 数据库 `.reskill/suggest.sqlite3`。它的 `SuggestStore` 为每条助手消息写一行（`message_key`、`session_id`、`message_id`、`texts`、`updated_at`）；每次已存助手消息后的 `turn_done` 保存生成的候选回复，页面重画或连接恢复时 `_sync_picker` 调用 `latest_for_session`，让候选重新出现。
+内置 `suggest` 扩展在改动前维护一个 SQLite 数据库 `.reskill/suggest.sqlite3`。它的 `SuggestStore` 为每条助手消息写一行（`message_key`、`session_id`、`message_id`、`texts`、`updated_at`）；每次已存助手消息后的 `turn_done` 保存生成的候选回复，页面重画或连接恢复时 `_sync_picker` 调用 `latest_for_session`，让候选重新出现。
 
 用户选中的建议是另一回事：接受候选后文本作为普通用户消息发送并持久化在 channel 会话中。未选中的候选在 turn 之后没有会话含义。持久化全部候选增加数据库文件、生命周期/清理工作，以及用户没有要求的状态；这个 store 的唯一用途是恢复瞬时 picker。如果产品要求刷新或重连后候选消失，那么 store 不仅不需要，还和预期行为相悖。
 

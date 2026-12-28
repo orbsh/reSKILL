@@ -67,6 +67,8 @@ Built-in extensions (each has an `ext.toml`; override in `[extension.<name>]`):
 | `rbac_sql` | SQLite `rbac.source` | `path = ".reskill/rbac.sqlite3"` |
 | `memory_pg` | optional PostgreSQL memory (`memory.open`, `memory.task.gate`, `llm.tools`) | `dsn = ""`; enable with `[memory] enabled = true`, install `uv sync --extra memory-pg` |
 | `settings` | `/settings` page for semantic tokens | `path = ".reskill-settings.json"`, `delay = 0.35` |
+| `jobs` | background jobs: SQLite store, runner, `start_job`/`list_jobs`/`cancel_job` tools, `/jobs` kanban | `database = ".reskill/jobs.sqlite3"`, `concurrency = 4`, `max_attempts = 2` |
+| `skill_author` | owner-scoped personal skills: file/SQLite `UserSkillStore`, `skill.personal` overlay, authoring tools | `backend = "file"`, `root = "user-skills"`, `writers = []` |
 
 Optional extras: `analytics` (duckdb/polars/deltalake), `iceberg` (pyiceberg), `channel-postgres`, `memory-pg` (psycopg), `devwatch` (watchdog).
 

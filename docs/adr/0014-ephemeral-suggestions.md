@@ -7,7 +7,7 @@ English | [简体中文](0014-ephemeral-suggestions.zh-CN.md)
 
 ## Context
 
-The built-in `suggest` extension currently keeps a SQLite database at `.reskill/suggest.sqlite3`. Its `SuggestStore` writes one row per assistant message (`message_key`, `session_id`, `message_id`, `texts`, `updated_at`); `turn_done` saves the generated candidate replies after every stored assistant message, and `_sync_picker` reads `latest_for_session` whenever the composer is drawn so candidates reappear after a page reload or connection restore.
+Until the change below, the built-in `suggest` extension kept a SQLite database at `.reskill/suggest.sqlite3`. Its `SuggestStore` wrote one row per assistant message (`message_key`, `session_id`, `message_id`, `texts`, `updated_at`); `turn_done` saved the generated candidate replies after every stored assistant message, and `_sync_picker` read `latest_for_session` whenever the composer was drawn so candidates reappeared after a page reload or connection restore.
 
 The selected suggestion is a different fact: when the user accepts a candidate, the text is sent as an ordinary user message and persisted in the channel conversation. The unselected candidates have no conversation meaning after the turn. Persisting all of them adds a database file, lifecycle/cleanup work, and state that the user did not ask for; the store exists only to restore a transient picker. If product behaviour requires candidates to disappear on reload or reconnect, the store is not just unnecessary but contradicts the intended ephemerality.
 

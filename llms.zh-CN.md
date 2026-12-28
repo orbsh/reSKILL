@@ -67,6 +67,8 @@ path = ["skills"]
 | `rbac_sql` | SQLite 的 `rbac.source` | `path = ".reskill/rbac.sqlite3"` |
 | `memory_pg` | 可选 PostgreSQL 记忆（`memory.open`、`memory.task.gate`、`llm.tools`） | `dsn = ""`；启用需 `[memory] enabled = true`，安装 `uv sync --extra memory-pg` |
 | `settings` | 语义 token 的 `/settings` 页面 | `path = ".reskill-settings.json"`、`delay = 0.35` |
+| `jobs` | 后台任务：SQLite store、runner、`start_job`/`list_jobs`/`cancel_job` 工具、`/jobs` 看板 | `database = ".reskill/jobs.sqlite3"`、`concurrency = 4`、`max_attempts = 2` |
+| `skill_author` | owner 隔离的个人技能：文件/SQLite `UserSkillStore`、`skill.personal` 覆盖层、创作工具 | `backend = "file"`、`root = "user-skills"`、`writers = []` |
 
 可选 extra：`analytics`（duckdb/polars/deltalake）、`iceberg`（pyiceberg）、`channel-postgres`、`memory-pg`（psycopg）、`devwatch`（watchdog）。
 
