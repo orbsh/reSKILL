@@ -541,17 +541,86 @@ def main() -> int:
                     ("a menu action opens the inline rename editor", bool(editing), "")
                 )
                 if editing:
-                    cdp.eval(
-                        "(() => { const b = document.querySelector('[id^=\"channel-undo-\"] button');"
-                        " if (b) b.click(); })()"
+                    rename_layout = cdp.eval(
+                        "(() => {"
+                        " const row = document.querySelector('#channel-switch .channel-row');"
+                        " const inp = row && row.querySelector('input[type=\"text\"], input:not([type])');"
+                        " const buttons = row ? [...row.querySelectorAll('button')] : [];"
+                        " if (!row || !inp || buttons.length < 2) return null;"
+                        " const rr = row.getBoundingClientRect(), ir = inp.getBoundingClientRect();"
+                        " const rs = buttons.map(b => b.getBoundingClientRect());"
+                        " return { inputW: ir.width, inputRight: ir.right,"
+                        "   checkLeft: rs[0].left, checkRight: rs[0].right,"
+                        "   closeLeft: rs[1].left, closeRight: rs[1].right,"
+                        "   rowRight: rr.right,"
+                        "   checkSvg: !!buttons[0].querySelector('svg.rx-icon-check'),"
+                        "   closeSvg: !!buttons[1].querySelector('svg.rx-icon-close'),"
+                        "   btnW: rs.map(r => r.width) };"
+                        "})()"
                     )
-                    wait_for(
+                    checks.append(
+                        (
+                            "the rename field and both icon buttons fit in one row",
+                            bool(rename_layout)
+                            and rename_layout["inputW"] >= 120
+                            and rename_layout["inputRight"] <= rename_layout["checkLeft"] + 1
+                            and rename_layout["checkRight"] <= rename_layout["closeLeft"] + 1
+                            and rename_layout["closeRight"] <= rename_layout["rowRight"] + 1
+                            and rename_layout["checkSvg"]
+                            and rename_layout["closeSvg"]
+                            and all(abs(w - 24) <= 0.5 for w in rename_layout["btnW"]),
+                            str(rename_layout),
+                        )
+                    )
+                    box = cdp.eval(
+                        "(() => { const r = document.querySelector('#channel-switch input')"
+                        ".getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"
+                    )
+                    cdp.call(
+                        "Input.dispatchMouseEvent",
+                        type="mousePressed",
+                        x=box["x"],
+                        y=box["y"],
+                        button="left",
+                        clickCount=1,
+                    )
+                    cdp.call(
+                        "Input.dispatchMouseEvent",
+                        type="mouseReleased",
+                        x=box["x"],
+                        y=box["y"],
+                        button="left",
+                        clickCount=1,
+                    )
+                    time.sleep(0.2)
+                    focused = cdp.eval(
+                        "document.activeElement === document.querySelector('#channel-switch input')"
+                    )
+                    checks.append(
+                        ("clicking the rename field gives it keyboard focus", bool(focused), "")
+                    )
+                    cdp.call("Input.insertText", text="新标题")
+                    time.sleep(0.2)
+                    typed = cdp.eval(
+                        "document.querySelector('#channel-switch input').value"
+                    ) or ""
+                    checks.append(
+                        (
+                            "typing reaches the rename field",
+                            "新标题" in typed,
+                            repr(typed),
+                        )
+                    )
+                    press(cdp, "Enter", "Enter", 13)
+                    saved = wait_for(
                         lambda: bool(
                             cdp.eval(
                                 "!!document.querySelector('#channel-switch .channel-menu-button')"
                             )
                         )
+                        and "新标题" in (cdp.eval("document.body.innerText") or "")
                     )
+                    checks.append(("Enter saves the renamed title", bool(saved), ""))
 
                 errors = [e for e in console_errors(cdp) if NOISE not in e]
                 checks.append(("the console logged nothing of its own", not errors, f"errors={errors[:2]}"))

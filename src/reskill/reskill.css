@@ -540,6 +540,23 @@
         padding-right: 3px;
     }
 
+    /* The rename form puts its input and check button in one loom cell; without these the input's
+       intrinsic width overflows the cell and squeezes the check button to zero beside the close
+       button. */
+    #channel-switch .channel-row > .case {
+        min-width: 0;
+    }
+
+    #channel-switch .channel-row .case input[type="text"] {
+        flex: 1 1 0;
+        width: 0;
+        min-width: 0;
+    }
+
+    #channel-switch .channel-row .channel-icon.button {
+        flex: 0 0 24px;
+    }
+
     #channel-switch .picker {
         width: 100%;
         max-width: 100%;

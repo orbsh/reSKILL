@@ -252,3 +252,9 @@ assistant 消息面上的两个内置扩展；均已落地。
 - [x] kebab 菜单弹层更紧凑并向内收：body `min-width: 10.5rem`、`padding: 3px`、无 gap，菜单项 `3px 8px`、`0.85em/1.25`，`margin-top: 4px; margin-right: 9px`（实测 168 × 52px，右边缘距侧栏右边 24px，距触发器下方 4px）；行加 `padding-right: 3px`，使 24px 悬停圆的右间距（3px）与上下间距（约 3.2px）一致。菜单文字保持原样。
 - [x] 页脚不再把 rank 控件撑到中间：fluxen `.flex` 默认 `flex: 1 0 auto`，所以 `.rx-message-footer-left`、`.rx-message-footer-right`、`.rx-rank` 改为 `flex: 0 0 auto`；已保存评论排在按钮组之前，使 24px 图标按钮始终贴在页脚右边缘（2px 内），评论再长也不漂移。rank 按钮是 24px 圆形悬停目标，评论按钮仅图标。
 - [x] 验证：reSKILL 264 单测通过；`tools/gate_extensions.py` 29/29 通过（新增 SVG 图标、kebab 间距/紧凑菜单、评论前后右对齐检查）；`tools/gate_thinking.py` 20/20 通过（停止/复制图标选择器已更新）。
+
+## 重命名行焦点与按钮布局 — 2026-12-28
+
+- [x] 点击重命名输入框现在能获得焦点：fluxen `3cfc598` 在 picker 行的 `mousedown` 落点位于交互控件（`button`/`a`/`input`/`select`/`textarea`/contenteditable）内部时保留浏览器默认，不再一律 `preventDefault`；重命名表单位于 picker 行内，之前输入框无法接受键盘焦点。本地 reflux vendor 已装入 `3cfc598`。
+- [x] 重命名行布局：输入框/确认按钮所在 loom 是 grid 项，需要 `min-width: 0`；fluxen 的 loom 根类是 `.case`（不是 `.loom`），所以用 `#channel-switch .channel-row > .case` 和 `.case input[type="text"] { flex: 1 1 0; width: 0; min-width: 0 }` 让输入框保持 145px、两个 24px 的确认/关闭图标并排且不溢出；`.channel-icon.button { flex: 0 0 24px }`。
+- [x] 验证：reSKILL 264 单测通过；`tools/gate_extensions.py` 33/33 通过（新增重命名行几何、真实鼠标点击聚焦、输入、Enter 保存）；reflux 725 例通过。
