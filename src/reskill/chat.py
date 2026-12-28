@@ -384,9 +384,9 @@ def _assistant_footer(
             h.frame(
                 h.frame(*actions, classes=["rx-message-actions", "nogrow"]),
                 note,
-                classes=["rx-message-footer-left"],
+                classes=["rx-message-footer-left", "nogrow"],
             ),
-            h.frame(*extra, classes=["rx-message-footer-right"]),
+            h.frame(*extra, classes=["rx-message-footer-right", "nogrow"]),
             classes=["rx-message-footer"],
         )
     return h.frame(
@@ -866,7 +866,6 @@ def page(ctx: Context, match: Any) -> Accrete:
         h.island(composer, key="composer"),
         id="chat-main" if sidebar is not None else "chat-page",
         classes=["rx-chat-main"],
-        grid={"grid-template-rows": "minmax(0, 1fr)", "height": "100%", "min-height": "0"},
     )
     if sidebar is None:
         return main

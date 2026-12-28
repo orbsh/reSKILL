@@ -180,9 +180,12 @@
        padding on the scroller keeps the last message reachable above the floating composer. */
     .rx-chat-main {
         position: relative;
-        grid-template-columns: minmax(0, 1fr) !important;
-        grid-template-rows: minmax(0, 1fr) !important;
-        gap: 0 !important;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+        gap: 0;
+        height: 100%;
+        min-height: 0;
     }
 
     .rx-chat-main > #messages {
@@ -374,7 +377,6 @@
 
     .rx-message-footer-left {
         display: flex;
-        flex: 0 0 auto;
         flex-direction: row;
         align-items: center;
         gap: 6px;
@@ -383,7 +385,6 @@
 
     .rx-message-footer-right {
         display: flex;
-        flex: 0 0 auto;
         flex-direction: row;
         align-items: center;
         gap: 6px;
@@ -397,7 +398,6 @@
 
     .rx-rank {
         display: flex;
-        flex: 0 0 auto;
         flex-direction: row;
         align-items: center;
         gap: 4px;
