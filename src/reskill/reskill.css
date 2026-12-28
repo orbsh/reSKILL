@@ -502,10 +502,22 @@
         border-radius: 0 var(--round) var(--round) 0;
     }
 
-    .channel-title {
+    /* A text node renders its markdown inside `.text-block > p`; the ellipsis must live on that
+       line box too, or the outer overflow clips the paragraph abruptly with no `…`. */
+    .channel-title,
+    .channel-title .text-block,
+    .channel-title p,
+    .rx-rank-comment,
+    .rx-rank-comment .text-block,
+    .rx-rank-comment p {
+        min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+    }
+
+    .channel-title {
+        max-width: 100%;
     }
 
     .channel-row-actions {

@@ -225,6 +225,24 @@ def main() -> int:
                         str(sidebar),
                     )
                 )
+                title_ellipsis = cdp.eval(
+                    "(() => {"
+                    " const p = document.querySelector('#channel-switch .channel-title p');"
+                    " if (!p) return null;"
+                    " const s = getComputedStyle(p);"
+                    " return { overflow: s.overflow, textOverflow: s.textOverflow, whiteSpace: s.whiteSpace };"
+                    "})()"
+                )
+                checks.append(
+                    (
+                        "a truncated history title ellipsizes in its line box",
+                        bool(title_ellipsis)
+                        and title_ellipsis["overflow"] == "hidden"
+                        and title_ellipsis["textOverflow"] == "ellipsis"
+                        and title_ellipsis["whiteSpace"] == "nowrap",
+                        str(title_ellipsis),
+                    )
+                )
 
                 buttons = cdp.eval(
                     "[...document.querySelectorAll('.rx-rank button')].map(b => b.textContent.trim())"
