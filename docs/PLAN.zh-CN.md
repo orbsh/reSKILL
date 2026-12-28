@@ -283,3 +283,14 @@ assistant 消息面上的两个内置扩展；均已落地。
 - [x] `layout` 不再把模态的 `open` 绑到 `AUTH_SLOT`（该槽装的是 frame 节点，fluxen 的布尔 `open_bool` 会读成 false，导致登录面已填充但层一直隐藏）：`open=ctx.slot(AUTH_OPEN_SLOT)`（reflux `reflux:auth-open` 布尔节点）读可见性，内部 `frame(source=ctx.slot(AUTH_SLOT))` 承载登录面。登录/拒绝/登出由 reflux 同时写入或清空两者。
 - [x] `tools/gate_login_modal.py` 改为在外层 `#layout-auth-layer` 面板里定位真正的 `.layer`（面板现在是外层 div，`.layer` 是带 display/position/mask 的 top-layer popover）。
 - [x] 文档同步（`docs/DESIGN{,.zh-CN}.md`、`tests/test_layout.py`、PLAN 双语）；验证：`gate_login_modal.py` 10/10、reSKILL 264 例、reflux 725 例通过，fluxen 门禁无变化。
+
+## 后台 job 与看板插件 — 2026-12-28
+
+设计见 ADR 0010。一个内置 `jobs` 扩展，一个 `job` 实体；看板是 job 状态的视图。
+
+- [ ] 内置 `jobs` 扩展：单一 `job` 实体与状态生命周期（`queued/running/done/failed/cancelled`），SQLite `.reskill/jobs.sqlite3`，`api.app.startup` / `shutdown` 启动 runner，支持原子认领、启动恢复、重试与取消，`[extension.jobs]` 配置（`database`、`concurrency`、`max_attempts`）——见 ADR 0010。
+- [ ] 复用现有循环接入 LLM：`llm.tools` 提供 `start_job` / `list_jobs` / `cancel_job`，从 `agent.context` 捕获 `owner` 和 `session_id`；handler 只入队并立即返回；可选 `llm.system_prompt` 策略片段；引擎不改。
+- [ ] 无连接执行：runner 用 `ReskillModel.reply` 和 `AgentContext(user_id=owner, session_id="job:<id>")` 执行 `agent` kind，结果或错误写回 job；不写聊天消息；依赖连接凭据的 skill 和 `send_ui`/`wait_ui` 不在第一版范围。
+- [ ] `/jobs` 看板页与导航区域：按状态列（`queued/running/done/failed`）展示 job，支持创建、取消、重试和查看结果；不建 task 表、不设独立列实体或手工排序，第一版不拖拽。
+- [ ] 测试：store 入队/认领/重试/取消/重启恢复/handler 失败；`llm.tools` 与 `llm.system_prompt`；页面节点形状；浏览器门 `tools/gate_jobs.py`。
+- [ ] 文档同步：`docs/DESIGN{,.zh-CN}.md`、`README{,.zh-CN}.md`、`llms{,.zh-CN}.md`，落地后更新 ADR 0010 状态。

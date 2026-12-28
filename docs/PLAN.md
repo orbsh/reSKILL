@@ -283,3 +283,14 @@ Two built-in extensions over the assistant message surface; both landed.
 - [x] `layout` no longer binds the modal's `open` to `AUTH_SLOT` (a frame node, so fluxen's boolean `open_bool` read false and the login layer stayed hidden even while the surface filled): `open=ctx.slot(AUTH_OPEN_SLOT)` (reflux `reflux:auth-open` boolean node) reads visibility, while the inner `frame(source=ctx.slot(AUTH_SLOT))` carries the surface. Login/refusal/logout writes and clears both in reflux.
 - [x] `tools/gate_login_modal.py` addresses the modal `.layer` inside the `#layout-auth-layer` panel wrapper (the panel is now the outer `div`; `.layer` is the top-layer popover with the computed display/position/mask).
 - [x] Docs synced (`docs/DESIGN{,.zh-CN}.md`, `tests/test_layout.py`, PLAN twins); verification: `gate_login_modal.py` 10/10, reSKILL 264 tests, reflux 725 tests, fluxen gate unchanged.
+
+## Jobs plugin and kanban view — 2026-12-28
+
+Design: ADR 0010. One built-in `jobs` extension, one `job` entity; the board is a view over job status.
+
+- [ ] Built-in `jobs` extension: one `job` entity and status lifecycle (`queued/running/done/failed/cancelled`), SQLite `.reskill/jobs.sqlite3`, `api.app.startup` / `shutdown` runner with atomic claim, restart requeue, retry and cancel, and `[extension.jobs]` config (`database`, `concurrency`, `max_attempts`) — ADR 0010.
+- [ ] LLM integration through the existing loop: `llm.tools` returns `start_job` / `list_jobs` / `cancel_job` tools capturing `owner` and `session_id` from `agent.context`; the handler only enqueues and returns at once; optional `llm.system_prompt` policy fragment; no engine change.
+- [ ] Headless execution: runner calls `ReskillModel.reply` with `AgentContext(user_id=owner, session_id="job:<id>")` for the `agent` kind and writes result/error back to the job; no chat messages; credential-dependent skills and `send_ui`/`wait_ui` are outside the first version.
+- [ ] `/jobs` board page and nav region: jobs grouped by status columns (`queued/running/done/failed`), create/cancel/retry and inspect result; no task table, no separate columns or manual ordering, no drag-and-drop in the first version.
+- [ ] Tests: store enqueue/claim/retry/cancel/restart recovery/handler failure; `llm.tools` and `llm.system_prompt`; page node shape; browser gate `tools/gate_jobs.py`.
+- [ ] Documentation sync: `docs/DESIGN{,.zh-CN}.md`, `README{,.zh-CN}.md`, `llms{,.zh-CN}.md`, and ADR 0010 status when landed.
