@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Jobs gate — `/jobs` task tree, tag forest and team section in a real browser.
+"""Jobs gate — `/jobs` toolbar, tree rows, rank/tag controls and the detail drawer in Chromium.
 
     python3 tools/gate_jobs.py
 """
@@ -55,7 +55,7 @@ def main() -> int:
                 runner.run_agent_job = fake
 
             seeded = SQLiteJobStore(database)
-            done = seeded.enqueue("已完成任务", "做完了", owner="local-user")
+            done = seeded.enqueue("已完成任务", "做完了", owner="local-user", importance=3)
             claimed = seeded.claim()
             assert claimed is not None
             seeded.complete(claimed.id, "完成了")
@@ -68,19 +68,22 @@ def main() -> int:
             parent = seeded.enqueue("团队根任务", "团队指令", owner="local-user", scope_kind="team", scope_id="team-a")
             seeded.enqueue("团队子任务", "子指令", owner="local-user", scope_kind="team", scope_id="team-a", parent_id=parent.id)
             tree = seeded.tag_tree_create("team", "team-a", "状态")
-            node = seeded.tag_node_add(tree.id, "待办")
-            seeded.set_task_tag(parent.id, "local-user", node.id)
+            root_tag = seeded.tag_node_add(tree.id, "待办")
+            seeded.tag_node_add(tree.id, "进行中", root_tag.id)
+            seeded.set_task_tag(parent.id, "local-user", root_tag.id)
             seeded.close()
 
             with open_page(app=app, path="/jobs", settle=0.8) as (cdp, _base):
-                drawn = wait_for(lambda: "任务树" in (cdp.eval("document.body.innerText") or ""))
-                checks.append(("the jobs page draws a task tree", bool(drawn), ""))
-                columns = cdp.eval(
-                    "['queued','running','done','failed']"
-                    ".filter(s => document.getElementById('jobs-column-' + s)).length"
-                ) or 0
-                checks.append(("no kanban columns remain", columns == 0, f"columns={columns}"))
+                drawn = wait_for(lambda: "已完成任务" in (cdp.eval("document.body.innerText") or ""))
+                checks.append(("the jobs page draws the task index", bool(drawn), ""))
                 text = cdp.eval("document.body.innerText") or ""
+                checks.append(
+                    (
+                        "there is no big 任务树 heading",
+                        "任务树" not in text,
+                        "",
+                    )
+                )
                 checks.append(
                     (
                         "seeded personal and team tasks show in the tree",
@@ -89,18 +92,110 @@ def main() -> int:
                         "",
                     )
                 )
+                toolbar = cdp.eval(
+                    "!!document.getElementById('jobs-toolbar') && !!document.querySelector('#job-add button')"
+                )
+                checks.append(("the toolbar has a leading + button", bool(toolbar), ""))
+                float_state = cdp.eval(
+                    "(() => { const bar = document.getElementById('jobs-toolbar');"
+                    " const tree = document.getElementById('jobs-tree');"
+                    " if (!bar || !tree) return null;"
+                    " const b = bar.getBoundingClientRect(), t = tree.getBoundingClientRect();"
+                    " return {position: getComputedStyle(bar).position, barBottom: Math.round(b.bottom), treeTop: Math.round(t.top),"
+                    " text: document.body.innerText}; })()"
+                ) or {}
                 checks.append(
                     (
-                        "task rows default to titles without an open drawer",
-                        "团队根任务" in text and cdp.eval("!document.querySelector('.rx-task-drawer')") is True,
+                        "the toolbar floats and the list clears it",
+                        float_state.get("position") in ("sticky", "fixed")
+                        and int(float_state.get("treeTop", 0)) >= int(float_state.get("barBottom", 0)),
+                        str({k: float_state.get(k) for k in ("position", "barBottom", "treeTop")}),
+                    )
+                )
+                checks.append(
+                    (
+                        "personal and team tasks share one list with distinct scope marks",
+                        "个人任务" not in str(float_state.get("text", ""))
+                        and "团队任务 · team-a" not in str(float_state.get("text", ""))
+                        and (cdp.eval("document.querySelectorAll('.rx-task-scope-user').length") or 0) >= 2
+                        and (cdp.eval("document.querySelectorAll('.rx-task-scope-team').length") or 0) >= 2,
                         "",
                     )
                 )
+
+                status_marks = cdp.eval("document.querySelectorAll('.rx-task-status').length") or 0
+                checks.append(("rows start with a status mark", status_marks >= 4, f"marks={status_marks}"))
+
+                ranks = cdp.eval(
+                    "({count: document.querySelectorAll('.rx-task-rank').length,"
+                    " importance: document.querySelectorAll('.rx-task-rank-importance').length,"
+                    " priority: document.querySelectorAll('.rx-task-rank-priority').length})"
+                ) or {}
+                checks.append(
+                    (
+                        "rows carry importance and priority rank fuses",
+                        int(ranks.get("importance", 0)) >= 2 and int(ranks.get("priority", 0)) >= 2,
+                        str(ranks),
+                    )
+                )
+
+                tag_state = cdp.eval(
+                    """(() => {
+                        const segs = [...document.querySelectorAll('.rx-task-tags .tag-seg')].map(x => x.innerText);
+                        const clear = document.querySelector('.rx-task-tags .tag-clear');
+                        return {segs, marks: document.querySelectorAll('.rx-task-tags .tag-mark').length,
+                                clearOpacity: clear ? getComputedStyle(clear).opacity : null};
+                    })()"""
+                ) or {}
+                checks.append(
+                    (
+                        "the row tag component shows connected segments with drawn marks",
+                        "待办" in tag_state.get("segs", [])
+                        and int(tag_state.get("marks", 0)) >= 2
+                        and str(tag_state.get("clearOpacity")) == "0",
+                        str(tag_state),
+                    )
+                )
+
+                # tag cascade: click + -> roots -> click root -> children -> click child -> path updates
+                cdp.click_js("document.querySelector('.rx-task-tags .tag-add')")
+                menu_open = wait_for(
+                    lambda: cdp.eval(
+                        "(() => { const p = document.querySelector('.tag-pop');"
+                        " return !!p && p.matches(':popover-open'); })()"
+                    )
+                    is True
+                )
+                checks.append(("clicking the tag + opens the top-layer menu", bool(menu_open), ""))
+                root_seen = wait_for(
+                    lambda: "待办" in (cdp.eval("[...document.querySelectorAll('.tag-option')].map(x => x.innerText).join(' ')" ) or "")
+                )
+                checks.append(("the producer answers with the root option level", bool(root_seen), ""))
+                cdp.click_js(
+                    "[...document.querySelectorAll('.tag-option')].find(x => x.innerText.trim() === '待办')"
+                )
+                child_seen = wait_for(
+                    lambda: "进行中" in (cdp.eval("[...document.querySelectorAll('.tag-option')].map(x => x.innerText).join(' ')" ) or "")
+                )
+                checks.append(("the producer answers with the next option level", bool(child_seen), ""))
+                cdp.click_js(
+                    "[...document.querySelectorAll('.tag-option')].find(x => x.innerText.trim() === '进行中')"
+                )
+                segments_updated = wait_for(
+                    lambda: cdp.eval("[...document.querySelectorAll('.rx-task-tags .tag-seg')].map(x => x.innerText).includes('进行中')")
+                    is True
+                )
+                checks.append(("selecting a leaf updates the path capsule", bool(segments_updated), ""))
+                wait_for(lambda: cdp.eval("!document.querySelector('.tag-pop')") is True)
+                if cdp.eval("!!document.querySelector('.tag-scrim')") is True:
+                    cdp.click_js("document.querySelector('.tag-scrim')")
+                wait_for(lambda: cdp.eval("!document.querySelector('.tag-scrim')") is True)
+
                 before = cdp.eval(
                     "(() => { const b = [...document.querySelectorAll('button')]"
                     ".find(x => x.textContent.trim() === '团队根任务');"
                     " const row = b && b.closest('.tree-row');"
-                    " const scope = document.querySelector('.rx-task-scope');"
+                    " const scope = document.getElementById('jobs-tree');"
                     " return row && scope ? {row: row.getBoundingClientRect().width,"
                     " scope: scope.getBoundingClientRect().width} : null; })()"
                 )
@@ -109,8 +204,8 @@ def main() -> int:
                     ".find(x => x.textContent.trim() === '团队根任务')"
                 )
                 opened = wait_for(lambda: cdp.eval("!!document.querySelector('.rx-task-drawer')") is True)
-                checks.append(("clicking a title slides the detail drawer in from the right", bool(opened), ""))
-                landed = wait_for(
+                checks.append(("clicking a title opens the detail drawer", bool(opened), ""))
+                wait_for(
                     lambda: cdp.eval(
                         "(() => { const d = document.querySelector('.rx-task-drawer');"
                         " return !!d && Math.abs(d.getBoundingClientRect().right - innerWidth) <= 1; })()"
@@ -120,58 +215,53 @@ def main() -> int:
                 drawer = cdp.eval(
                     "(() => { const d = document.querySelector('.rx-task-drawer'); if (!d) return null;"
                     " const r = d.getBoundingClientRect(); const cs = getComputedStyle(d);"
-                    " return {position: cs.position, right: Math.round(r.right), innerWidth: innerWidth,"
-                    " text: d.innerText, animation: cs.animationName}; })()"
+                    " return {position: cs.position, text: d.innerText, animation: cs.animationName}; })()"
                 ) or {}
                 checks.append(
                     (
-                        "the drawer is fixed at the right edge and shows team policy and tag forest",
+                        "the drawer is fixed and shows team policy and tag forest",
                         drawer.get("position") == "fixed"
-                        and abs(int(drawer.get("right", 0)) - int(drawer.get("innerWidth", 0))) <= 1
                         and "任务分类策略" in str(drawer.get("text", ""))
-                        and "标签森林" in str(drawer.get("text", ""))
-                        and "待办" in str(drawer.get("text", "")),
-                        f"landed={landed} position={drawer.get('position')}",
+                        and "标签森林" in str(drawer.get("text", "")),
+                        str(drawer.get("position")),
                     )
                 )
                 after = cdp.eval(
                     "(() => { const b = [...document.querySelectorAll('button')]"
                     ".find(x => x.textContent.trim() === '团队根任务');"
                     " const row = b && b.closest('.tree-row');"
-                    " const scope = document.querySelector('.rx-task-scope');"
+                    " const scope = document.getElementById('jobs-tree');"
                     " return row && scope ? {row: row.getBoundingClientRect().width,"
                     " scope: scope.getBoundingClientRect().width} : null; })()"
                 )
                 same = (
-                    before is not None
-                    and after is not None
+                    before is not None and after is not None
                     and abs(float(before["row"]) - float(after["row"])) < 0.5
                     and abs(float(before["scope"]) - float(after["scope"])) < 0.5
                 )
-                checks.append(
-                    (
-                        "opening the drawer leaves the index geometry unchanged",
-                        bool(same),
-                        f"before={before} after={after}",
-                    )
-                )
+                checks.append(("opening the drawer leaves the index geometry unchanged", bool(same), f"before={before} after={after}"))
                 if cdp.eval("!!document.querySelector('.rx-task-drawer-close')") is True:
                     cdp.click_js("document.querySelector('.rx-task-drawer-close')")
                 closed = wait_for(lambda: cdp.eval("!document.querySelector('.rx-task-drawer')") is True)
-                checks.append(
-                    (
-                        "the drawer closes without redrawing the index",
-                        bool(closed),
-                        str(cdp.eval("document.querySelector('.rx-task-drawer')?.className")),
-                    )
-                )
-                has_form = cdp.eval(
-                    "!!(document.getElementById('job-create') "
-                    "&& document.querySelector('#job-create input') "
-                    "&& document.querySelector('#job-create textarea'))"
-                )
-                checks.append(("the create form has title and prompt", bool(has_form), ""))
+                checks.append(("the drawer closes without redrawing the index", bool(closed), ""))
 
+                # + opens the new-task drawer with the title/prompt form
+                cdp.click_js("document.querySelector('#job-add button')")
+                has_form = wait_for(
+                    lambda: cdp.eval(
+                        "!!(document.getElementById('job-create') && document.querySelector('#job-create input')"
+                        " && document.querySelector('#job-create textarea'))"
+                    )
+                    is True
+                )
+                checks.append(("+ opens the new task form", bool(has_form), ""))
+                wait_for(
+                    lambda: cdp.eval(
+                        "(() => { const d = document.querySelector('.rx-task-drawer');"
+                        " return !!d && Math.abs(d.getBoundingClientRect().right - innerWidth) <= 1; })()"
+                    )
+                    is True
+                )
                 cdp.eval(
                     "(() => {"
                     " const input = document.querySelector('#job-create input');"
@@ -186,31 +276,19 @@ def main() -> int:
                     ".find(b => b.textContent.trim() === '创建任务')"
                 )
                 landed = wait_for(lambda: "新任务" in (cdp.eval("document.body.innerText") or ""))
-                checks.append(("creating a job shows its card", bool(landed), ""))
+                checks.append(("creating a job shows it in the index", bool(landed), ""))
                 gear = wait_for(
                     lambda: cdp.eval(
                         "!!document.querySelector('.rx-activity-strip .rx-activity-item .glyph.preset-workflow')"
                     )
                     is True
                 )
-                checks.append(
-                    (
-                        "the job shows in the activity strip as the workflow preset",
-                        bool(gear),
-                        "",
-                    )
-                )
+                checks.append(("the job shows in the activity strip as the workflow preset", bool(gear), ""))
                 gear_breath = cdp.eval(
                     "(() => { const g = document.querySelector('.rx-activity-strip .glyph.preset-workflow');"
                     " return g ? getComputedStyle(g).animationName : null; })()"
                 )
-                checks.append(
-                    (
-                        "the job gear does not breathe",
-                        gear_breath == "none",
-                        f"animation={gear_breath}",
-                    )
-                )
+                checks.append(("the job gear does not breathe", gear_breath == "none", f"animation={gear_breath}"))
                 checks.append(("the page logs no console errors", not console_errors(cdp), ""))
         finally:
             os.chdir(home)

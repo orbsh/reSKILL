@@ -28,7 +28,7 @@ __all__ = [
     "DEFAULT_TASK_POLICY",
 ]
 
-STATUSES = ("queued", "running", "done", "failed", "cancelled")
+STATUSES = ("queued", "running", "done", "failed", "cancelled", "scheduled")
 DEFAULT_TASK_POLICY = (
     "团队任务分类规则：\n"
     "- 关联到本团队 Gitea 项目的任务是团队任务。\n"
@@ -59,6 +59,9 @@ class Job:
     channel_id: str | None = None
     revision: int = 1
     created_by: str | None = None
+    importance: int = 0
+    priority: int = 0
+    scheduled_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -159,6 +162,13 @@ def _row(row: sqlite3.Row) -> Job:
         created_by=(
             str(row["created_by"]) if "created_by" in keys and row["created_by"] is not None else None
         ),
+        importance=int(row["importance"]) if "importance" in keys and row["importance"] is not None else 0,
+        priority=int(row["priority"]) if "priority" in keys and row["priority"] is not None else 0,
+        scheduled_at=(
+            str(row["scheduled_at"])
+            if "scheduled_at" in keys and row["scheduled_at"] is not None
+            else None
+        ),
     )
 
 
@@ -237,7 +247,10 @@ class SQLiteJobStore:
                 " sort_order INTEGER NOT NULL DEFAULT 0,"
                 " channel_id TEXT,"
                 " revision INTEGER NOT NULL DEFAULT 1,"
-                " created_by TEXT)"
+                " created_by TEXT,"
+                " importance INTEGER NOT NULL DEFAULT 0,"
+                " priority INTEGER NOT NULL DEFAULT 0,"
+                " scheduled_at TEXT)"
             )
             columns = {row[1] for row in self._conn.execute("PRAGMA table_info(job)")}
             for name, ddl in (
@@ -248,6 +261,10 @@ class SQLiteJobStore:
                 ("channel_id", "TEXT"),
                 ("revision", "INTEGER NOT NULL DEFAULT 1"),
                 ("created_by", "TEXT"),
+                ("importance", "INTEGER NOT NULL DEFAULT 0"),
+                ("priority", "INTEGER NOT NULL DEFAULT 0"),
+                ("scheduled_at", "TEXT"),
+                ("status", "TEXT NOT NULL DEFAULT 'queued'"),
             ):
                 if name not in columns:
                     self._conn.execute(f"ALTER TABLE job ADD COLUMN {name} {ddl}")
@@ -413,6 +430,9 @@ class SQLiteJobStore:
         sort_order: int = 0,
         channel_id: str | None = None,
         created_by: str | None = None,
+        importance: int = 0,
+        priority: int = 0,
+        scheduled_at: str | None = None,
     ) -> Job:
         job_id = job_id or uuid.uuid4().hex
         if scope_kind not in ("user", "team"):
@@ -428,16 +448,18 @@ class SQLiteJobStore:
         creator = created_by or owner
         limit = self._default_max_attempts if max_attempts is None else max(1, int(max_attempts))
         now = _now()
+        status = "scheduled" if scheduled_at else "queued"
         with self._lock:
             self._conn.execute(
                 "INSERT INTO job (id, title, prompt, status, owner, origin_session,"
                 " attempts, max_attempts, created_at, scope_kind, scope_id, parent_id,"
-                " sort_order, channel_id, revision, created_by)"
-                " VALUES (?, ?, ?, 'queued', ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, 1, ?)",
+                " sort_order, channel_id, revision, created_by, importance, priority, scheduled_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)",
                 (
                     job_id,
                     title,
                     prompt,
+                    status,
                     owner,
                     origin_session,
                     limit,
@@ -448,6 +470,9 @@ class SQLiteJobStore:
                     int(sort_order),
                     channel_id,
                     creator,
+                    max(0, min(5, int(importance))),
+                    max(0, min(5, int(priority))),
+                    scheduled_at,
                 ),
             )
             self._conn.execute(
@@ -538,7 +563,10 @@ class SQLiteJobStore:
             try:
                 self._conn.execute("BEGIN IMMEDIATE")
                 row = self._conn.execute(
-                    "SELECT id FROM job WHERE status = 'queued' ORDER BY rowid ASC LIMIT 1"
+                    "SELECT id FROM job WHERE status = 'queued'"
+                    " OR (status = 'scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= ?)"
+                    " ORDER BY rowid ASC LIMIT 1",
+                    (now,),
                 ).fetchone()
                 if row is None:
                     self._conn.commit()
@@ -546,8 +574,8 @@ class SQLiteJobStore:
                 job_id = str(row["id"])
                 self._conn.execute(
                     "UPDATE job SET status = 'running', attempts = attempts + 1,"
-                    " started_at = ?, last_error = NULL"
-                    " WHERE id = ? AND status = 'queued'",
+                    " started_at = ?, last_error = NULL, scheduled_at = NULL"
+                    " WHERE id = ? AND status IN ('queued', 'scheduled')",
                     (now, job_id),
                 )
                 self._conn.commit()
@@ -650,6 +678,36 @@ class SQLiteJobStore:
                 "UPDATE job SET status = 'queued', attempts = 0, last_error = NULL,"
                 " result = NULL, started_at = NULL, finished_at = NULL WHERE id = ?",
                 (job_id,),
+            )
+            self._conn.commit()
+        return self.get(job_id)
+
+    def set_rank(self, job_id: str, actor: str, axis: str, value: int) -> Job | None:
+        """Set a rank axis (importance|priority) to 0..5; 0 clears the axis."""
+        if axis not in ("importance", "priority"):
+            raise ValueError("axis must be importance or priority")
+        value = max(0, min(5, int(value)))
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM job WHERE id = ?", (job_id,)).fetchone()
+            if row is None or not self._can_manage(row, actor):
+                return None
+            self._conn.execute(f"UPDATE job SET {axis} = ? WHERE id = ?", (value, job_id))
+            self._conn.commit()
+        return self.get(job_id)
+
+    def set_scheduled(self, job_id: str, actor: str, scheduled_at: str | None) -> Job | None:
+        """Schedule (pin) a queued task for a later time, or return it to the queue."""
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM job WHERE id = ?", (job_id,)).fetchone()
+            if row is None or not self._can_manage(row, actor):
+                return None
+            status = str(row["status"])
+            if status not in ("queued", "scheduled"):
+                return _row(row)
+            next_status = "scheduled" if scheduled_at else "queued"
+            self._conn.execute(
+                "UPDATE job SET status = ?, scheduled_at = ? WHERE id = ?",
+                (next_status, scheduled_at, job_id),
             )
             self._conn.commit()
         return self.get(job_id)
@@ -1095,6 +1153,76 @@ class SQLiteJobStore:
             )
             self._conn.commit()
         return self.get(job_id)
+
+    def set_task_tag_path(
+        self, job_id: str, actor: str, tree_id: str, path_ids: list[str]
+    ) -> Job | None:
+        """Set a task's tag in one tree to a node path, or clear it when the path is empty."""
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM job WHERE id = ?", (job_id,)).fetchone()
+            if row is None or not self._can_manage(row, actor):
+                return None
+            tree = self._conn.execute("SELECT * FROM tag_tree WHERE id = ?", (tree_id,)).fetchone()
+            scope = (
+                str(row["scope_kind"] or "user"),
+                str(row["scope_id"] or row["owner"] or ""),
+            )
+            if tree is None or (str(tree["scope_kind"]), str(tree["scope_id"])) != scope:
+                raise ValueError("tag tree is outside the task scope")
+            if not path_ids:
+                self._conn.execute(
+                    "DELETE FROM task_tag WHERE job_id = ? AND tree_id = ?", (job_id, tree_id)
+                )
+                self._conn.commit()
+                return self.get(job_id)
+            parent: str | None = None
+            last: str | None = None
+            for node_id in path_ids:
+                node = self._conn.execute(
+                    "SELECT * FROM tag_node WHERE id = ? AND tree_id = ?", (node_id, tree_id)
+                ).fetchone()
+                if node is None:
+                    raise ValueError("tag path is invalid")
+                node_parent = str(node["parent_id"]) if node["parent_id"] is not None else None
+                if node_parent != parent:
+                    raise ValueError("tag path is not connected")
+                parent = node_id
+                last = node_id
+            self._conn.execute(
+                "INSERT INTO task_tag (job_id, tree_id, tag_node_id) VALUES (?, ?, ?)"
+                " ON CONFLICT(job_id, tree_id) DO UPDATE SET tag_node_id = excluded.tag_node_id",
+                (job_id, tree_id, last),
+            )
+            self._conn.commit()
+        return self.get(job_id)
+
+    def task_tag_path(self, job_id: str, tree_id: str) -> list[TagNode]:
+        """The tag path (root..leaf) a task has in one tree, or [] when unset."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT tag_node_id FROM task_tag WHERE job_id = ? AND tree_id = ?", (job_id, tree_id)
+            ).fetchone()
+            if row is None:
+                return []
+            path: list[TagNode] = []
+            node_id = str(row["tag_node_id"])
+            seen: set[str] = set()
+            while node_id and node_id not in seen:
+                seen.add(node_id)
+                n = self._conn.execute("SELECT * FROM tag_node WHERE id = ?", (node_id,)).fetchone()
+                if n is None:
+                    break
+                path.append(
+                    TagNode(
+                        id=str(n["id"]),
+                        tree_id=str(n["tree_id"]),
+                        parent_id=str(n["parent_id"]) if n["parent_id"] is not None else None,
+                        name=str(n["name"]),
+                    )
+                )
+                node_id = str(n["parent_id"]) if n["parent_id"] is not None else ""
+            path.reverse()
+        return path
 
     def task_tags(self, job_id: str) -> list[TagNode]:
         with self._lock:

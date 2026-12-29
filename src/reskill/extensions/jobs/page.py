@@ -1,9 +1,9 @@
-"""The `/jobs` task index: compact title tree with a right-side detail drawer.
+"""The `/jobs` task index: toolbar + fluxen tree rows + a right-side detail drawer.
 
-The index shows only task titles (personal and team scopes, nested by parent). Clicking a title
-opens the task detail in a fixed drawer that slides from the right over the page; the index itself
-keeps its width and scroll position. Team classification policy, tag forest, channel actions and
-task history stay inside the drawer so the index stays a plain title list.
+The index is title-first: each row shows the status mark, title, importance/priority rank fuses and
+the scoped tag component; clicking a title opens the fixed detail drawer (no index reflow). The
+toolbar's leading `+` opens the new-task drawer, and the toolbar's pickers filter/sort the visible
+tasks. Team classification policy, tag forest and channel actions stay inside the drawer.
 """
 
 from __future__ import annotations
@@ -11,26 +11,60 @@ from __future__ import annotations
 from typing import Any
 
 from reflux.sdk import h
-from reflux.sdk.types import Accrete
+from reflux.sdk.types import Accrete, Source
 
+from reskill.icons import icon
 from reskill.id_color import id_color
 
-from .store import Job, SQLiteJobStore, TagNode
+from .store import Job, SQLiteJobStore, TagNode, TagTree
 
 PAGE = "/jobs"
 DRAWER_SLOT = "jobs.task_drawer"
 
 __all__ = ["PAGE", "DRAWER_SLOT", "build_page", "job_detail"]
 
+_STAR_SVG = (
+    '<svg viewBox="0 0 12 12" width="12" height="12" fill="currentColor">'
+    '<path d="M6 1.3l1.45 2.94 3.25.47-2.35 2.29.55 3.23L6 8.75 3.1 10.23l.55-3.23L1.3 4.71l3.25-.47z"/></svg>'
+)
+_FLAME_SVG = (
+    '<svg viewBox="0 0 12 12" width="12" height="12" fill="currentColor">'
+    '<path d="M6.5 1.3c.2 2.1-1.2 2.9-1.2 4.3 0 .75.5 1.25 1.2 1.25.8 0 1.3-.6 1.3-1.45 1.25 1 1.95 2.3 1.95 3.5A3.75 3.75 0 0 1 6 12.5 3.75 3.75 0 0 1 2.25 8.9c0-2.6 2.1-4.05 4.25-7.6z"/></svg>'
+)
+_RANK_AXES = (
+    ("importance", "重要性", _STAR_SVG, "oklch(0.78 0.16 78)"),
+    ("priority", "优先级", _FLAME_SVG, "oklch(0.60 0.22 28)"),
+)
+
+
+def _status_mark(job: Job) -> Accrete:
+    if job.status == "running":
+        return h.glyph(preset="workflow", size="16px", classes=["rx-task-status", "rx-task-status-running"])
+    if job.status == "done":
+        return h.glyph(preset="done", size="16px", classes=["rx-task-status", "rx-task-status-done"])
+    if job.status == "failed":
+        return h.glyph(preset="alert", size="16px", classes=["rx-task-status", "rx-task-status-failed"])
+    if job.status == "scheduled":
+        return icon("pin", ["rx-task-status", "rx-task-status-scheduled"])
+    if job.status == "cancelled":
+        return icon("close", ["rx-task-status", "rx-task-status-cancelled"])
+    return icon("clock", ["rx-task-status", "rx-task-status-queued"])
+
+
+def _scope_mark(job: Job) -> Accrete:
+    name = "user" if job.scope_kind == "user" else "team"
+    return icon(name, ["rx-task-scope-mark", f"rx-task-scope-{job.scope_kind}"])
+
 
 def job_detail(job: Job) -> Accrete:
-    """The task's detail content, shared by the tree node and the activity hover panel."""
+    """The task's detail content, shared by the delivery row and the activity hover panel."""
     summary = job.result if job.status == "done" else (job.last_error or "")
     return h.frame(
         h.text(job.title, classes=["rx-job-title"]),
         h.text(
             f"{job.id} · {job.scope_kind}:{job.scope_id or '-'} · {job.status} · "
-            f"尝试 {job.attempts}/{job.max_attempts} · rev {job.revision}",
+            f"尝试 {job.attempts}/{job.max_attempts} · rev {job.revision} · "
+            f"重要性 {job.importance} · 优先级 {job.priority}",
             variant="muted",
             classes=["text-sm"],
         ),
@@ -63,17 +97,25 @@ def _tag_forest_node(store: SQLiteJobStore, scope_kind: str, scope_id: str) -> l
         def walk(parent: str | None, depth: int) -> None:
             for node in by_parent.get(parent, []):
                 lines.append(
-                    h.text(
-                        f"{'  ' * depth}· {node.name}",
-                        variant="muted",
-                        classes=["text-sm"],
-                    )
+                    h.text(f"{'  ' * depth}· {node.name}", variant="muted", classes=["text-sm"])
                 )
                 walk(node.id, depth + 1)
 
         walk(None, 1)
         blocks.append(h.frame(*lines, classes=["rx-tag-tree"]))
     return blocks
+
+
+def _value_slot(job_id: str, tree_id: str) -> str:
+    return f"jobs.tag.value.{job_id}.{tree_id}"
+
+
+def _menu_slot(job_id: str, tree_id: str) -> str:
+    return f"jobs.tag.menu.{job_id}.{tree_id}"
+
+
+def _write_slot(ctx: Any, name: str, payload: Any) -> None:
+    ctx.slot(name).set({"type": "text", "source": {"default": payload}})
 
 
 def build_page(
@@ -122,6 +164,62 @@ def build_page(
                 except Exception:
                     pass
             ctx.go("/chat")
+
+        def show_new() -> None:
+            def create(_value: Any = None) -> None:
+                data = _value if isinstance(_value, dict) else {}
+                title = str(data.get("title") or "").strip()
+                prompt = str(data.get("prompt") or "").strip()
+                if not title or not prompt:
+                    return
+                job = store.enqueue(
+                    title,
+                    prompt,
+                    owner=user,
+                    origin_session=None,
+                    scope_kind="user",
+                    scope_id=user,
+                    created_by=user,
+                )
+                job = ensure_channel(job)
+                if publish is not None:
+                    publish(job)
+                runner.wake()
+                drawer_close()
+                ctx.go(PAGE)
+
+            close = h.loom(
+                h.button("×", classes=["rx-task-drawer-close"]),
+                sink=lambda _value: drawer_close(),
+                submit=["button"],
+                id="task-drawer-close",
+            )
+            panel = h.frame(
+                h.frame(
+                    h.text("新建任务", classes=["rx-task-drawer-title"]),
+                    close,
+                    horizontal=True,
+                    classes=["rx-task-drawer-head"],
+                ),
+                h.text(
+                    "可直接填写创建；也可以对 Agent 说让它在后台创建任务（start_job 工具）。",
+                    variant="muted",
+                    classes=["text-sm"],
+                ),
+                h.loom(
+                    h.input(tag="title", placeholder="任务标题"),
+                    h.input(tag="prompt", placeholder="任务指令", multiline=True),
+                    h.button("创建任务"),
+                    sink=create,
+                    submit=["enter", "button"],
+                    reset="clear",
+                    classes=["rx-job-create"],
+                    id="job-create",
+                ),
+                classes=["rx-task-drawer"],
+                id="task-detail-panel",
+            )
+            set_drawer(panel)
 
         def show_detail(job: Job) -> None:
             tags = store.task_tags(job.id)
@@ -237,59 +335,211 @@ def build_page(
             )
             set_drawer(panel)
 
-        def create(_value: Any = None) -> None:
-            data = _value if isinstance(_value, dict) else {}
-            title = str(data.get("title") or "").strip()
-            prompt = str(data.get("prompt") or "").strip()
-            if not title or not prompt:
+        def tag_sink(payload: Any, job_id: str, tree_id: str) -> None:
+            """Handle `["add", []]` / `["add", [ids...]]` / `["delete", [ids...]]` from `h.tag`."""
+            job = store.get_for_user(job_id, user)
+            if job is None:
                 return
-            job = store.enqueue(
-                title,
-                prompt,
-                owner=user,
-                origin_session=None,
-                scope_kind="user",
-                scope_id=user,
-                created_by=user,
+            tree = next((t for t in store.tag_trees(job.scope_kind, job.scope_id or user) if t.id == tree_id), None)
+            if tree is None:
+                return
+            data = payload if isinstance(payload, list) else []
+            op = str(data[0]) if data else ""
+            raw_ids = data[1] if len(data) > 1 and isinstance(data[1], list) else []
+            nodes = store.tag_nodes(tree_id)
+            by_id = {node.id: node for node in nodes}
+            children_of: dict[str | None, list[TagNode]] = {}
+            for node in nodes:
+                children_of.setdefault(node.parent_id, []).append(node)
+
+            def pairs(items: list[TagNode]) -> list[list[str]]:
+                return [[node.id, node.name] for node in items]
+
+            if op == "delete":
+                store.set_task_tag_path(job_id, user, tree_id, [])
+                _write_slot(ctx, _menu_slot(job_id, tree_id), ["option", 1, []])
+                _write_slot(ctx, _value_slot(job_id, tree_id), [])
+                return
+            if op != "add":
+                return
+            ids = [str(item) for item in raw_ids]
+            if not ids:
+                _write_slot(
+                    ctx, _menu_slot(job_id, tree_id), ["option", 1, pairs(children_of.get(None, []))]
+                )
+                return
+            parent: str | None = None
+            path: list[TagNode] = []
+            for node_id in ids:
+                node = by_id.get(node_id)
+                if node is None or node.parent_id != parent:
+                    _write_slot(ctx, _menu_slot(job_id, tree_id), ["option", 1, []])
+                    return
+                path.append(node)
+                parent = node.id
+            if store.set_task_tag_path(job_id, user, tree_id, [node.id for node in path]) is None:
+                return
+            _write_slot(
+                ctx,
+                _menu_slot(job_id, tree_id),
+                ["option", len(path) + 1, pairs(children_of.get(path[-1].id, []))],
             )
-            job = ensure_channel(job)
-            if publish is not None:
-                publish(job)
-            runner.wake()
-            drawer_close()
+            _write_slot(ctx, _value_slot(job_id, tree_id), pairs(path))
+
+        def tag_control(job: Job, tree: TagTree) -> Accrete:
+            path = store.task_tag_path(job.id, tree.id)
+            default = [[node.id, node.name] for node in path]
+            return h.tag(
+                id=f"task:{job.id}:tag:{tree.id}",
+                placeholder="添加标签",
+                leaf_only=False,
+                clearable=True,
+                source=Source(slot=_value_slot(job.id, tree.id), default=default),
+                options=Source(slot=_menu_slot(job.id, tree.id)),
+                sink=lambda value, jid=job.id, tid=tree.id: tag_sink(value, jid, tid),
+            )
+
+        def rank_control(job: Job, axis: str, label: str, unit: str, tint: str) -> Accrete:
+            def set_value(value: Any, job_id: str = job.id, axis: str = axis) -> None:
+                data = value if isinstance(value, dict) else {}
+                raw = data.get(axis)
+                try:
+                    score = int(raw) if raw is not None else 0
+                except (TypeError, ValueError):
+                    score = 0
+                updated = store.set_rank(job_id, user, axis, score)
+                if updated is not None and publish is not None:
+                    publish(updated)
+
+            current = getattr(job, axis) or 0
+            return h.loom(
+                h.picker(
+                    tag=axis,
+                    source=Source(default=current if current else None),
+                    kind={
+                        "type": "number",
+                        "min": 1,
+                        "max": 5,
+                        "step": 1,
+                        "unit": unit,
+                        "tint": tint,
+                        "quick": True,
+                    },
+                    dir="row",
+                    classes=["rx-task-rank", f"rx-task-rank-{axis}"],
+                    id=f"rank-{axis}-{job.id}",
+                ),
+                sink=set_value,
+                submit=["change"],
+                id=f"rank-loom-{axis}-{job.id}",
+                classes=["rx-task-rank-loom"],
+            )
+
+        def view_value(key: str, default: str = "all") -> str:
+            view = ctx.data.get("jobs_view")
+            if isinstance(view, dict):
+                raw = view.get(key)
+                if isinstance(raw, str) and raw:
+                    return raw
+            return default
+
+        def apply_view(value: Any) -> None:
+            data = value if isinstance(value, dict) else {}
+            view = {
+                "status": str(data.get("status") or "all"),
+                "scope": str(data.get("scope") or "all"),
+                "sort": str(data.get("sort") or "recent"),
+                "order": str(data.get("order") or "desc"),
+            }
+            ctx.data["jobs_view"] = view
             ctx.go(PAGE)
 
+        def filter_picker(name: str, candidates: list[str], current: str, variants: list[str] | None = None) -> Accrete:
+            return h.picker(
+                tag=name,
+                kind={"type": "text", "candidates": candidates},
+                source=Source(default=current),
+                expand=True,
+                classes=["rx-toolbar-picker", *(variants or [])],
+                id=f"jobs-filter-{name}",
+            )
+
         jobs = store.list_visible(user, limit=500)
+        status_filter = view_value("status")
+        scope_filter = view_value("scope")
+        sort_key = view_value("sort", "recent")
+        order = view_value("order", "desc")
+        if status_filter != "all":
+            jobs = [job for job in jobs if job.status == status_filter]
+        if scope_filter == "personal":
+            jobs = [job for job in jobs if job.scope_kind == "user"]
+        elif scope_filter == "team":
+            jobs = [job for job in jobs if job.scope_kind == "team"]
+
+        def sort_key_of(job: Job) -> tuple[Any, ...]:
+            if sort_key == "importance":
+                return (job.importance, job.created_at, job.id)
+            if sort_key == "priority":
+                return (job.priority, job.created_at, job.id)
+            if sort_key == "title":
+                return (job.title.lower(), job.created_at, job.id)
+            return (job.created_at, job.id)
+
+        reverse = order != "asc"
+        jobs.sort(key=sort_key_of, reverse=reverse)
+
         children_of: dict[str | None, list[Job]] = {}
-        by_scope: dict[tuple[str, str], list[Job]] = {}
         for job in jobs:
-            by_scope.setdefault((job.scope_kind, job.scope_id or user), []).append(job)
             children_of.setdefault(job.parent_id, []).append(job)
 
-        def tree_entries(scope_jobs: list[Job]) -> list[Accrete]:
-            """Flat path rows for fluxen's `tree`: `parent/child` is the nesting, order is sibling order."""
-            ids = {job.id for job in scope_jobs}
-            roots = [job for job in scope_jobs if not job.parent_id or job.parent_id not in ids]
-            roots.sort(key=lambda item: (item.sort_order, item.created_at, item.id))
+        def tree_entries(all_jobs: list[Job]) -> list[Accrete]:
+            ids = {job.id for job in all_jobs}
+            roots = [job for job in all_jobs if not job.parent_id or job.parent_id not in ids]
+            roots.sort(key=sort_key_of, reverse=reverse)
             entries: list[Accrete] = []
 
             def emit(job: Job, parent_path: str) -> None:
                 path = f"{parent_path}/{job.id}" if parent_path else job.id
                 title = job.title or "(未命名任务)"
+                tags = [tag_control(job, tree) for tree in store.tag_trees(job.scope_kind, job.scope_id or user)]
+                row_children: list[Accrete] = [
+                    _status_mark(job),
+                    _scope_mark(job),
+                    h.loom(
+                        h.button(title, classes=["rx-task-title"]),
+                        sink=lambda _value, target=job: show_detail(target),
+                        submit=["button"],
+                        id=f"job-open-{job.id}",
+                    ),
+                    h.frame(
+                        *[
+                            rank_control(job, axis, label, unit, tint)
+                            for axis, label, unit, tint in _RANK_AXES
+                        ],
+                        classes=["rx-task-ranks"],
+                    ),
+                ]
+                if tags:
+                    row_children.append(h.frame(*tags, classes=["rx-task-tags"]))
+                row = h.frame(
+                    *row_children,
+                    horizontal=True,
+                    classes=["rx-task-row-main"],
+                    id=f"job-row-{job.id}",
+                )
                 entries.append(
                     h.entry(
-                        h.loom(
-                            h.button(title, classes=["rx-task-title"]),
-                            sink=lambda _value, target=job: show_detail(target),
-                            submit=["button"],
-                            id=f"job-open-{job.id}",
-                        ),
+                        row,
                         id=path,
-                        classes=[f"rx-task-{job.status}", id_color(f"job:{job.id}")],
+                        classes=[
+                            f"rx-task-{job.status}",
+                            f"rx-task-owner-{job.scope_kind}",
+                            id_color(f"job:{job.id}"),
+                        ],
                     )
                 )
                 kids = children_of.get(job.id, [])
-                kids.sort(key=lambda item: (item.sort_order, item.created_at, item.id))
+                kids.sort(key=sort_key_of, reverse=reverse)
                 for child in kids:
                     emit(child, path)
 
@@ -297,36 +547,37 @@ def build_page(
                 emit(root, "")
             return entries
 
-        sections: list[Accrete] = [
-            h.text("任务树", variant="heading-1"),
-            h.text("默认只显示标题；点击标题在右侧展开任务详情。", variant="muted"),
+        toolbar = h.frame(
             h.loom(
-                h.input(tag="title", placeholder="任务标题"),
-                h.input(tag="prompt", placeholder="任务指令", multiline=True),
-                h.button("创建任务"),
-                sink=create,
-                submit=["enter", "button"],
-                reset="clear",
-                classes=["rx-job-create"],
-                id="job-create",
+                h.button(children=[icon("plus")], classes=["rx-toolbar-add"]),
+                sink=lambda _value: show_new(),
+                submit=["button"],
+                id="job-add",
+            ),
+            h.loom(
+                filter_picker("status", ["all", "queued", "running", "scheduled", "done", "failed", "cancelled"], status_filter),
+                filter_picker("scope", ["all", "personal", "team"], scope_filter),
+                filter_picker("sort", ["recent", "importance", "priority", "title"], sort_key),
+                filter_picker("order", ["desc", "asc"], order),
+                sink=apply_view,
+                submit=["change"],
+                id="jobs-filters",
+            ),
+            horizontal=True,
+            classes=["rx-jobs-toolbar"],
+            id="jobs-toolbar",
+        )
+
+        sections: list[Accrete] = [
+            toolbar,
+            h.tree(
+                *tree_entries(jobs),
+                guides=True,
+                indent="1.1rem",
+                classes=["rx-task-tree"],
+                id="jobs-tree",
             ),
         ]
-
-        for (scope_kind, scope_id), scope_jobs in by_scope.items():
-            label = "个人任务" if scope_kind == "user" else f"团队任务 · {scope_id}"
-            sections.append(
-                h.frame(
-                    h.text(label, variant="heading-2", classes=["rx-scope-title"]),
-                    h.tree(
-                        *tree_entries(scope_jobs),
-                        guides=True,
-                        indent="1.1rem",
-                        classes=["rx-task-tree"],
-                    ),
-                    classes=["rx-task-scope", f"rx-task-scope-{scope_kind}"],
-                    id=f"task-scope-{scope_kind}-{scope_id}",
-                )
-            )
 
         return h.frame(
             *sections,

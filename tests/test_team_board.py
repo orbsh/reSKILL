@@ -100,6 +100,30 @@ class TeamStoreCase(unittest.TestCase):
         self.store.set_task_tag(personal_task.id, "u1", personal_node.id)
         self.assertEqual([tag.name for tag in self.store.task_tags(personal_task.id)], ["x"])
 
+    def test_rank_schedule_and_tag_path(self) -> None:
+        task = self.store.enqueue("ranked", "p", owner="u1")
+        ranked = self.store.set_rank(task.id, "u1", "importance", 7)
+        assert ranked is not None
+        self.assertEqual(ranked.importance, 5)
+        self.assertEqual(self.store.set_rank(task.id, "u1", "priority", 2).priority, 2)
+        scheduled = self.store.set_scheduled(task.id, "u1", "2999-01-01T00:00:00+00:00")
+        assert scheduled is not None
+        self.assertEqual(scheduled.status, "scheduled")
+        self.assertIsNone(self.store.claim())
+        queued = self.store.set_scheduled(task.id, "u1", None)
+        assert queued is not None
+        self.assertEqual(queued.status, "queued")
+        tree = self.store.tag_tree_create("user", "u1", "状态")
+        root = self.store.tag_node_add(tree.id, "待办")
+        leaf = self.store.tag_node_add(tree.id, "进行中", root.id)
+        updated = self.store.set_task_tag_path(task.id, "u1", tree.id, [root.id, leaf.id])
+        assert updated is not None
+        self.assertEqual([n.id for n in self.store.task_tag_path(task.id, tree.id)], [root.id, leaf.id])
+        with self.assertRaises(ValueError):
+            self.store.set_task_tag_path(task.id, "u1", tree.id, [leaf.id])
+        self.store.set_task_tag_path(task.id, "u1", tree.id, [])
+        self.assertEqual(self.store.task_tag_path(task.id, tree.id), [])
+
     def test_task_edits_write_revisions(self) -> None:
         task = self.store.enqueue("old", "p", owner="u1")
         updated = self.store.update_task(task.id, "u1", title="new", prompt="q", expected_revision=1)

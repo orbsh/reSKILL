@@ -61,6 +61,9 @@ def _job_summary(store: SQLiteJobStore, job: Job) -> dict[str, Any]:
         "parent_id": job.parent_id,
         "channel_id": job.channel_id,
         "revision": job.revision,
+        "importance": job.importance,
+        "priority": job.priority,
+        "scheduled_at": job.scheduled_at,
         "tags": [tag.name for tag in store.task_tags(job.id)],
         "attempts": job.attempts,
         "max_attempts": job.max_attempts,
@@ -199,7 +202,12 @@ def register(api) -> None:
                     scope_id=scope_id,
                     parent_id=str(args.get("parent_id") or "") or None,
                     created_by=user,
+                    importance=int(args.get("importance") or 0),
+                    priority=int(args.get("priority") or 0),
+                    scheduled_at=str(args.get("scheduled_at") or "") or None,
                 )
+                if args.get("scheduled_at"):
+                    job = store.set_scheduled(job.id, user, str(args.get("scheduled_at")))
                 job = channel_for(job)
             except Exception as exc:  # noqa: BLE001 - a tool failure is a tool result
                 return _json({"error": str(exc)})
@@ -281,6 +289,34 @@ def register(api) -> None:
                     ]
                 }
             )
+
+        def set_task_rank(args: dict[str, Any]) -> str:
+            job_id = str(args.get("job_id") or "").strip()
+            axis = str(args.get("axis") or "").strip()
+            raw = args.get("value")
+            if not job_id or axis not in ("importance", "priority") or raw is None:
+                return _json({"error": "需要 job_id、axis(importance|priority) 和 value"})
+            try:
+                value = int(raw)
+            except (TypeError, ValueError):
+                return _json({"error": "value 必须是 0..5"})
+            job = store.set_rank(job_id, user, axis, value)
+            if job is None:
+                return _json({"error": "任务不存在或无权修改"})
+            publish_job(job)
+            return _json(_job_summary(store, job))
+
+        def schedule_task(args: dict[str, Any]) -> str:
+            job_id = str(args.get("job_id") or "").strip()
+            if not job_id:
+                return _json({"error": "job_id 不能为空"})
+            scheduled_at = args.get("scheduled_at")
+            value = str(scheduled_at).strip() if scheduled_at else None
+            job = store.set_scheduled(job_id, user, value)
+            if job is None:
+                return _json({"error": "任务不存在或无权修改"})
+            publish_job(job)
+            return _json(_job_summary(store, job))
 
         def list_teams(_args: dict[str, Any]) -> str:
             teams = store.teams_for_user(user)
@@ -553,10 +589,40 @@ def register(api) -> None:
                             "description": "任务归属：personal 个人任务，team 团队任务",
                         },
                         "parent_id": {"type": "string", "description": "父任务 id，可省略"},
+                        "importance": {"type": "integer", "minimum": 0, "maximum": 5},
+                        "priority": {"type": "integer", "minimum": 0, "maximum": 5},
+                        "scheduled_at": {"type": "string", "description": "定时执行时间（UTC ISO）；省略为立即排队"},
                     },
                     "required": ["title", "prompt"],
                 },
                 handler=start_job,
+            ),
+            ToolSpec(
+                name="set_task_rank",
+                description="设置任务的 rank：axis 为 importance（重要性）或 priority（优先级），value 0..5（0 清空）。",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "job_id": {"type": "string"},
+                        "axis": {"type": "string", "enum": ["importance", "priority"]},
+                        "value": {"type": "integer", "minimum": 0, "maximum": 5},
+                    },
+                    "required": ["job_id", "axis", "value"],
+                },
+                handler=set_task_rank,
+            ),
+            ToolSpec(
+                name="schedule_task",
+                description="把任务定时（pin/定时执行）；scheduled_at 为空或 null 则回到排队。",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "job_id": {"type": "string"},
+                        "scheduled_at": {"type": "string", "description": "UTC ISO 时间，例 2026-12-30T09:00:00+00:00；传 null/空清除"},
+                    },
+                    "required": ["job_id"],
+                },
+                handler=schedule_task,
             ),
             ToolSpec(
                 name="list_jobs",

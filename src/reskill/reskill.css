@@ -894,6 +894,154 @@
         text-decoration: underline;
     }
 
+    .rx-jobs-page {
+        --rx-job-row-font: 11.5px;
+        --rx-job-row-line: 18px;
+        --rx-job-rank-size: 9px;
+        padding-top: 6px;
+    }
+
+    .rx-jobs-toolbar {
+        position: sticky;
+        top: 6px;
+        z-index: 30;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        min-height: 26px;
+        margin-bottom: 4px;
+        padding: 2px 6px;
+        background: color-mix(in oklab, var(--bg) 92%, transparent);
+        border: 1px solid var(--border-color);
+        border-radius: 999px;
+        box-shadow: 0 4px 14px color-mix(in oklab, var(--fg) 12%, transparent);
+        backdrop-filter: blur(8px);
+    }
+
+    .rx-jobs-toolbar > .case {
+        flex: 0 0 auto;
+    }
+
+    .rx-toolbar-add.button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border: 1px solid var(--border-color);
+        border-radius: 999px;
+        background: transparent;
+        color: var(--muted-fg);
+        cursor: pointer;
+    }
+
+    .rx-toolbar-add.button:hover {
+        color: var(--fg);
+        background: var(--wash);
+    }
+
+    .rx-jobs-toolbar .rx-toolbar-picker {
+        height: 24px;
+        font-size: 11px;
+    }
+
+    .rx-task-row-main {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-wrap: nowrap;
+        min-width: 0;
+        width: 100%;
+        min-height: var(--rx-job-row-line);
+        font-size: var(--rx-job-row-font);
+        line-height: var(--rx-job-row-line);
+    }
+
+    .rx-task-row-main > .case:has(.rx-task-title) {
+        flex: 1 1 auto;
+        min-width: 6rem;
+    }
+
+    .rx-task-row-main .rx-task-title {
+        width: 100%;
+        min-width: 0;
+        padding: 0 4px;
+        line-height: var(--rx-job-row-line);
+    }
+
+    .rx-task-status,
+    .rx-task-scope-mark {
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 14px;
+        height: 14px;
+        align-self: center;
+        line-height: 1;
+    }
+
+    .rx-task-status { color: var(--muted-fg); }
+    .rx-task-status-running { color: var(--primary); }
+    .rx-task-status-done { color: oklch(0.72 0.17 145); }
+    .rx-task-status-failed { color: var(--error); }
+    .rx-task-status-scheduled { color: var(--primary); }
+    .rx-task-status-cancelled { color: var(--muted-fg); }
+    .rx-task-scope-mark { color: var(--muted-fg); }
+    .rx-task-scope-mark.rx-task-scope-team { color: var(--primary); }
+
+    .rx-task-ranks {
+        display: inline-flex;
+        align-items: center;
+        gap: 1px;
+        flex: 0 0 auto;
+        margin-left: auto;
+    }
+
+    .rx-task-rank-loom > .case {
+        display: inline-flex;
+    }
+
+    .rx-task-rank {
+        display: inline-flex;
+        align-items: center;
+        height: 16px;
+        font-size: var(--rx-job-rank-size);
+    }
+
+    .rx-task-rank .notch {
+        width: 1.55em;
+        height: 1.55em;
+    }
+
+    .rx-task-tags {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    .rx-task-tags .tag {
+        flex: 0 1 auto;
+        --tag-height: 16px;
+        --tag-inner: 12px;
+        --tag-font: 10px;
+        --tag-mark: 7px;
+    }
+
+    .rx-task-tags .tag-seg {
+        padding: 0 4px;
+    }
+
+    .rx-task-tree .tree-row {
+        padding-block: 0;
+        min-height: var(--rx-job-row-line);
+    }
+
     /* Right-side detail drawer: fixed over the page so opening it never changes the index's
        width, row wrapping or scroll offset. */
     .rx-task-drawer-host,

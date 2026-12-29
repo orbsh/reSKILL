@@ -237,14 +237,16 @@ class JobsExtensionCase(unittest.TestCase):
         frames = self.device.frames
         ids = [node_id for frame in frames for op in frame for node_id in all_ids(op.get("data"))]
         self.assertIn("jobs-page", ids)
-        self.assertIn("task-scope-user-u1", ids)
+        self.assertIn("jobs-toolbar", ids)
+        self.assertIn("jobs-tree", ids)
+        self.assertIn("job-add", ids)
         self.assertIn(f"job-open-{job.id}", ids)
         texts = "\n".join(
             text for frame in frames for op in frame for text in all_texts(op.get("data"))
         )
-        self.assertIn("任务树", texts)
+        self.assertNotIn("任务树", texts)
         self.assertIn("卡片标题", texts)
-        self.assertIn("个人任务", texts)
+        self.assertNotIn("个人任务", texts)
 
 
 if __name__ == "__main__":
