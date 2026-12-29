@@ -1018,22 +1018,6 @@
         font-size: var(--rx-job-rank-size);
     }
 
-    /* skiff rank-fuse metrics: a 13px mark with an 8px value centered inside it. Fluxen's
-       generic interval currently sets `.notch b` to 0.55em and surface ink; this local override
-       matches skiff until fluxen's picker typography lands (tracked in fluxen PLAN). */
-    .rx-task-rank .notch {
-        width: 13px;
-        height: 13px;
-    }
-
-    .rx-task-rank .notch b {
-        font-size: 8px;
-        font-weight: 700;
-        line-height: 1;
-        color: var(--bg);
-        text-shadow: 0 0 1px var(--tint), 0 0 2px var(--tint);
-    }
-
     .rx-task-tags {
         display: inline-flex;
         align-items: center;
@@ -1204,6 +1188,24 @@
 
     .rx-job-chat-watermark-plus .path {
         stroke-width: 2.6;
+    }
+
+    /* Resizable chat drawer: with a conversation open the drawer fills the viewport so the chat
+       window's bottom edge is fixed; dragging its top edge grows it upward, and the detail body
+       takes the remaining height and scrolls. Without a conversation the drawer stays content-sized. */
+    .rx-task-drawer:has(.rx-job-chat-window) {
+        bottom: 0;
+        height: 100vh;
+        max-height: 100vh;
+    }
+
+    .rx-task-drawer:has(.rx-job-chat-window) > .rx-task-drawer-body {
+        flex: 1 1 auto;
+        max-height: none;
+    }
+
+    .rx-task-drawer:has(.rx-job-chat-window) > .rx-job-chat-host {
+        margin-top: auto;
     }
 
     .rx-job-chat-window {

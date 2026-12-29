@@ -930,6 +930,7 @@ def conversation_window(ctx: Context, chat: Chat) -> Accrete:
         _composer_form(ctx, chat),
         id="chat-main",
         classes=["rx-chat-main", "rx-job-chat-window"],
+        resize={"edge": "top", "min": 120, "max": 520},
     )
 
 

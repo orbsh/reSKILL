@@ -471,6 +471,53 @@ def main() -> int:
                         str(chat_geom),
                     )
                 )
+                resize_before = cdp.eval(
+                    "(() => { const w = document.querySelector('.rx-job-chat-window');"
+                    " const g = w?.querySelector(':scope > .frame-resize-handle.edge-top');"
+                    " if (!w || !g) return null;"
+                    " const wr = w.getBoundingClientRect(), gr = g.getBoundingClientRect();"
+                    " return {h: wr.height, top: wr.top, bottom: wr.bottom,"
+                    " x: gr.left + gr.width / 2, y: gr.top + gr.height / 2}; })()"
+                )
+                if resize_before:
+                    x, y = float(resize_before["x"]), float(resize_before["y"])
+                    cdp.call(
+                        "Input.dispatchMouseEvent", type="mousePressed", x=x, y=y,
+                        button="left", buttons=1, clickCount=1,
+                    )
+                    for i in range(1, 5):
+                        cdp.call(
+                            "Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y - 17.5 * i,
+                            button="left", buttons=1,
+                        )
+                        time.sleep(0.03)
+                    cdp.call(
+                        "Input.dispatchMouseEvent", type="mouseReleased", x=x, y=y - 70,
+                        button="left", buttons=0, clickCount=1,
+                    )
+                    time.sleep(0.15)
+                resize_after = cdp.eval(
+                    "(() => { const w = document.querySelector('.rx-job-chat-window');"
+                    " const g = w?.querySelector(':scope > .frame-resize-handle.edge-top');"
+                    " if (!w || !g) return null;"
+                    " const wr = w.getBoundingClientRect(), gr = g.getBoundingClientRect();"
+                    " return {h: wr.height, top: wr.top, bottom: wr.bottom,"
+                    " handleTop: gr.top, style: w.style.height}; })()"
+                ) or {}
+                resize_ok = (
+                    resize_before is not None
+                    and int(resize_after.get("h", 0)) >= int(resize_before["h"]) + 60
+                    and abs(float(resize_after.get("bottom", 0)) - float(resize_before["bottom"])) <= 2
+                    and float(resize_after.get("top", 9999)) <= float(resize_before["top"]) - 60
+                    and abs(float(resize_after.get("handleTop", 0)) - float(resize_after.get("top", -99))) <= 1
+                )
+                checks.append(
+                    (
+                        "dragging the conversation top edge grows it upward with its bottom fixed",
+                        bool(resize_ok),
+                        f"before={resize_before} after={resize_after}",
+                    )
+                )
                 if chat_open:
                     cdp.eval(
                         "(() => { const c = document.querySelector('.rx-job-chat-window #composer-row textarea');"
