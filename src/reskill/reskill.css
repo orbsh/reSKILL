@@ -960,15 +960,21 @@
     }
 
     .rx-task-row-main > .case:has(.rx-task-title) {
-        flex: 1 1 auto;
-        min-width: 6rem;
+        flex: 0 1 auto;
+        min-width: 0;
+        max-width: 55%;
     }
 
     .rx-task-row-main .rx-task-title {
-        width: 100%;
+        display: block;
+        width: auto;
+        max-width: 100%;
         min-width: 0;
         padding: 0 4px;
         line-height: var(--rx-job-row-line);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .rx-task-status,
@@ -994,10 +1000,11 @@
 
     .rx-task-ranks {
         display: inline-flex;
+        flex-direction: row;
         align-items: center;
         gap: 1px;
         flex: 0 0 auto;
-        margin-left: auto;
+        margin-left: 2px;
     }
 
     .rx-task-rank-loom > .case {

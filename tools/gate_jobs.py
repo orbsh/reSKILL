@@ -138,6 +138,25 @@ def main() -> int:
                         str(ranks),
                     )
                 )
+                rank_geom = cdp.eval(
+                    "(() => { const row = document.querySelector('.rx-task-row-main');"
+                    " if (!row) return null;"
+                    " const t = row.querySelector('.rx-task-title').getBoundingClientRect();"
+                    " const r = row.querySelector('.rx-task-ranks');"
+                    " if (!r) return null;"
+                    " const b = r.getBoundingClientRect();"
+                    " return {gap: Math.round(b.left - t.right), dir: getComputedStyle(r).flexDirection,"
+                    " sameLine: Math.abs((b.top + b.bottom) / 2 - (t.top + t.bottom) / 2) < 3}; })()"
+                ) or {}
+                checks.append(
+                    (
+                        "rank fuses sit immediately after the title on the same line",
+                        0 <= int(rank_geom.get("gap", 99)) <= 14
+                        and rank_geom.get("dir") == "row"
+                        and bool(rank_geom.get("sameLine")),
+                        str(rank_geom),
+                    )
+                )
 
                 tag_state = cdp.eval(
                     """(() => {
