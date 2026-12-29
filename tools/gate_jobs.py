@@ -299,6 +299,23 @@ def main() -> int:
                         str(drawer.get("position")),
                     )
                 )
+                head_geom = cdp.eval(
+                    "(() => { const d = document.querySelector('.rx-task-drawer');"
+                    " const h = d?.querySelector(':scope > .rx-task-drawer-head');"
+                    " return {head: h ? Math.round(h.getBoundingClientRect().height) : null,"
+                    " body: !!d?.querySelector(':scope > .rx-task-drawer-body'),"
+                    " scrim: !!document.querySelector('.rx-task-drawer-scrim')}; })()"
+                ) or {}
+                checks.append(
+                    (
+                        "drawer sections are content-sized with a body scroller and outside scrim",
+                        head_geom.get("head") is not None
+                        and int(head_geom.get("head", 999)) < 80
+                        and bool(head_geom.get("body"))
+                        and bool(head_geom.get("scrim")),
+                        str(head_geom),
+                    )
+                )
                 after = cdp.eval(
                     "(() => { const b = [...document.querySelectorAll('button')]"
                     ".find(x => x.textContent.trim() === '团队根任务');"
@@ -317,6 +334,21 @@ def main() -> int:
                     cdp.click_js("document.querySelector('.rx-task-drawer-close')")
                 closed = wait_for(lambda: cdp.eval("!document.querySelector('.rx-task-drawer')") is True)
                 checks.append(("the drawer closes without redrawing the index", bool(closed), ""))
+                cdp.click_js(
+                    "[...document.querySelectorAll('button')]"
+                    ".find(x => x.textContent.trim() === '团队根任务')"
+                )
+                wait_for(
+                    lambda: cdp.eval(
+                        "(() => { const d = document.querySelector('.rx-task-drawer');"
+                        " return !!d && Math.abs(d.getBoundingClientRect().right - innerWidth) <= 1; })()"
+                    )
+                    is True
+                )
+                time.sleep(0.25)
+                cdp.click_js("document.querySelector('.rx-task-drawer-scrim')")
+                outside_closed = wait_for(lambda: cdp.eval("!document.querySelector('.rx-task-drawer')") is True)
+                checks.append(("clicking outside the drawer closes it", bool(outside_closed), ""))
 
                 # + opens the new-task drawer with the title/prompt form
                 cdp.click_js("document.querySelector('#job-add button')")
@@ -402,6 +434,32 @@ def main() -> int:
                     is True
                 )
                 checks.append(("打开对话 sends a stream window inside the drawer without navigating", bool(chat_open), ""))
+                chat_geom = cdp.eval(
+                    "(() => { const d = document.querySelector('.rx-task-drawer');"
+                    " const b = d?.querySelector(':scope > .rx-task-drawer-body');"
+                    " const host = d?.querySelector(':scope > .rx-job-chat-host');"
+                    " const w = d?.querySelector('.rx-job-chat-window');"
+                    " if (!d || !b || !host || !w) return null;"
+                    " const dr = d.getBoundingClientRect(), br = b.getBoundingClientRect(),"
+                    " hr = host.getBoundingClientRect(), wr = w.getBoundingClientRect();"
+                    " return {drawerH: Math.round(dr.height), bodyH: Math.round(br.height),"
+                    " hostH: Math.round(hr.height), winH: Math.round(wr.height),"
+                    " winBottom: Math.round(wr.bottom), drawerBottom: Math.round(dr.bottom),"
+                    " bodyScroll: b.scrollHeight <= b.clientHeight + 1 || getComputedStyle(b).overflowY === 'auto',"
+                    " composer: !!w.querySelector('#composer-row textarea')}; })()"
+                ) or {}
+                checks.append(
+                    (
+                        "the opened conversation fills the drawer below a compact detail body",
+                        chat_geom.get("winH") is not None
+                        and int(chat_geom.get("winH", 0)) >= 200
+                        and int(chat_geom.get("hostH", 0)) >= 240
+                        and int(chat_geom.get("winBottom", 9999)) <= int(chat_geom.get("drawerBottom", 0)) + 1
+                        and int(chat_geom.get("bodyH", 9999)) < int(chat_geom.get("drawerH", 0)) // 2
+                        and bool(chat_geom.get("composer")),
+                        str(chat_geom),
+                    )
+                )
                 if chat_open:
                     cdp.eval(
                         "(() => { const c = document.querySelector('.rx-job-chat-window #composer-row textarea');"

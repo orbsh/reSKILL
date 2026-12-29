@@ -59,11 +59,11 @@ def _scope_mark(job: Job) -> Accrete:
     return icon(name, ["rx-task-scope-mark", f"rx-task-scope-{job.scope_kind}"])
 
 
-def job_detail(job: Job) -> Accrete:
+def job_detail(job: Job, *, show_title: bool = True) -> Accrete:
     """The task's detail content, shared by the delivery row and the activity hover panel."""
     summary = job.result if job.status == "done" else (job.last_error or "")
     return h.frame(
-        h.text(job.title, classes=["rx-job-title"]),
+        *([h.text(job.title, classes=["rx-job-title"])] if show_title else []),
         h.text(
             f"{job.id} · {job.scope_kind}:{job.scope_id or '-'} · {job.status} · "
             f"尝试 {job.attempts}/{job.max_attempts} · rev {job.revision} · "
@@ -143,14 +143,25 @@ def build_page(
                 return ensure_task_channel(job)
             return job
 
-        def set_drawer(node: Any) -> None:
+        def _payload(node: Any) -> Any:
             named = ctx.name_landings(node, path="layout")
-            payload = (
+            return (
                 named.model_dump(mode="json", by_alias=True, exclude_none=True)
                 if hasattr(named, "model_dump")
                 else named
             )
-            ctx.slot(DRAWER_SLOT).set(payload)
+
+        def set_drawer(node: Any) -> None:
+            """Place a drawer under a transparent scrim; a click outside closes the drawer."""
+            scrim = h.loom(
+                h.button(children=[], classes=["rx-task-drawer-scrim"]),
+                sink=lambda _value: drawer_close(),
+                submit=["button"],
+                id="task-drawer-scrim",
+            )
+            ctx.slot(DRAWER_SLOT).set(
+                _payload(h.frame(scrim, node, classes=["rx-task-drawer-shell"]))
+            )
 
         def reset_chat() -> None:
             import reskill.chat as chat_module
@@ -166,7 +177,9 @@ def build_page(
         def drawer_close() -> None:
             reset_chat()
             ctx.data.pop("jobs_drawer_job", None)
-            set_drawer(h.frame(id="task-drawer-empty", classes=["rx-task-drawer-empty"]))
+            ctx.slot(DRAWER_SLOT).set(
+                _payload(h.frame(id="task-drawer-empty", classes=["rx-task-drawer-empty"]))
+            )
 
         def open_chat(job: Job) -> None:
             """Open an embedded conversation for this task channel inside the detail drawer."""
@@ -318,14 +331,8 @@ def build_page(
                 submit=["button"],
                 id="task-drawer-close",
             )
-            parts: list[Accrete] = [
-                h.frame(
-                    h.text(job.title, classes=["rx-task-drawer-title"]),
-                    close,
-                    horizontal=True,
-                    classes=["rx-task-drawer-head"],
-                ),
-                job_detail(job),
+            body_parts: list[Accrete] = [
+                job_detail(job, show_title=False),
                 *(
                     [
                         h.text(
@@ -342,13 +349,12 @@ def build_page(
                     if actions
                     else []
                 ),
-                h.frame(source=ctx.slot(CHAT_SLOT), id="task-chat-host", classes=["rx-job-chat-host"]),
                 *_tag_forest_node(store, job.scope_kind, job.scope_id or user),
             ]
             if job.scope_kind == "team":
                 policy = store.get_policy(job.scope_id or "")
                 if policy is not None:
-                    parts.append(
+                    body_parts.append(
                         h.frame(
                             h.text("任务分类策略", variant="heading-3"),
                             h.text(policy.body, variant="muted", classes=["text-sm"]),
@@ -356,7 +362,14 @@ def build_page(
                         )
                     )
             panel = h.frame(
-                *parts,
+                h.frame(
+                    h.text(job.title, classes=["rx-task-drawer-title"]),
+                    close,
+                    horizontal=True,
+                    classes=["rx-task-drawer-head"],
+                ),
+                h.frame(*body_parts, classes=["rx-task-drawer-body"]),
+                h.frame(source=ctx.slot(CHAT_SLOT), id="task-chat-host", classes=["rx-job-chat-host"]),
                 classes=["rx-task-drawer", f"rx-task-{job.status}", id_color(f"job:{job.id}")],
                 id="task-detail-panel",
             )

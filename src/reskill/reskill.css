@@ -1063,8 +1063,23 @@
     /* Right-side detail drawer: fixed over the page so opening it never changes the index's
        width, row wrapping or scroll offset. */
     .rx-task-drawer-host,
-    .rx-task-drawer-empty {
+    .rx-task-drawer-empty,
+    .rx-task-drawer-shell {
         display: contents;
+    }
+
+    .rx-task-drawer-scrim.button {
+        position: fixed;
+        inset: 0;
+        z-index: 59;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        cursor: default;
     }
 
     .rx-task-drawer {
@@ -1076,19 +1091,42 @@
         display: flex;
         flex-direction: column;
         gap: 8px;
-        width: min(440px, 92vw);
-        padding: 12px;
-        overflow-y: auto;
+        width: min(500px, 94vw);
+        padding: 14px;
+        overflow: hidden;
         background: var(--bg);
         border-left: 1px solid var(--border-color);
         box-shadow: -8px 0 24px color-mix(in oklab, var(--fg) 18%, transparent);
         animation: rx-task-drawer-in 180ms ease-out;
     }
 
+    /* Fluxen frames carry `.flex` (flex: 1 0 auto); in the drawer column every direct child is
+       content-sized, with only the body scrolling and an opened conversation taking the rest. */
+    .rx-task-drawer > * {
+        flex: 0 0 auto;
+        min-height: 0;
+    }
+
     .rx-task-drawer-head {
         align-items: center;
         justify-content: space-between;
         gap: 8px;
+        min-height: 26px;
+    }
+
+    .rx-task-drawer-body {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        padding-right: 2px;
+    }
+
+    .rx-task-drawer:has(.rx-job-chat-window) .rx-task-drawer-body {
+        flex: 0 1 auto;
+        max-height: 36%;
     }
 
     .rx-task-drawer-title {
@@ -1110,15 +1148,23 @@
         display: flex;
         flex-direction: column;
         min-height: 0;
+        flex: 0 0 auto;
     }
 
-    .rx-job-chat-host:empty {
+    .rx-job-chat-host:empty,
+    .rx-job-chat-host:has(> .rx-job-chat-empty) {
         display: none;
     }
 
+    .rx-task-drawer:has(.rx-job-chat-window) .rx-job-chat-host {
+        flex: 1 1 auto;
+        min-height: 240px;
+    }
+
     .rx-job-chat-window {
-        height: min(360px, 46vh);
-        min-height: 220px;
+        flex: 1 1 auto;
+        height: auto;
+        min-height: 240px;
         border: 1px solid var(--border-color);
         border-radius: var(--round);
         overflow: hidden;
@@ -1126,11 +1172,31 @@
     }
 
     .rx-job-chat-window > #messages {
+        position: relative;
         padding: 10px 10px 68px;
+    }
+
+    .rx-job-chat-window > #messages:not(:has([data-selector]))::after {
+        content: "还没有消息，输入一句话开始任务对话";
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 12px;
+        color: var(--muted-fg);
+        font-size: 12px;
+        text-align: center;
+        pointer-events: none;
     }
 
     .rx-job-chat-window > #composer-row {
         padding: 0 8px 8px;
+    }
+
+    /* Once the conversation is open its button does not compete with the stream. */
+    .rx-task-drawer:has(.rx-job-chat-window) .rx-job-actions .rx-job-channel-open {
+        display: none;
     }
 
     @keyframes rx-task-drawer-in {
@@ -1155,6 +1221,11 @@
         overflow: hidden;
     }
 
+    .rx-job-detail > .text {
+        overflow-wrap: anywhere;
+        word-break: break-word;
+    }
+
     .rx-job-actions {
         display: flex;
         flex-direction: row;
@@ -1168,6 +1239,20 @@
     .rx-job-actions > * {
         flex: 0 0 auto;
         align-self: center;
+    }
+
+    .rx-job-actions .rx-job-channel-open.button {
+        padding: 4px 10px;
+        border: 1px solid color-mix(in oklab, var(--primary) 35%, var(--border-color));
+        border-radius: 999px;
+        background: color-mix(in oklab, var(--primary) 12%, var(--bg));
+        color: var(--primary);
+        font-size: 12px;
+        line-height: 18px;
+    }
+
+    .rx-job-actions .rx-job-channel-open.button:hover {
+        background: color-mix(in oklab, var(--primary) 20%, var(--bg));
     }
 
     /* Deterministic activity/id colours: 24 Morandi-scale OKLCH hue slots (ADR 0013). The helper
