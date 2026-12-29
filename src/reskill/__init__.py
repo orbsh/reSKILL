@@ -1,3 +1,3 @@
 """reSKILL: an agent application hosted by reflux."""
 
-__version__ = "0.3.2"
+__version__ = "0.3.3"
