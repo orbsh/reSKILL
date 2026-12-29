@@ -897,7 +897,7 @@
     .rx-jobs-page {
         --rx-job-row-font: 11.5px;
         --rx-job-row-line: 18px;
-        --rx-job-rank-size: 9px;
+        --rx-job-rank-size: 13px;
         padding-top: 6px;
     }
 
@@ -1014,13 +1014,24 @@
     .rx-task-rank {
         display: inline-flex;
         align-items: center;
-        height: 16px;
+        height: 14px;
         font-size: var(--rx-job-rank-size);
     }
 
+    /* skiff rank-fuse metrics: a 13px mark with an 8px value centered inside it. Fluxen's
+       generic interval currently sets `.notch b` to 0.55em and surface ink; this local override
+       matches skiff until fluxen's picker typography lands (tracked in fluxen PLAN). */
     .rx-task-rank .notch {
-        width: 1.55em;
-        height: 1.55em;
+        width: 13px;
+        height: 13px;
+    }
+
+    .rx-task-rank .notch b {
+        font-size: 8px;
+        font-weight: 700;
+        line-height: 1;
+        color: var(--bg);
+        text-shadow: 0 0 1px var(--tint), 0 0 2px var(--tint);
     }
 
     .rx-task-tags {

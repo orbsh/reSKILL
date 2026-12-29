@@ -66,7 +66,12 @@ def main() -> int:
             seeded.ensure_team("team-a", "Team A")
             seeded.add_team_member("team-a", "local-user")
             parent = seeded.enqueue("团队根任务", "团队指令", owner="local-user", scope_kind="team", scope_id="team-a")
-            seeded.enqueue("团队子任务", "子指令", owner="local-user", scope_kind="team", scope_id="team-a", parent_id=parent.id)
+            team_child = seeded.enqueue("团队子任务", "子指令", owner="local-user", scope_kind="team", scope_id="team-a", parent_id=parent.id)
+            seeded.enqueue("团队孙任务", "孙指令", owner="local-user", scope_kind="team", scope_id="team-a", parent_id=team_child.id)
+            personal_root = seeded.enqueue("个人根任务", "个人指令", owner="local-user")
+            seeded.enqueue("个人子任务 A", "子指令 A", owner="local-user", parent_id=personal_root.id)
+            personal_child = seeded.enqueue("个人子任务 B", "子指令 B", owner="local-user", parent_id=personal_root.id)
+            seeded.enqueue("个人孙任务", "孙指令", owner="local-user", parent_id=personal_child.id)
             tree = seeded.tag_tree_create("team", "team-a", "状态")
             root_tag = seeded.tag_node_add(tree.id, "待办")
             seeded.tag_node_add(tree.id, "进行中", root_tag.id)
@@ -88,7 +93,9 @@ def main() -> int:
                     (
                         "seeded personal and team tasks show in the tree",
                         "已完成任务" in text and "失败任务" in text
-                        and "团队根任务" in text and "团队子任务" in text,
+                        and "团队根任务" in text and "团队子任务" in text
+                        and "个人根任务" in text and "个人子任务 A" in text
+                        and "个人孙任务" in text and "团队孙任务" in text,
                         "",
                     )
                 )
@@ -120,6 +127,29 @@ def main() -> int:
                         and (cdp.eval("document.querySelectorAll('.rx-task-scope-user').length") or 0) >= 2
                         and (cdp.eval("document.querySelectorAll('.rx-task-scope-team').length") or 0) >= 2,
                         "",
+                    )
+                )
+                tree_state = cdp.eval(
+                    """(() => {
+                        const rows = [...document.querySelectorAll('#jobs-tree .tree-row')];
+                        const widths = rows.map(r => {
+                            const i = r.querySelector('.tree-indent');
+                            return i ? Math.round(i.getBoundingClientRect().width) : null;
+                        });
+                        const guides = document.querySelectorAll('#jobs-tree .tree-indent.tree-guides').length;
+                        const rowHeights = [...new Set(rows.map(r => Math.round(r.getBoundingClientRect().height)))];
+                        return {count: rows.length, widths, guides, rowHeights};
+                    })()"""
+                ) or {}
+                depths = sorted({w for w in tree_state.get("widths", []) if w is not None})
+                checks.append(
+                    (
+                        "tree rows nest with indentation guides for subtasks",
+                        int(tree_state.get("count", 0)) >= 8
+                        and len(depths) >= 3
+                        and int(depths[-1]) >= int(depths[0]) + 32
+                        and int(tree_state.get("guides", 0)) >= 4,
+                        str(tree_state),
                     )
                 )
 
@@ -155,6 +185,30 @@ def main() -> int:
                         and rank_geom.get("dir") == "row"
                         and bool(rank_geom.get("sameLine")),
                         str(rank_geom),
+                    )
+                )
+                rank_metrics = cdp.eval(
+                    """(() => {
+                        const rank = document.querySelector('.rx-task-rank-importance');
+                        const svg = rank && rank.querySelector('svg');
+                        const b = rank && rank.querySelector('.notch b');
+                        if (!svg || !b) return null;
+                        const r = svg.getBoundingClientRect();
+                        const cs = getComputedStyle(b);
+                        return {w: Math.round(r.width), h: Math.round(r.height),
+                                fontSize: cs.fontSize, fontWeight: cs.fontWeight,
+                                starPath: (svg.querySelector('path')?.getAttribute('d') || '').slice(0, 24),
+                                starColor: getComputedStyle(rank.querySelector('.notch')).color,
+                                flameColor: getComputedStyle(document.querySelector('.rx-task-rank-priority .notch')).color};
+                    })()"""
+                ) or {}
+                checks.append(
+                    (
+                        "rank marks use skiff's 13px glyph and 8px value",
+                        rank_metrics.get("w") == 13 and rank_metrics.get("h") == 13
+                        and rank_metrics.get("fontSize") == "8px"
+                        and str(rank_metrics.get("starPath", "")).startswith("M11.525 2.295"),
+                        str(rank_metrics),
                     )
                 )
 
