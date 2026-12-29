@@ -100,7 +100,7 @@ def register(api) -> None:
     api.page(PAGE, title="任务看板", auth=True)(page)
 
     def _nav_jobs(scope: Any, props: dict[str, Any]) -> Any:
-        return h.link("任务", href=PAGE, id="nav-jobs", classes="is-hover-wash")
+        return h.link("看板", href=PAGE, id="nav-jobs", classes="is-hover-wash")
 
     api.region("nav", key="jobs")(_nav_jobs)
 
