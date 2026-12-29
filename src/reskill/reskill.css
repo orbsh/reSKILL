@@ -916,13 +916,12 @@
     .rx-activity-root {
         position: relative;
         display: flex;
-        flex: 0 0 auto;
+        flex: 1 1 auto;
         align-items: flex-start;
         justify-content: center;
-        width: calc(8 * 24px + 7 * 4px);
-        margin-inline: auto;
         min-width: 0;
         max-width: 100%;
+        padding-inline: calc(var(--pad) * 2);
     }
 
     .rx-activity-root:not(:has(.rx-activity-item)) {
