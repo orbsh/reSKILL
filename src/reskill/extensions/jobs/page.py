@@ -109,6 +109,36 @@ def _tag_forest_node(store: SQLiteJobStore, scope_kind: str, scope_id: str) -> l
     return blocks
 
 
+_CHAT_GROUP_PATHS = [
+    "M10 7h44a7 7 0 0 1 7 7v21a7 7 0 0 1-7 7H32L18 54V42H10a7 7 0 0 1-7-7V14a7 7 0 0 1 7-7z",
+    "M19 21a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z",
+    "M32 18a6 6 0 1 0 0 12 6 6 0 0 0 0-12z",
+    "M45 21a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z",
+    "M9 38c1.2-5 5-7.8 10-7.8s8.8 2.8 10 7.8",
+    "M23 38c1.2-5 5-7.8 9-7.8s7.8 2.8 9 7.8",
+    "M37 38c1.2-5 5-7.8 8-7.8s6.8 2.8 8 7.8",
+]
+
+
+def _chat_watermark() -> Accrete:
+    return h.frame(
+        h.svg(
+            *[h.path(d) for d in _CHAT_GROUP_PATHS],
+            classes=["rx-icon", "rx-job-chat-watermark-group"],
+            width="64px",
+            height="64px",
+        ),
+        h.svg(
+            h.path("M22 4v36M4 22h36"),
+            classes=["rx-icon", "rx-job-chat-watermark-plus"],
+            width="44px",
+            height="44px",
+        ),
+        horizontal=True,
+        classes=["rx-job-chat-watermark"],
+    )
+
+
 def _value_slot(job_id: str, tree_id: str) -> str:
     return f"jobs.tag.value.{job_id}.{tree_id}"
 
@@ -163,14 +193,23 @@ def build_page(
                 _payload(h.frame(scrim, node, classes=["rx-task-drawer-shell"]))
             )
 
-        def reset_chat() -> None:
+        def reset_chat(job: Job | None = None) -> None:
             import reskill.chat as chat_module
 
             chat_module.discard_embedded(ctx)
             try:
-                ctx.slot(CHAT_SLOT).set(
-                    h.frame(id="task-chat-empty", classes=["rx-job-chat-empty"])
-                )
+                if job is not None:
+                    placeholder = h.loom(
+                        h.button(children=[_chat_watermark()], classes=["rx-job-chat-placeholder"]),
+                        sink=lambda _value, target=job: open_chat(target),
+                        submit=["button"],
+                        id=f"job-chat-placeholder-{job.id}",
+                    )
+                    ctx.slot(CHAT_SLOT).set(_payload(placeholder))
+                else:
+                    ctx.slot(CHAT_SLOT).set(
+                        _payload(h.frame(id="task-chat-empty", classes=["rx-job-chat-empty"]))
+                    )
             except Exception:
                 pass
 
@@ -259,21 +298,12 @@ def build_page(
 
         def show_detail(job: Job) -> None:
             if ctx.data.get("jobs_drawer_job") != job.id:
-                reset_chat()
+                reset_chat(job)
                 ctx.data["jobs_drawer_job"] = job.id
             tags = store.task_tags(job.id)
             actions: list[Accrete] = []
 
             if job.channel_id:
-                actions.append(
-                    h.loom(
-                        h.button("打开对话", classes=["rx-job-channel-open"]),
-                        sink=lambda _value, target=job: open_chat(target),
-                        submit=["button"],
-                        id=f"job-channel-{job.id}",
-                    )
-                )
-
                 def invite(_value: Any, job_id: str = job.id) -> None:
                     data = _value if isinstance(_value, dict) else {}
                     member = str(data.get("member") or "").strip()

@@ -400,18 +400,27 @@ def main() -> int:
                     )
                     is True
                 )
-                open_button = cdp.eval(
-                    "(() => { const b = [...document.querySelectorAll('.rx-task-drawer button')]"
-                    ".find(x => x.textContent.trim() === '打开对话'); return b ? b.textContent.trim() : null; })()"
-                )
+                placeholder = cdp.eval(
+                    "(() => { const p = document.querySelector('.rx-job-chat-placeholder');"
+                    " if (!p) return null; const cs = getComputedStyle(p);"
+                    " const wm = p.querySelector('.rx-job-chat-watermark');"
+                    " return {border: cs.borderTopStyle,"
+                    " group: !!p.querySelector('.rx-job-chat-watermark-group'),"
+                    " plus: !!p.querySelector('.rx-job-chat-watermark-plus'),"
+                    " opacity: wm ? getComputedStyle(wm).opacity : null}; })()"
+                ) or {}
                 checks.append(
                     (
-                        "task detail starts without a conversation and offers 打开对话",
-                        bool(detail_open) and bool(open_button),
-                        f"button={open_button}",
+                        "task detail starts with a dashed watermark chat placeholder",
+                        bool(detail_open)
+                        and placeholder.get("border") == "dashed"
+                        and bool(placeholder.get("group"))
+                        and bool(placeholder.get("plus"))
+                        and float(placeholder.get("opacity") or 1) <= 0.2,
+                        str(placeholder),
                     )
                 )
-                if open_button:
+                if placeholder:
                     wait_for(
                         lambda: cdp.eval(
                             "(() => { const d = document.querySelector('.rx-task-drawer');"
@@ -420,10 +429,7 @@ def main() -> int:
                         is True
                     )
                     time.sleep(0.25)
-                    cdp.click_js(
-                        "[...document.querySelectorAll('.rx-task-drawer button')]"
-                        ".find(x => x.textContent.trim() === '打开对话')"
-                    )
+                    cdp.click_js("document.querySelector('.rx-job-chat-placeholder')")
                 chat_open = wait_for(
                     lambda: cdp.eval(
                         "!!document.querySelector('.rx-task-drawer .rx-job-chat-window')"
@@ -433,7 +439,7 @@ def main() -> int:
                     )
                     is True
                 )
-                checks.append(("打开对话 sends a stream window inside the drawer without navigating", bool(chat_open), ""))
+                checks.append(("the placeholder opens the stream window inside the drawer without navigating", bool(chat_open), ""))
                 chat_geom = cdp.eval(
                     "(() => { const d = document.querySelector('.rx-task-drawer');"
                     " const b = d?.querySelector(':scope > .rx-task-drawer-body');"
@@ -445,6 +451,8 @@ def main() -> int:
                     " return {drawerH: Math.round(dr.height), bodyH: Math.round(br.height),"
                     " hostH: Math.round(hr.height), winH: Math.round(wr.height),"
                     " winBottom: Math.round(wr.bottom), drawerBottom: Math.round(dr.bottom),"
+                    " border: getComputedStyle(w).borderTopStyle,"
+                    " placeholder: !!d.querySelector('.rx-job-chat-placeholder'),"
                     " bodyScroll: b.scrollHeight <= b.clientHeight + 1 || getComputedStyle(b).overflowY === 'auto',"
                     " composer: !!w.querySelector('#composer-row textarea')}; })()"
                 ) or {}
@@ -456,6 +464,8 @@ def main() -> int:
                         and int(chat_geom.get("hostH", 0)) >= 240
                         and int(chat_geom.get("winBottom", 9999)) <= int(chat_geom.get("drawerBottom", 0)) + 1
                         and int(chat_geom.get("bodyH", 9999)) < int(chat_geom.get("drawerH", 0)) // 2
+                        and chat_geom.get("border") == "solid"
+                        and not bool(chat_geom.get("placeholder"))
                         and bool(chat_geom.get("composer")),
                         str(chat_geom),
                     )
@@ -501,10 +511,7 @@ def main() -> int:
                         is True
                     )
                     time.sleep(0.25)
-                    cdp.click_js(
-                        "[...document.querySelectorAll('.rx-task-drawer button')]"
-                        ".find(x => x.textContent.trim() === '打开对话')"
-                    )
+                    cdp.click_js("document.querySelector('.rx-job-chat-placeholder')")
                 history = wait_for(
                     lambda: "任务里说一句" in (
                         cdp.eval(
