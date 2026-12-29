@@ -51,7 +51,7 @@ reflux 只接管第 2、3 件中的页面与连接部分。第 1 件的 API 面�
 | 设置 | `reskill/extensions/settings/`（内置） | core.css 令牌的页面选项编辑器；节流持久化 |
 | Rank | `reskill/extensions/rank/`（内置） | 已存 assistant 消息的反馈：footer island 含投票切换与评论编辑；可插拔 `RankStore`（`rank.store`；SQLite 兜底）+ `ChannelMessage.meta` 快路径 |
 | Suggest | `reskill/extensions/suggest/`（内置） | 模型生成的 0–3 条下一步候选回复，作为输入框字段框上方的 picker（fluxen ADR 0107 的 Tab/Enter/点击；框内前缀留给上传/引用）；连接内临时内存，无 store |
-| Jobs | `reskill/extensions/jobs/`（内置） | 后台任务：持久 SQLite store、asyncio runner、`start_job`/`list_jobs`/`cancel_job` LLM 工具、按状态分列的 `/jobs` 看板 |
+| Jobs | `reskill/extensions/jobs/`（内置） | 任务与团队板：带显式 user/team scope 的 SQLite store、任务树、团队记忆 revision、按范围隔离的标签森林、任务频道及 `@agent` 门控、`start_job`/`list_jobs`/`cancel_job` 加上 `team_memory_*`/`update_task` 工具，以及 `/jobs` 任务树页面（ADR 0015） |
 | Skill author | `reskill/extensions/skill_author/`（内置） | 用户生成的说明型个人技能；文件或 SQLite `UserSkillStore`、provider 内的 `personal/<name>` 覆盖层、`create_skill`/`patch_skill`/`delete_skill` 工具 |
 | Chat | `reskill/extensions/chat/`（内置） | 会话页面、island、agent 事件到槽的适配 |
 | Skills | `reskill/extensions/skills` + `reskill/skills/` | 格式检测、加载、执行、提示词与工具；扁平 provider |

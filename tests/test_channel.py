@@ -151,13 +151,13 @@ class TestPostgresChannelStore(unittest.TestCase):
         calls: list[str] = []
 
         def handler(sql: str, params: tuple) -> list[dict] | None:
-            if "FROM channels c WHERE c.user_id" in sql:
+            if "SELECT c.id, c.title, c.kind" in sql:
                 return [
-                    {"id": "c1", "title": "有消息", "has_messages": True},
-                    {"id": "c2", "title": "", "has_messages": False},
+                    {"id": "c1", "title": "有消息", "kind": "chat", "task_id": None, "has_messages": True},
+                    {"id": "c2", "title": "", "kind": "chat", "task_id": None, "has_messages": False},
                 ]
-            if "ORDER BY id DESC LIMIT" in sql:
-                return [{"id": 1, "role": "user", "content": "hello", "views": ""}]
+            if "ORDER BY m.id DESC LIMIT" in sql:
+                return [{"id": 1, "user_id": "u1", "role": "user", "content": "hello", "views": ""}]
             if "INSERT INTO channel_messages" in sql:
                 return [{"id": "c1"}]
             return None
@@ -229,23 +229,23 @@ class TestPostgresChannelStore(unittest.TestCase):
         )
         self.assertEqual(len(fake_pg.connections), 1, "reads reuse the warm connection")
         self.assertEqual(
-            sum("FROM channels c WHERE c.user_id" in sql for sql in calls),
+            sum("SELECT c.id, c.title, c.kind" in sql for sql in calls),
             1,
             "the sidebar reads one batch snapshot from cache",
         )
 
         self.assertEqual(len(store.messages("c1", "u1", 5)), 1)
         self.assertEqual(len(store.messages("c1", "u1", 5)), 1)
-        self.assertEqual(sum("ORDER BY id DESC LIMIT" in sql for sql in calls), 1)
+        self.assertEqual(sum("ORDER BY m.id DESC LIMIT" in sql for sql in calls), 1)
         store.append("c1", "u1", "user", "next")
         self.assertEqual(len(store.list("u1")), 2)
         self.assertEqual(
-            sum("FROM channels c WHERE c.user_id" in sql for sql in calls),
+            sum("SELECT c.id, c.title, c.kind" in sql for sql in calls),
             2,
             "a write invalidates the sidebar snapshot",
         )
         store.messages("c1", "u1", 5)
-        self.assertEqual(sum("ORDER BY id DESC LIMIT" in sql for sql in calls), 2)
+        self.assertEqual(sum("ORDER BY m.id DESC LIMIT" in sql for sql in calls), 2)
         store.close()
         self.assertTrue(fake_pg.connections[0].closed)
 

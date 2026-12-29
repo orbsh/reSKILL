@@ -13,6 +13,7 @@ import asyncio
 import hashlib
 import inspect
 import json
+import re
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -921,12 +922,39 @@ def _fire_turn_done(ctx: Context, chat: Chat, ref: MessageRef) -> None:
             )
 
 
+AGENT_MENTION = re.compile(r"(?<![\w@])@agent\b", re.IGNORECASE)
+
+
+def mentions_agent(text: str) -> bool:
+    """Whether a message explicitly addresses the task-channel agent."""
+    return bool(AGENT_MENTION.search(text or ""))
+
+
+def _is_task_channel(channel_id: str) -> bool:
+    store = settings.channel_store
+    kind = getattr(store, "channel_kind", None) if store is not None else None
+    if not callable(kind):
+        return False
+    try:
+        return kind(channel_id) == "task"
+    except Exception:
+        return False
+
+
 async def send(ctx: Context, chat: Chat, text: str) -> None:
     if not text.strip():
         _set_status(ctx, chat, "空消息没有发出去")
         return
     if len(text) > settings.max_chars:
         _set_status(ctx, chat, f"太长：{len(text)} 字 > {settings.max_chars} 字上限")
+        return
+    if _is_task_channel(chat.session_id) and not mentions_agent(text):
+        # A task channel is a shared conversation: ordinary human messages are stored and shown
+        # without starting an agent turn. Only an explicit @agent mention invokes the model.
+        chat.record("user", text)
+        _save(ctx, chat, "user", text)
+        _refresh_messages(ctx, chat)
+        _set_status(ctx, chat, "已发送 · 提及 @agent 才会触发 Agent")
         return
     if chat.busy:
         chat.queue.append(text)

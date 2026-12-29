@@ -1,4 +1,9 @@
-"""The `/jobs` kanban view: jobs grouped by status, with create/cancel/retry actions."""
+"""The `/jobs` task view: personal and team task trees plus tag forests (ADR 0015).
+
+The kanban columns are gone. Tasks stay one row/entity; a task tree shows parent/child structure,
+tag forests show independent classification trees, and team sections carry the team's task
+classification policy and team tag forest. Each task links to its own member chat channel.
+"""
 
 from __future__ import annotations
 
@@ -9,26 +14,21 @@ from reflux.sdk.types import Accrete
 
 from reskill.id_color import id_color
 
-from .store import Job, SQLiteJobStore
+from .store import Job, SQLiteJobStore, TagNode, TagTree
 
 PAGE = "/jobs"
-COLUMNS = (
-    ("queued", "排队"),
-    ("running", "运行中"),
-    ("done", "完成"),
-    ("failed", "失败"),
-)
 
 __all__ = ["PAGE", "build_page", "job_detail"]
 
 
 def job_detail(job: Job) -> Accrete:
-    """The job's detail content, shared by the `/jobs` card and the activity hover panel."""
+    """The task's detail content, shared by the tree node and the activity hover panel."""
     summary = job.result if job.status == "done" else (job.last_error or "")
     return h.frame(
         h.text(job.title, classes=["rx-job-title"]),
         h.text(
-            f"{job.id} · 尝试 {job.attempts}/{job.max_attempts}",
+            f"{job.id} · {job.scope_kind}:{job.scope_id or '-'} · {job.status} · "
+            f"尝试 {job.attempts}/{job.max_attempts} · rev {job.revision}",
             variant="muted",
             classes=["text-sm"],
         ),
@@ -46,33 +46,42 @@ def job_detail(job: Job) -> Accrete:
     )
 
 
-class _CardActions:
-    """Attach action closures for one card without leaking the store into the template."""
+def _tag_forest_node(store: SQLiteJobStore, scope_kind: str, scope_id: str) -> list[Accrete]:
+    trees = store.tag_trees(scope_kind, scope_id)
+    if not trees:
+        return []
+    blocks: list[Accrete] = [h.text("标签森林", variant="heading-3")]
+    for tree in trees:
+        nodes = store.tag_nodes(tree.id)
+        lines = [h.text(tree.name, variant="muted", classes=["text-sm"])]
+        by_parent: dict[str | None, list[TagNode]] = {}
+        for node in nodes:
+            by_parent.setdefault(node.parent_id, []).append(node)
 
-    def __init__(
-        self,
-        store: SQLiteJobStore,
-        user: str,
-        job_id: str,
-        publish: Any = None,
-    ) -> None:
-        self._store = store
-        self._user = user
-        self._job_id = job_id
-        self._publish = publish
+        def walk(parent: str | None, depth: int) -> None:
+            for node in by_parent.get(parent, []):
+                lines.append(
+                    h.text(
+                        f"{'  ' * depth}· {node.name}",
+                        variant="muted",
+                        classes=["text-sm"],
+                    )
+                )
+                walk(node.id, depth + 1)
 
-    def _changed(self, job: Job | None) -> None:
-        if job is not None and self._publish is not None:
-            self._publish(job)
-
-    def cancel(self, _value: Any = None) -> None:
-        self._changed(self._store.cancel(self._job_id, self._user))
-
-    def retry(self, _value: Any = None) -> None:
-        self._changed(self._store.retry(self._job_id, self._user))
+        walk(None, 1)
+        blocks.append(h.frame(*lines, classes=["rx-tag-tree"]))
+    return blocks
 
 
-def build_page(store: SQLiteJobStore, runner: Any, publish: Any = None):
+def build_page(
+    store: SQLiteJobStore,
+    runner: Any,
+    publish: Any = None,
+    *,
+    channel_store_getter: Any = None,
+    ensure_task_channel: Any = None,
+):
     def page(ctx: Any, match: Any = None) -> Accrete:
         user = getattr(ctx, "user", None)
         if not user:
@@ -81,6 +90,11 @@ def build_page(store: SQLiteJobStore, runner: Any, publish: Any = None):
                 id="jobs-page",
                 classes=["rx-jobs-page"],
             )
+
+        def ensure_channel(job: Job) -> Job:
+            if ensure_task_channel is not None:
+                return ensure_task_channel(job)
+            return job
 
         def create(_value: Any = None) -> None:
             data = _value if isinstance(_value, dict) else {}
@@ -93,65 +107,117 @@ def build_page(store: SQLiteJobStore, runner: Any, publish: Any = None):
                 prompt,
                 owner=user,
                 origin_session=None,
+                scope_kind="user",
+                scope_id=user,
+                created_by=user,
             )
+            job = ensure_channel(job)
             if publish is not None:
                 publish(job)
             runner.wake()
             ctx.go(PAGE)
 
-        jobs = store.list(owner=user, limit=200)
-        board: list[Accrete] = []
-        for status, label in COLUMNS:
-            column_jobs = [job for job in jobs if job.status == status]
-            cards: list[Accrete] = []
-            for job in column_jobs:
-                actions = _CardActions(store, user, job.id, publish=publish)
-                actions_ref = actions
+        def open_channel(channel_id: str) -> None:
+            ctx.data["channel_id"] = channel_id
+            ctx.data.pop("chat", None)
+            refresh = getattr(getattr(__import__("reskill.chat", fromlist=["settings"]), "settings", None), "channel_refresh", None)
+            if callable(refresh):
+                try:
+                    refresh(ctx)
+                except Exception:
+                    pass
+            ctx.go("/chat")
 
-                def _cancel(_value: Any = None, ref: Any = actions_ref, c: Any = ctx) -> None:
-                    ref.cancel(_value)
-                    c.go(PAGE)
-
-                def _retry(_value: Any = None, ref: Any = actions_ref, c: Any = ctx) -> None:
-                    ref.retry(_value)
-                    c.go(PAGE)
-
-                node = h.frame(
-                    job_detail(job),
-                    h.frame(
-                        *(
-                            [h.loom(h.button("取消"), sink=_cancel, submit=["button"])]
-                            if job.status == "queued"
-                            else []
-                        ),
-                        *(
-                            [h.loom(h.button("重试"), sink=_retry, submit=["button"])]
-                            if job.status in ("failed", "cancelled")
-                            else []
-                        ),
-                        horizontal=True,
-                        classes=["rx-job-actions"],
-                    ),
-                    classes=[
-                        "rx-job-card",
-                        f"rx-job-{job.status}",
-                        id_color(f"job:{job.id}"),
-                    ],
-                    id=f"job-card-{job.id}",
+        def task_node(job: Job, children: list[Job], depth: int, scope_kind: str, scope_id: str) -> Accrete:
+            tags = store.task_tags(job.id)
+            actions: list[Accrete] = []
+            if job.channel_id:
+                actions.append(
+                    h.loom(
+                        h.button("打开频道", classes=["rx-job-channel-open"]),
+                        sink=lambda _value, cid=job.channel_id: open_channel(cid),
+                        submit=["button"],
+                        id=f"job-channel-{job.id}",
+                    )
                 )
-                cards.append(node)
-            board.append(
-                h.frame(
-                    h.text(f"{label} · {len(column_jobs)}", variant="heading-3", classes=["rx-job-column-title"]),
-                    *cards,
-                    classes=["rx-jobs-column", f"rx-jobs-column-{status}"],
-                    id=f"jobs-column-{status}",
+
+                def invite(_value: Any, job_id: str = job.id) -> None:
+                    data = _value if isinstance(_value, dict) else {}
+                    member = str(data.get("member") or "").strip()
+                    if not member:
+                        return
+                    channels = channel_store_getter() if channel_store_getter is not None else None
+                    add = getattr(channels, "add_member", None) if channels is not None else None
+                    if callable(add):
+                        try:
+                            add(job.channel_id, user, member)
+                        except Exception:
+                            pass
+                    ctx.go(PAGE)
+
+                actions.append(
+                    h.loom(
+                        h.input(tag="member", placeholder="邀请用户到频道"),
+                        h.button("邀请"),
+                        sink=invite,
+                        submit=["enter", "button"],
+                        reset="clear",
+                        classes=["rx-job-invite"],
+                        id=f"job-invite-{job.id}",
+                    )
                 )
+
+            def cancel(_value: Any = None, job_id: str = job.id) -> None:
+                updated = store.cancel(job_id, owner=user)
+                if updated is not None and publish is not None:
+                    publish(updated)
+                ctx.go(PAGE)
+
+            def retry(_value: Any = None, job_id: str = job.id) -> None:
+                updated = store.retry(job_id, owner=user)
+                if updated is not None and publish is not None:
+                    publish(updated)
+                ctx.go(PAGE)
+
+            if job.status == "queued":
+                actions.append(
+                    h.loom(h.button("取消"), sink=cancel, submit=["button"], id=f"job-cancel-{job.id}")
+                )
+            if job.status in ("failed", "cancelled"):
+                actions.append(
+                    h.loom(h.button("重试"), sink=retry, submit=["button"], id=f"job-retry-{job.id}")
+                )
+            tag_row = (
+                h.text("标签: " + " / ".join(tag.name for tag in tags), variant="muted", classes=["text-sm"])
+                if tags
+                else None
+            )
+            return h.frame(
+                job_detail(job),
+                *([tag_row] if tag_row is not None else []),
+                *(
+                    [h.frame(*actions, horizontal=True, classes=["rx-job-actions"])]
+                    if actions
+                    else []
+                ),
+                *[task_node(child, children_of.get(child.id, []), depth + 1, scope_kind, scope_id) for child in children],
+                classes=["rx-job-node", f"rx-job-{job.status}"],
+                id=f"job-node-{job.id}",
             )
 
-        return h.frame(
-            h.text("任务看板", variant="heading-1"),
-            h.text("后台任务按状态显示；任务详情和永久记录来自 jobs store。", variant="muted"),
+        jobs = store.list_visible(user, limit=500)
+        children_of: dict[str | None, list[Job]] = {}
+        by_scope: dict[tuple[str, str], list[Job]] = {}
+        for job in jobs:
+            by_scope.setdefault((job.scope_kind, job.scope_id or user), []).append(job)
+            children_of.setdefault(job.parent_id, []).append(job)
+
+        sections: list[Accrete] = [
+            h.text("任务树", variant="heading-1"),
+            h.text(
+                "任务按个人/团队范围显示为树，标签由各自范围的标签森林管理；看板列已取消。",
+                variant="muted",
+            ),
             h.loom(
                 h.input(tag="title", placeholder="任务标题"),
                 h.input(tag="prompt", placeholder="任务指令", multiline=True),
@@ -162,7 +228,46 @@ def build_page(store: SQLiteJobStore, runner: Any, publish: Any = None):
                 classes=["rx-job-create"],
                 id="job-create",
             ),
-            h.frame(*board, horizontal=True, classes=["rx-jobs-board"], id="jobs-board"),
+        ]
+
+        for (scope_kind, scope_id), scope_jobs in by_scope.items():
+            ids = {job.id for job in scope_jobs}
+            roots = [
+                job
+                for job in scope_jobs
+                if not job.parent_id or job.parent_id not in ids
+            ]
+            roots.sort(key=lambda item: (item.sort_order, item.created_at, item.id))
+            label = "个人任务" if scope_kind == "user" else f"团队任务 · {scope_id}"
+            section: list[Accrete] = [
+                h.text(label, variant="heading-2", classes=["rx-scope-title"]),
+                *_tag_forest_node(store, scope_kind, scope_id),
+                *[
+                    task_node(root, children_of.get(root.id, []), 0, scope_kind, scope_id)
+                    for root in roots
+                ],
+            ]
+            if scope_kind == "team":
+                policy = store.get_policy(scope_id)
+                if policy is not None:
+                    section.insert(
+                        1,
+                        h.frame(
+                            h.text("任务分类策略", variant="heading-3"),
+                            h.text(policy.body, variant="muted", classes=["text-sm"]),
+                            classes=["rx-team-policy"],
+                        ),
+                    )
+            sections.append(
+                h.frame(
+                    *section,
+                    classes=["rx-task-scope", f"rx-task-scope-{scope_kind}"],
+                    id=f"task-scope-{scope_kind}-{scope_id}",
+                )
+            )
+
+        return h.frame(
+            *sections,
             classes=["rx-jobs-page"],
             variant="scroll-page",
             id="jobs-page",

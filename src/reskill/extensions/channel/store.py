@@ -83,11 +83,22 @@ class SQLiteChannelStore:
                     id              text PRIMARY KEY,
                     user_id         text NOT NULL,
                     title           text NOT NULL DEFAULT '',
+                    kind            text NOT NULL DEFAULT 'chat',
+                    task_id         text,
                     created_at      text NOT NULL,
                     last_message_at text
                 );
                 CREATE INDEX IF NOT EXISTS idx_channels_user
                     ON channels (user_id, COALESCE(last_message_at, created_at) DESC);
+                CREATE TABLE IF NOT EXISTS channel_members (
+                    channel_id  text NOT NULL,
+                    user_id     text NOT NULL,
+                    role        text NOT NULL DEFAULT 'member',
+                    added_at    text NOT NULL,
+                    PRIMARY KEY (channel_id, user_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_channel_members_user
+                    ON channel_members (user_id, channel_id);
                 CREATE TABLE IF NOT EXISTS channel_messages (
                     id          integer PRIMARY KEY AUTOINCREMENT,
                     channel_id  text NOT NULL,
@@ -108,26 +119,77 @@ class SQLiteChannelStore:
                 conn.execute(
                     "ALTER TABLE channel_messages ADD COLUMN views text NOT NULL DEFAULT ''"
                 )
+            channel_columns = {row[1] for row in conn.execute("PRAGMA table_info(channels)")}
+            if "kind" not in channel_columns:
+                conn.execute("ALTER TABLE channels ADD COLUMN kind text NOT NULL DEFAULT 'chat'")
+            if "task_id" not in channel_columns:
+                conn.execute("ALTER TABLE channels ADD COLUMN task_id text")
+            # Older personal channels have no member row yet: the owner is the sole member.
+            conn.execute(
+                "INSERT OR IGNORE INTO channel_members (channel_id, user_id, role, added_at) "
+                "SELECT id, user_id, 'owner', created_at FROM channels"
+            )
 
     def _row(self, row: sqlite3.Row) -> Channel:
-        return Channel(id=row["id"], title=row["title"] or "新对话")
+        return Channel(
+            id=row["id"],
+            title=row["title"] or "新对话",
+            kind=row["kind"] or "chat",
+            task_id=row["task_id"] if "task_id" in row.keys() else None,
+        )
 
-    def create(self, user_id: str, title: str = "新对话", *, channel_id: str | None = None) -> Channel:
+    def create(
+        self,
+        user_id: str,
+        title: str = "新对话",
+        *,
+        channel_id: str | None = None,
+        kind: str = "chat",
+        task_id: str | None = None,
+        members: list[str] | None = None,
+    ) -> Channel:
         channel_id = channel_id or uuid.uuid4().hex
+        now = _now()
         with self._lock, self._connection() as conn:
             conn.execute(
-                "INSERT INTO channels (id, user_id, title, created_at) VALUES (?, ?, ?, ?)",
-                (channel_id, user_id, _stored_title(title, self.title_max_chars), _now()),
+                "INSERT INTO channels (id, user_id, title, kind, task_id, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    channel_id,
+                    user_id,
+                    _stored_title(title, self.title_max_chars),
+                    kind,
+                    task_id,
+                    now,
+                ),
             )
-        return Channel(id=channel_id, title=title[: self.title_max_chars])
+            conn.execute(
+                "INSERT OR IGNORE INTO channel_members (channel_id, user_id, role, added_at) "
+                "VALUES (?, ?, 'owner', ?)",
+                (channel_id, user_id, now),
+            )
+            for member in members or []:
+                if member and member != user_id:
+                    conn.execute(
+                        "INSERT OR IGNORE INTO channel_members (channel_id, user_id, role, added_at) "
+                        "VALUES (?, ?, 'member', ?)",
+                        (channel_id, member, now),
+                    )
+        return Channel(
+            id=channel_id,
+            title=title[: self.title_max_chars],
+            kind=kind,
+            task_id=task_id,
+        )
 
     def ensure(self, user_id: str) -> Channel:
         """The most recently active channel; a channel with messages wins over a newer empty draft."""
         with self._connection() as conn:
             row = conn.execute(
-                "SELECT id, title FROM channels WHERE user_id = ? "
-                "ORDER BY (last_message_at IS NULL), "
-                "COALESCE(last_message_at, created_at) DESC, id DESC LIMIT 1",
+                "SELECT c.id, c.title, c.kind, c.task_id FROM channels c "
+                "JOIN channel_members cm ON cm.channel_id = c.id AND cm.user_id = ? "
+                "ORDER BY (c.kind = 'task'), (c.last_message_at IS NULL), "
+                "COALESCE(c.last_message_at, c.created_at) DESC, c.id DESC LIMIT 1",
                 (user_id,),
             ).fetchone()
         return self._row(row) if row is not None else self.create(user_id)
@@ -135,19 +197,21 @@ class SQLiteChannelStore:
     def list(self, user_id: str) -> list[Channel]:
         with self._connection() as conn:
             rows = conn.execute(
-                "SELECT id, title FROM channels WHERE user_id = ? "
-                "ORDER BY COALESCE(last_message_at, created_at) DESC, id DESC",
+                "SELECT c.id, c.title, c.kind, c.task_id FROM channels c "
+                "JOIN channel_members cm ON cm.channel_id = c.id AND cm.user_id = ? "
+                "ORDER BY COALESCE(c.last_message_at, c.created_at) DESC, c.id DESC",
                 (user_id,),
             ).fetchall()
         return [self._row(row) for row in rows]
 
     def list_for_sidebar(self, user_id: str, selected: str | None) -> list[Channel]:
-        """History rows in one query: non-empty channels plus the selected empty draft."""
+        """History rows: non-empty channels, task channels, and the selected empty draft."""
         with self._connection() as conn:
             rows = conn.execute(
-                "SELECT c.id, c.title FROM channels c WHERE c.user_id = ? AND ("
-                "c.id = ? OR EXISTS (SELECT 1 FROM channel_messages m "
-                "WHERE m.channel_id = c.id AND m.user_id = c.user_id)) "
+                "SELECT c.id, c.title, c.kind, c.task_id FROM channels c "
+                "JOIN channel_members cm ON cm.channel_id = c.id AND cm.user_id = ? "
+                "WHERE c.id = ? OR c.kind = 'task' OR EXISTS ("
+                "SELECT 1 FROM channel_messages m WHERE m.channel_id = c.id) "
                 "ORDER BY COALESCE(c.last_message_at, c.created_at) DESC, c.id DESC",
                 (user_id, selected or ""),
             ).fetchall()
@@ -155,9 +219,15 @@ class SQLiteChannelStore:
 
     def has_messages(self, channel_id: str, user_id: str) -> bool:
         with self._connection() as conn:
-            row = conn.execute(
-                "SELECT 1 FROM channel_messages WHERE channel_id = ? AND user_id = ? LIMIT 1",
+            member = conn.execute(
+                "SELECT 1 FROM channel_members WHERE channel_id = ? AND user_id = ? LIMIT 1",
                 (channel_id, user_id),
+            ).fetchone()
+            if member is None:
+                return False
+            row = conn.execute(
+                "SELECT 1 FROM channel_messages WHERE channel_id = ? LIMIT 1",
+                (channel_id,),
             ).fetchone()
         return row is not None
 
@@ -165,14 +235,75 @@ class SQLiteChannelStore:
         """Nothing to release for the short-lived SQLite connections."""
         return None
 
+    def _is_member(self, conn: sqlite3.Connection, channel_id: str, user_id: str) -> bool:
+        return conn.execute(
+            "SELECT 1 FROM channel_members WHERE channel_id = ? AND user_id = ? LIMIT 1",
+            (channel_id, user_id),
+        ).fetchone() is not None
+
+    def channel_kind(self, channel_id: str) -> str:
+        with self._connection() as conn:
+            row = conn.execute("SELECT kind FROM channels WHERE id = ?", (channel_id,)).fetchone()
+        return str(row["kind"]) if row is not None and row["kind"] else "chat"
+
+    def is_member(self, channel_id: str, user_id: str) -> bool:
+        with self._connection() as conn:
+            return self._is_member(conn, channel_id, user_id)
+
+    def members(self, channel_id: str, user_id: str | None = None) -> list[dict[str, str]]:
+        with self._connection() as conn:
+            if user_id is not None and not self._is_member(conn, channel_id, user_id):
+                raise ValueError("not a member of this channel")
+            rows = conn.execute(
+                "SELECT user_id, role FROM channel_members WHERE channel_id = ? "
+                "ORDER BY added_at, user_id",
+                (channel_id,),
+            ).fetchall()
+        return [{"user_id": str(row["user_id"]), "role": str(row["role"])} for row in rows]
+
+    def add_member(self, channel_id: str, actor: str, user_id: str, role: str = "member") -> None:
+        """An existing member invites another user into the channel."""
+        if not str(user_id or "").strip():
+            raise ValueError("user_id cannot be empty")
+        with self._lock, self._connection() as conn:
+            if not self._is_member(conn, channel_id, actor):
+                raise ValueError("not a member of this channel")
+            if conn.execute("SELECT 1 FROM channels WHERE id = ?", (channel_id,)).fetchone() is None:
+                raise ValueError("channel does not exist")
+            conn.execute(
+                "INSERT OR IGNORE INTO channel_members (channel_id, user_id, role, added_at) "
+                "VALUES (?, ?, ?, ?)",
+                (channel_id, user_id, role, _now()),
+            )
+
+    def remove_member(self, channel_id: str, actor: str, user_id: str) -> None:
+        with self._lock, self._connection() as conn:
+            row = conn.execute(
+                "SELECT role FROM channel_members WHERE channel_id = ? AND user_id = ?",
+                (channel_id, actor),
+            ).fetchone()
+            if row is None:
+                raise ValueError("not a member of this channel")
+            owner = conn.execute(
+                "SELECT user_id FROM channels WHERE id = ?", (channel_id,)
+            ).fetchone()
+            if actor != user_id and (owner is None or str(owner["user_id"]) != actor):
+                raise ValueError("only the owner can remove another member")
+            conn.execute(
+                "DELETE FROM channel_members WHERE channel_id = ? AND user_id = ?",
+                (channel_id, user_id),
+            )
+
     def messages(
         self, channel_id: str, user_id: str, limit: int
     ) -> list[ChannelMessage]:
         with self._connection() as conn:
+            if not self._is_member(conn, channel_id, user_id):
+                return []
             rows = conn.execute(
-                "SELECT id, role, content, views FROM channel_messages "
-                "WHERE channel_id = ? AND user_id = ? ORDER BY id DESC LIMIT ?",
-                (channel_id, user_id, max(1, int(limit))),
+                "SELECT id, user_id, role, content, views FROM channel_messages "
+                "WHERE channel_id = ? ORDER BY id DESC LIMIT ?",
+                (channel_id, max(1, int(limit))),
             ).fetchall()
         return [
             ChannelMessage(
@@ -180,6 +311,7 @@ class SQLiteChannelStore:
                 content=row["content"],
                 id=str(row["id"]),
                 views=row["views"] or "",
+                author=str(row["user_id"]),
             )
             for row in reversed(rows)
         ]
@@ -189,35 +321,36 @@ class SQLiteChannelStore:
     ) -> None:
         now = _now()
         with self._lock, self._connection() as conn:
-            owned = conn.execute(
-                "SELECT title FROM channels WHERE id = ? AND user_id = ?",
-                (channel_id, user_id),
+            target = conn.execute(
+                "SELECT title FROM channels WHERE id = ?", (channel_id,)
             ).fetchone()
-            if owned is None:
+            if target is None or not self._is_member(conn, channel_id, user_id):
                 raise ValueError("channel does not belong to this user")
             conn.execute(
                 "INSERT INTO channel_messages (channel_id, user_id, role, content, views, created_at) "
                 "VALUES (?, ?, ?, ?, ?, ?)",
                 (channel_id, user_id, role, content, views or "", now),
             )
-            title = owned["title"] or (_title(content, self.title_max_chars) if role == "user" else "")
+            title = target["title"] or (
+                _title(content, self.title_max_chars) if role == "user" else ""
+            )
             conn.execute(
                 "UPDATE channels SET title = ?, last_message_at = ? WHERE id = ?",
                 (title, now, channel_id),
             )
 
     def rename(self, channel_id: str, user_id: str, title: str) -> None:
-        """Retitle an owned channel; an empty or default title leaves it unnamed (the list shows 新对话)."""
+        """Retitle a channel the user belongs to."""
         with self._lock, self._connection() as conn:
-            changed = conn.execute(
-                "UPDATE channels SET title = ? WHERE id = ? AND user_id = ?",
-                (_stored_title(title, self.title_max_chars), channel_id, user_id),
-            ).rowcount
-        if not changed:
-            raise ValueError("channel does not belong to this user")
+            if not self._is_member(conn, channel_id, user_id):
+                raise ValueError("channel does not belong to this user")
+            conn.execute(
+                "UPDATE channels SET title = ? WHERE id = ?",
+                (_stored_title(title, self.title_max_chars), channel_id),
+            )
 
     def delete(self, channel_id: str, user_id: str) -> None:
-        """Delete a channel and its messages. The messages go first: there is no cascade."""
+        """Delete an owned channel and its messages. The messages go first: there is no cascade."""
         with self._lock, self._connection() as conn:
             owned = conn.execute(
                 "SELECT 1 FROM channels WHERE id = ? AND user_id = ?", (channel_id, user_id)
@@ -225,11 +358,13 @@ class SQLiteChannelStore:
             if owned is None:
                 raise ValueError("channel does not belong to this user")
             conn.execute(
-                "DELETE FROM channel_messages WHERE channel_id = ? AND user_id = ?",
-                (channel_id, user_id),
+                "DELETE FROM channel_messages WHERE channel_id = ?", (channel_id,)
             )
             conn.execute(
-                "DELETE FROM channels WHERE id = ? AND user_id = ?", (channel_id, user_id)
+                "DELETE FROM channel_members WHERE channel_id = ?", (channel_id,)
+            )
+            conn.execute(
+                "DELETE FROM channels WHERE id = ?", (channel_id,)
             )
 
 
@@ -320,6 +455,12 @@ class PostgresChannelStore:
             self._sidebar_cache.pop(user_id, None)
             self._touch_sidebar(user_id)
 
+    def _invalidate_all_sidebar(self) -> None:
+        with self._cache_lock:
+            self._sidebar_cache.clear()
+            for user in list(self._sidebar_versions):
+                self._sidebar_versions[user] += 1
+
     def _store_sidebar_cache(
         self, user_id: str, rows: tuple[dict[str, Any], ...]
     ) -> None:
@@ -341,11 +482,22 @@ class PostgresChannelStore:
                 id              text PRIMARY KEY,
                 user_id         text NOT NULL,
                 title           text NOT NULL DEFAULT '',
+                kind            text NOT NULL DEFAULT 'chat',
+                task_id         text,
                 created_at      timestamptz NOT NULL DEFAULT now(),
                 last_message_at timestamptz
             );
             CREATE INDEX IF NOT EXISTS idx_channels_user
                 ON channels (user_id, COALESCE(last_message_at, created_at) DESC);
+            CREATE TABLE IF NOT EXISTS channel_members (
+                channel_id  text NOT NULL,
+                user_id     text NOT NULL,
+                role        text NOT NULL DEFAULT 'member',
+                added_at    timestamptz NOT NULL DEFAULT now(),
+                PRIMARY KEY (channel_id, user_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_channel_members_user
+                ON channel_members (user_id, channel_id);
             CREATE TABLE IF NOT EXISTS channel_messages (
                 id          bigserial PRIMARY KEY,
                 channel_id  text NOT NULL,
@@ -357,13 +509,25 @@ class PostgresChannelStore:
             );
             CREATE INDEX IF NOT EXISTS idx_channel_messages_channel
                 ON channel_messages (channel_id, id);
+            ALTER TABLE channels
+                ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'chat';
+            ALTER TABLE channels
+                ADD COLUMN IF NOT EXISTS task_id text;
             ALTER TABLE channel_messages
                 ADD COLUMN IF NOT EXISTS views text NOT NULL DEFAULT '';
+            INSERT INTO channel_members (channel_id, user_id, role)
+                SELECT id, user_id, 'owner' FROM channels
+                ON CONFLICT (channel_id, user_id) DO NOTHING;
             """
         )
 
     def _row(self, row: dict[str, Any]) -> Channel:
-        return Channel(id=row["id"], title=row["title"] or "新对话")
+        return Channel(
+            id=row["id"],
+            title=row["title"] or "新对话",
+            kind=row.get("kind") or "chat",
+            task_id=row.get("task_id"),
+        )
 
     def _sidebar_rows(self, user_id: str) -> tuple[dict[str, Any], ...]:
         """All live channels for a user in one batch snapshot (one query, cached briefly)."""
@@ -375,10 +539,10 @@ class PostgresChannelStore:
                 return cached[1]
             version = self._sidebar_versions.get(user_id, 0)
         rows = self._execute(
-            "SELECT c.id, c.title, "
-            "EXISTS (SELECT 1 FROM channel_messages m "
-            "  WHERE m.channel_id = c.id AND m.user_id = c.user_id) AS has_messages "
-            "FROM channels c WHERE c.user_id = %s "
+            "SELECT c.id, c.title, c.kind, c.task_id, "
+            "EXISTS (SELECT 1 FROM channel_messages m WHERE m.channel_id = c.id) AS has_messages "
+            "FROM channels c JOIN channel_members cm "
+            "  ON cm.channel_id = c.id AND cm.user_id = %s "
             "ORDER BY COALESCE(c.last_message_at, c.created_at) DESC, c.id DESC",
             (user_id,),
             fetch=True,
@@ -387,6 +551,8 @@ class PostgresChannelStore:
             {
                 "id": row["id"],
                 "title": row.get("title") or "新对话",
+                "kind": row.get("kind") or "chat",
+                "task_id": row.get("task_id"),
                 "has_messages": bool(row.get("has_messages")),
             }
             for row in rows
@@ -396,33 +562,64 @@ class PostgresChannelStore:
                 self._store_sidebar_cache(user_id, normalized)
         return normalized
 
-    def create(self, user_id: str, title: str = "新对话", *, channel_id: str | None = None) -> Channel:
+    def create(
+        self,
+        user_id: str,
+        title: str = "新对话",
+        *,
+        channel_id: str | None = None,
+        kind: str = "chat",
+        task_id: str | None = None,
+        members: list[str] | None = None,
+    ) -> Channel:
         channel_id = channel_id or uuid.uuid4().hex
         self._execute(
-            "INSERT INTO channels (id, user_id, title) VALUES (%s, %s, %s)",
-            (channel_id, user_id, _stored_title(title, self.title_max_chars)),
+            "INSERT INTO channels (id, user_id, title, kind, task_id) "
+            "VALUES (%s, %s, %s, %s, %s)",
+            (channel_id, user_id, _stored_title(title, self.title_max_chars), kind, task_id),
         )
-        self._invalidate_sidebar(user_id)
-        return Channel(id=channel_id, title=title[: self.title_max_chars])
+        self._execute(
+            "INSERT INTO channel_members (channel_id, user_id, role) "
+            "VALUES (%s, %s, 'owner') ON CONFLICT (channel_id, user_id) DO NOTHING",
+            (channel_id, user_id),
+        )
+        for member in members or []:
+            if member and member != user_id:
+                self._execute(
+                    "INSERT INTO channel_members (channel_id, user_id, role) "
+                    "VALUES (%s, %s, 'member') ON CONFLICT (channel_id, user_id) DO NOTHING",
+                    (channel_id, member),
+                )
+        self._invalidate_all_sidebar()
+        return Channel(
+            id=channel_id,
+            title=title[: self.title_max_chars],
+            kind=kind,
+            task_id=task_id,
+        )
 
     def ensure(self, user_id: str) -> Channel:
         rows = self._sidebar_rows(user_id)
         if not rows:
             return self.create(user_id)
-        # A channel with messages wins over a newer empty draft; stable sort keeps the SQL
-        # activity order inside each group.
-        ordered = sorted(rows, key=lambda row: 0 if row["has_messages"] else 1)
+        ordered = sorted(
+            rows,
+            key=lambda row: (
+                1 if row.get("kind") == "task" else 0,
+                0 if row["has_messages"] else 1,
+            ),
+        )
         return self._row(ordered[0])
 
     def list(self, user_id: str) -> list[Channel]:
         return [self._row(row) for row in self._sidebar_rows(user_id)]
 
     def list_for_sidebar(self, user_id: str, selected: str | None) -> list[Channel]:
-        """Non-empty channels plus the selected empty draft, from one cached snapshot."""
+        """Non-empty channels, task channels, and the selected empty draft."""
         return [
             self._row(row)
             for row in self._sidebar_rows(user_id)
-            if row["has_messages"] or row["id"] == selected
+            if row["has_messages"] or row.get("kind") == "task" or row["id"] == selected
         ]
 
     def has_messages(self, channel_id: str, user_id: str) -> bool:
@@ -448,9 +645,10 @@ class PostgresChannelStore:
                     self._messages_cache.move_to_end(key)
                     return list(cached[1])
             rows = self._execute(
-                "SELECT id, role, content, views FROM channel_messages "
-                "WHERE channel_id = %s AND user_id = %s ORDER BY id DESC LIMIT %s",
-                (channel_id, user_id, limit),
+                "SELECT m.id, m.user_id, m.role, m.content, m.views FROM channel_messages m "
+                "JOIN channel_members cm ON cm.channel_id = m.channel_id AND cm.user_id = %s "
+                "WHERE m.channel_id = %s ORDER BY m.id DESC LIMIT %s",
+                (user_id, channel_id, limit),
                 fetch=True,
             )
             result = tuple(
@@ -459,6 +657,7 @@ class PostgresChannelStore:
                     content=row["content"],
                     id=str(row["id"]),
                     views=row.get("views") or "",
+                    author=str(row.get("user_id") or ""),
                 )
                 for row in reversed(rows)
             )
@@ -477,7 +676,8 @@ class PostgresChannelStore:
         # One data-modifying CTE does the insert and the channel's title/activity bump.
         sql = (
             "WITH target AS ("
-            "  SELECT id FROM channels WHERE id = %s AND user_id = %s"
+            "  SELECT c.id FROM channels c JOIN channel_members cm "
+            "    ON cm.channel_id = c.id AND cm.user_id = %s WHERE c.id = %s"
             "), inserted AS ("
             "  INSERT INTO channel_messages (channel_id, user_id, role, content, views) "
             "  SELECT id, %s, %s, %s, %s FROM target RETURNING channel_id"
@@ -488,41 +688,106 @@ class PostgresChannelStore:
         )
         rows = self._execute(
             sql,
-            (channel_id, user_id, user_id, role, content, views or "", fallback_title, channel_id),
+            (user_id, channel_id, user_id, role, content, views or "", fallback_title, channel_id),
             fetch=True,
         )
         if not rows:
             raise ValueError("channel does not belong to this user")
-        self._invalidate_messages(user_id, channel_id)
-        self._invalidate_sidebar(user_id)
+        with self._cache_lock:
+            for key in list(self._messages_cache):
+                if key[1] == channel_id:
+                    self._messages_cache.pop(key, None)
+        self._invalidate_all_sidebar()
 
     def rename(self, channel_id: str, user_id: str, title: str) -> None:
-        """Retitle an owned channel and invalidate the cached sidebar snapshot."""
+        """Retitle a channel the user belongs to and invalidate cached sidebars."""
         rows = self._execute(
-            "UPDATE channels SET title = %s WHERE id = %s AND user_id = %s RETURNING id",
+            "UPDATE channels c SET title = %s WHERE c.id = %s AND EXISTS ("
+            "  SELECT 1 FROM channel_members cm WHERE cm.channel_id = c.id AND cm.user_id = %s"
+            ") RETURNING c.id",
             (_stored_title(title, self.title_max_chars), channel_id, user_id),
             fetch=True,
         )
         if not rows:
             raise ValueError("channel does not belong to this user")
-        self._invalidate_sidebar(user_id)
+        self._invalidate_all_sidebar()
 
     def delete(self, channel_id: str, user_id: str) -> None:
-        """Delete a channel and its messages in one data-modifying CTE."""
-        sql = (
-            "WITH target AS ("
-            "  DELETE FROM channels WHERE id = %s AND user_id = %s RETURNING id"
-            "), removed AS ("
-            "  DELETE FROM channel_messages WHERE channel_id = %s AND user_id = %s "
-            "  AND EXISTS (SELECT 1 FROM target)"
-            ") SELECT id FROM target"
-        )
+        """Delete an owned channel and its messages and members."""
         with self._lock:
-            rows = self._execute(sql, (channel_id, user_id, channel_id, user_id), fetch=True)
-            if not rows:
+            owned = self._execute(
+                "SELECT 1 FROM channels WHERE id = %s AND user_id = %s",
+                (channel_id, user_id),
+                fetch=True,
+            )
+            if not owned:
                 raise ValueError("channel does not belong to this user")
-            self._invalidate_messages(user_id, channel_id)
-            self._invalidate_sidebar(user_id)
+            self._execute("DELETE FROM channel_messages WHERE channel_id = %s", (channel_id,))
+            self._execute("DELETE FROM channel_members WHERE channel_id = %s", (channel_id,))
+            self._execute(
+                "DELETE FROM channels WHERE id = %s AND user_id = %s", (channel_id, user_id)
+            )
+            with self._cache_lock:
+                for key in list(self._messages_cache):
+                    if key[1] == channel_id:
+                        self._messages_cache.pop(key, None)
+            self._invalidate_all_sidebar()
+
+    def channel_kind(self, channel_id: str) -> str:
+        rows = self._execute("SELECT kind FROM channels WHERE id = %s", (channel_id,), fetch=True)
+        return str(rows[0].get("kind") or "chat") if rows else "chat"
+
+    def is_member(self, channel_id: str, user_id: str) -> bool:
+        rows = self._execute(
+            "SELECT 1 FROM channel_members WHERE channel_id = %s AND user_id = %s",
+            (channel_id, user_id),
+            fetch=True,
+        )
+        return bool(rows)
+
+    def members(self, channel_id: str, user_id: str | None = None) -> list[dict[str, str]]:
+        if user_id is not None and not self.is_member(channel_id, user_id):
+            raise ValueError("not a member of this channel")
+        rows = self._execute(
+            "SELECT user_id, role FROM channel_members WHERE channel_id = %s "
+            "ORDER BY added_at, user_id",
+            (channel_id,),
+            fetch=True,
+        )
+        return [{"user_id": str(row["user_id"]), "role": str(row["role"])} for row in rows]
+
+    def add_member(self, channel_id: str, actor: str, user_id: str, role: str = "member") -> None:
+        if not str(user_id or "").strip():
+            raise ValueError("user_id cannot be empty")
+        if not self.is_member(channel_id, actor):
+            raise ValueError("not a member of this channel")
+        if not self._execute("SELECT 1 FROM channels WHERE id = %s", (channel_id,), fetch=True):
+            raise ValueError("channel does not exist")
+        self._execute(
+            "INSERT INTO channel_members (channel_id, user_id, role) "
+            "VALUES (%s, %s, %s) ON CONFLICT (channel_id, user_id) DO NOTHING",
+            (channel_id, user_id, role),
+        )
+        self._invalidate_all_sidebar()
+
+    def remove_member(self, channel_id: str, actor: str, user_id: str) -> None:
+        actor_role = self._execute(
+            "SELECT cm.role, c.user_id AS owner FROM channel_members cm "
+            "JOIN channels c ON c.id = cm.channel_id "
+            "WHERE cm.channel_id = %s AND cm.user_id = %s",
+            (channel_id, actor),
+            fetch=True,
+        )
+        if not actor_role:
+            raise ValueError("not a member of this channel")
+        owner = str(actor_role[0].get("owner") or "")
+        if actor != user_id and owner != actor:
+            raise ValueError("only the owner can remove another member")
+        self._execute(
+            "DELETE FROM channel_members WHERE channel_id = %s AND user_id = %s",
+            (channel_id, user_id),
+        )
+        self._invalidate_all_sidebar()
 
 
 def build_store(backend: str, *, path: str, dsn: str, title_max_chars: int) -> Any:

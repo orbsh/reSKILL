@@ -2,7 +2,7 @@
 
 English | [简体中文](0015-team-board.zh-CN.md)
 
-- Status: Proposed (2026-12-29); design recorded, not implemented
+- Status: Accepted (2026-12-29); stage 1 landed; stages 2–3 (okm/lake and durable service) deferred
 - Scope: team-scoped text memory and tasks, replacing the jobs kanban view with a hierarchy tree plus tag-forest, and the history/storage/persistence options for that data
 
 ## Context
@@ -32,7 +32,7 @@ Team memory and team tasks are both text-first records kept in a database, and t
    - `publish::replace_table` / `replace_files` mirror current state and delete the replaced file once the commit lands (only a protected pin keeps a version's files). A lake produced by the current krystallizer-style publisher therefore holds current state, not a readable history of every publish.
    Choosing okm/lake as primary storage would require a different publisher retention policy (do not delete old files; keep versions readable) and is still single-writer; the ADR keeps per-row revisions in the primary store so history does not depend on that policy.
 
-7. **Migration is staged and this ADR implements none of it.** Stage 1: team scope, text memory/tasks, tree + tag-forest and primary-store revisions on a durable store. Stage 2: an okm-backed store behind a store interface when the durable single-writer owner is in place. Stage 3: optional `okm-lake` → S3 Delta export for backup/analytics, with its retention decision explicit. The old `/jobs` kanban stays until stage 1 replaces its view; existing jobs are migrated by a one-shot script that preserves ids and history.
+7. **Migration is staged; stage 1 is landed in the jobs/channel extensions.** Stage 1: team scope, text memory/tasks, tree + tag-forest, task channels with `@agent`, and primary-store revisions in the configured SQLite database. Stage 2: an okm-backed store behind a store interface when the durable single-writer owner is in place. Stage 3: optional `okm-lake` → S3 Delta export for backup/analytics, with its retention decision explicit. The old `/jobs` kanban is replaced by the task-tree page; existing jobs migrate in place because the schema adds columns and backfills `scope_kind='user'`, `scope_id=owner`.
 
 8. **Task scope is stored on the row; which tasks belong to a team is a team-owned classification document.** The team/personal scope decided at creation is written explicitly to the task (`scope_kind`, `scope_id`) and is not recomputed on every read. The rules for making that decision live in a designated team memory entry — a **team task classification policy** document owned by each team — not in global code. A team policy may say, for example, that tasks linked to its Gitea projects are team tasks, that a Gitea project binding maps to a team, and which tag-forest trees and classification axes that team uses; a sales team can define its own region/product/stage taxonomy. The AI reads the active team's policy document when deciding whether a new task is personal or team work, then writes the explicit scope. Changing the policy never silently re-scopes existing tasks; moving or sharing a task across scopes is an explicit audited action. Each team owns its own policy and tag forest, and each user owns a personal tag forest; no global taxonomy is assumed.
 
@@ -67,3 +67,7 @@ Team memory and team tasks are both text-first records kept in a database, and t
 - The durable store becomes a service dependency; containers are stateless and reconnect, and an unavailable primary refuses writes instead of accepting them into a local file.
 - okm/lake migration is deferred until a durable single-writer owner and a history-retaining publisher policy exist; the lake remains an export, not a live task database.
 - Converting `/jobs` to the tree/tag view changes navigation and page shape; the ADR records the change but implementation must preserve existing job ids/results and keep a read-only view for old links if needed.
+
+## Implementation note (2026-12-29)
+
+Stage 1 is implemented in `src/reskill/extensions/jobs/` (store, tree page, tools) and `src/reskill/extensions/channel/` (channel membership, task channels, author on messages); `src/reskill/chat.py` stores ordinary task-channel messages without calling the model and starts an agent turn only for `@agent`. Team policy documents, team memory revisions, scoped tag forests, task revisions and task channels are covered by `tests/test_team_board.py` and `tools/gate_jobs.py`. The configured SQLite path must live on a durable volume (single writer); the durable team-store service and okm/lake stages remain open.

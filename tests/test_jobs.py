@@ -222,11 +222,11 @@ class JobsExtensionCase(unittest.TestCase):
         self.assertEqual(cancelled["status"], "cancelled")
         self.assertEqual(self._tools(AgentContext()), [])
 
-    def test_page_draws_board_columns_and_cards(self) -> None:
+    def test_page_draws_task_tree_and_cards(self) -> None:
         ctx = self.app.context(self.device)
         store = SQLiteJobStore(self.path)
         try:
-            store.enqueue("卡片标题", "任务指令", owner="u1")
+            job = store.enqueue("卡片标题", "任务指令", owner="u1")
         finally:
             store.close()
 
@@ -237,13 +237,14 @@ class JobsExtensionCase(unittest.TestCase):
         frames = self.device.frames
         ids = [node_id for frame in frames for op in frame for node_id in all_ids(op.get("data"))]
         self.assertIn("jobs-page", ids)
-        self.assertIn("jobs-board", ids)
-        self.assertIn("jobs-column-queued", ids)
+        self.assertIn("task-scope-user-u1", ids)
+        self.assertIn(f"job-node-{job.id}", ids)
         texts = "\n".join(
             text for frame in frames for op in frame for text in all_texts(op.get("data"))
         )
-        self.assertIn("任务看板", texts)
+        self.assertIn("任务树", texts)
         self.assertIn("卡片标题", texts)
+        self.assertIn("个人任务", texts)
 
 
 if __name__ == "__main__":

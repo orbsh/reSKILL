@@ -329,3 +329,16 @@ assistant 消息面上的两个内置扩展；均已落地。
 - [x] 从 `suggest` 移除 `SuggestStore`、`.reskill/suggest.sqlite3`、`path` 配置和保存/读取调用；候选保留在连接/会话内存里，并按选中的 chat 重置 picker。
 - [x] 保留 `turn_done` 生成和 picker 槽交互；接受候选写入普通 channel 用户消息；不迁移旧数据库文件。
 - [x] 更新测试、DESIGN/README/llms 和配置示例；断言刷新/重连不恢复候选，现场 picker 的 Tab/Enter/click 仍正常。
+
+## 团队任务、树形 + tag-forest 与任务频道 — 2026-12-29
+
+设计见 ADR 0015 阶段 1。jobs 变成带范围的 task，页面改为树形任务加团队文本记忆和按范围隔离的标签森林；每个任务有自己的成员频道，频道里只有 `@agent` 才启动模型 turn。
+
+- [x] 任务范围：job 行上的 `scope_kind`（`user`/`team`）+ `scope_id`（旧行回填为个人）；按成员关系检查可见性；团队任务必须存在团队；父子链接保持同一范围并拒绝成环；任务文本修改/移动写入只追加的 `job_revision`。
+- [x] 团队记忆与策略：团队拥有 `task_policy` 文档（默认规则包含 Gitea 关联即团队任务）和带只追加 revision 的文本记忆条目；store 支持恢复与策略读写，工具 `team_memory_*` / `get_team_policy`；策略文档对记忆工具只读且不可删除。
+- [x] 标签森林：按范围隔离的 `tag_tree`/`tag_node` 和每任务每树一个标签（`task_tag`），工具支持列出/建树/加节点/贴标签；跨范围标签树赋值会被拒绝。
+- [x] 树页面：`/jobs` 渲染个人和团队任务树（父子嵌套）、团队分类策略和标签森林、任务频道打开/邀请控件和创建表单；看板列已删除。
+- [x] 任务频道：channel 带 `kind`/`task_id`，显式 `channel_members`（SQLite 与 PostgreSQL），消息带 `author`；被邀请者可读写任务频道但无团队权限，任务频道即使为空也出现在其侧栏，创建任务时确保频道存在。
+- [x] `@agent`：任务频道里人类普通消息只保存不启动模型 turn，只有显式 `@agent` 提及才启动 turn（chat.py）；测试覆盖门控和回复入库。
+- [x] 验证：reSKILL 294 个单测通过（新增 `tests/test_team_board.py`）；`tools/gate_jobs.py` 9/9 通过；ADR 0015、DESIGN、README、llms 已同步。
+- [ ] 阶段 2–3 暂缓：okm 持久团队存储与 `okm-lake` → Delta 导出；在此之前 SQLite 文件必须放在持久单写者卷上。

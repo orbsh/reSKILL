@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Jobs gate — `/jobs` kanban in a real browser.
+"""Jobs gate — `/jobs` task tree, tag forest and team section in a real browser.
 
     python3 tools/gate_jobs.py
 """
@@ -63,21 +63,36 @@ def main() -> int:
             claimed = seeded.claim()
             assert claimed is not None
             seeded.fail(claimed.id, "出错了")
+            seeded.ensure_team("team-a", "Team A")
+            seeded.add_team_member("team-a", "local-user")
+            parent = seeded.enqueue("团队根任务", "团队指令", owner="local-user", scope_kind="team", scope_id="team-a")
+            seeded.enqueue("团队子任务", "子指令", owner="local-user", scope_kind="team", scope_id="team-a", parent_id=parent.id)
+            tree = seeded.tag_tree_create("team", "team-a", "状态")
+            node = seeded.tag_node_add(tree.id, "待办")
+            seeded.set_task_tag(parent.id, "local-user", node.id)
             seeded.close()
 
             with open_page(app=app, path="/jobs", settle=0.8) as (cdp, _base):
-                drawn = wait_for(lambda: "任务看板" in (cdp.eval("document.body.innerText") or ""))
-                checks.append(("the jobs page draws", bool(drawn), ""))
+                drawn = wait_for(lambda: "任务树" in (cdp.eval("document.body.innerText") or ""))
+                checks.append(("the jobs page draws a task tree", bool(drawn), ""))
                 columns = cdp.eval(
                     "['queued','running','done','failed']"
                     ".filter(s => document.getElementById('jobs-column-' + s)).length"
                 ) or 0
-                checks.append(("four status columns exist", columns == 4, f"columns={columns}"))
+                checks.append(("no kanban columns remain", columns == 0, f"columns={columns}"))
                 text = cdp.eval("document.body.innerText") or ""
                 checks.append(
                     (
-                        "seeded jobs show on the board",
-                        "已完成任务" in text and "失败任务" in text,
+                        "seeded personal and team tasks show in the tree",
+                        "已完成任务" in text and "失败任务" in text
+                        and "团队根任务" in text and "团队子任务" in text,
+                        "",
+                    )
+                )
+                checks.append(
+                    (
+                        "the team section shows its policy and tag forest",
+                        "任务分类策略" in text and "标签森林" in text and "待办" in text,
                         "",
                     )
                 )

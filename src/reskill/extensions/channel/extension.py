@@ -51,6 +51,13 @@ def _has_messages(ctx: Context, channel_id: str) -> bool:
     """Whether an owned channel has at least one message; a store error is treated as yes."""
     if store is None or not ctx.user:
         return False
+    kind = getattr(store, "channel_kind", None)
+    if callable(kind):
+        try:
+            if kind(channel_id) == "task":
+                return True
+        except Exception:
+            return True
     try:
         check = getattr(store, "has_messages", None)
         if callable(check):

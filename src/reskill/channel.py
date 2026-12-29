@@ -21,6 +21,8 @@ class Channel:
 
     id: str
     title: str
+    kind: str = "chat"
+    task_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +44,7 @@ class ChannelMessage:
     content: str
     id: str = ""
     views: str = ""
+    author: str = ""
     meta: Mapping[str, Any] = field(default_factory=dict)
 
 

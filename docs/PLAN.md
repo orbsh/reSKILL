@@ -329,3 +329,16 @@ Design: ADR 0014. Unselected suggestions are transient UI state; selected text i
 - [x] Remove `SuggestStore`, `.reskill/suggest.sqlite3`, `path` config and save/load calls from `suggest`; keep candidates in connection/session memory and reset the picker per selected chat.
 - [x] Keep `turn_done` generation and picker slot interaction; accepting a candidate writes the normal channel user message; no migration of the old database file.
 - [x] Update tests, DESIGN/README/llms and config examples; assertion that reload/reconnect shows no restored candidates while live picker Tab/Enter/click still works.
+
+## Team tasks, tree + tag-forest and task channels — 2026-12-29
+
+Design: ADR 0015 stage 1. Jobs become scoped tasks with a tree page, team text memory and scoped tag forests; every task owns a member channel where only `@agent` starts a model turn.
+
+- [x] Task scope: `scope_kind` (`user`/`team`) + `scope_id` on the job row (existing rows backfilled to personal), membership-checked visibility, team tasks require a team, parent links stay in the same scope and reject cycles, and task edits/moves write append-only `job_revision` rows.
+- [x] Team memory and policy: teams own a `task_policy` document (default rules mention Gitea-bound team work) and text memory entries with append-only revisions; store restore and policy reads/updates, tools `team_memory_*`/`get_team_policy`; the policy document is read-only through memory tools and cannot be deleted.
+- [x] Tag forest: scoped `tag_tree`/`tag_node` and one tag per task per tree (`task_tag`), tools list/create tree/add node/tag task; tag assignment rejects a tree outside the task's scope.
+- [x] Tree page: `/jobs` renders personal and team task trees (parent/child nesting), team classification policy and tag forest, task channel open/invite controls and the create form; kanban columns are removed.
+- [x] Task channels: channels carry `kind`/`task_id`, explicit `channel_members` (SQLite and PostgreSQL), messages carry `author`; invited users read/write task channels without team access, task channels appear in their sidebar even when empty, and task creation ensures a channel.
+- [x] `@agent`: task-channel human messages are stored without starting a model turn; only an explicit `@agent` mention starts a turn (chat.py); tests cover the gate and reply storage.
+- [x] Verification: reSKILL 294 unit tests pass (new `tests/test_team_board.py`); `tools/gate_jobs.py` 9/9 passes; ADR 0015, DESIGN, README and llms synced.
+- [ ] Stage 2–3 deferred: okm-backed durable team store and `okm-lake` → Delta export; the SQLite file must be placed on a durable single-writer volume until then.

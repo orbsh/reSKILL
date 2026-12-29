@@ -35,7 +35,7 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 | 设置 | `reskill/extensions/settings`（内置） | core.css 令牌的页面选项编辑器；节流写入 `.reskill-settings.json` |
 | Rank | `reskill/extensions/rank`（内置） | assistant 消息 footer 右侧：👍 / 👎 投票切换与评论编辑；可插拔 `RankStore`（`rank.store`；默认 SQLite `.reskill/rank.sqlite3` 兜底）+ `ChannelMessage.meta` 快路径 |
 | Suggest | `reskill/extensions/suggest`（内置） | 用配置的模型生成 0–3 条下一步候选回复，作为输入框字段框上方的候选 picker（Tab/Shift+Tab 移动，Enter/点击填 textarea；框内前缀留给上传/引用）；连接内临时内存，不持久化 |
-| Jobs | `reskill/extensions/jobs`（内置） | 后台任务：持久 SQLite store、asyncio runner、`start_job`/`list_jobs`/`cancel_job` LLM 工具和按状态分列的 `/jobs` 看板 |
+| Jobs | `reskill/extensions/jobs`（内置） | 带范围的团队任务板：SQLite store、runner、任务树 + 标签森林 + 团队记忆、任务频道、`start_job`/`list_jobs`/`cancel_job` 与团队工具、`/jobs` 树页面（ADR 0015） |
 | Skill author | `reskill/extensions/skill_author`（内置） | 用户生成的说明型技能：owner 隔离的 `UserSkillStore`（文件根目录或 SQLite）、provider 的 `personal/<name>` 覆盖层、`create_skill`/`patch_skill`/`delete_skill` 工具 |
 | 认证 | `reskill/extensions/auth/`（内置） | `flow.py` 的 static/token 校验流程与登录视图；reflux 保存身份和 token |
 | 记忆 | `reskill/extensions/memory_pg`（内置，可选） | PostgreSQL `memory_pg` 的 hook（`memory.open`、`memory.task.gate`、`llm.tools`）；存储代码原样搬入；启用 `memory_pg` + `[memory] enabled = true`；安装 `uv sync --extra memory-pg` |
