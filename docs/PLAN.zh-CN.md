@@ -341,4 +341,4 @@ assistant 消息面上的两个内置扩展；均已落地。
 - [x] 任务频道：channel 带 `kind`/`task_id`，显式 `channel_members`（SQLite 与 PostgreSQL），消息带 `author`；被邀请者可读写任务频道但无团队权限，任务频道即使为空也出现在其侧栏，创建任务时确保频道存在。
 - [x] `@agent`：任务频道里人类普通消息只保存不启动模型 turn，只有显式 `@agent` 提及才启动 turn（chat.py）；测试覆盖门控和回复入库。
 - [x] 验证：reSKILL 294 个单测通过（新增 `tests/test_team_board.py`）；`tools/gate_jobs.py` 9/9 通过；ADR 0015、DESIGN、README、llms 已同步。
-- [ ] 阶段 2–3 暂缓：okm 持久团队存储与 `okm-lake` → Delta 导出；在此之前 SQLite 文件必须放在持久单写者卷上。
+- [ ] 下一步：`[extension.jobs] backend = sqlite|postgres` 下的 PostgreSQL 对等任务 store（同样的任务/记忆/标签/revision 方法、PG DDL、`FOR UPDATE SKIP LOCKED`/advisory 认领、SQLite→PG 拷贝）；可选 `okm-lake` → Delta 导出仅作备份/分析；SQLite 仍是本地默认且需要持久单写者卷。
