@@ -1,0 +1,60 @@
+# ADR 0015: Team board — shared text memory and tree + tag-forest tasks
+
+English | [简体中文](0015-team-board.zh-CN.md)
+
+- Status: Proposed (2026-12-29); design recorded, not implemented
+- Scope: team-scoped text memory and tasks, replacing the jobs kanban view with a hierarchy tree plus tag-forest, and the history/storage/persistence options for that data
+
+## Context
+
+The jobs extension (ADR 0010) is a single-owner SQLite store with a kanban page. A kanban works for a handful of jobs: columns are status, cards are rows, and the board is the list. At team scale it stops working: columns become long, there is no parent/child structure, and cross-cutting classification has to be encoded in the few column names the page chose. The team version should keep one task/job entity but organise it as a **tree** plus a **tag forest** — hierarchy for decomposition and subtrees, tags for the multiple independent dimensions (status, topic, priority, owner, ...), with single selection inside one tag tree and multiple trees usable together.
+
+Team memory and team tasks are both text-first records kept in a database, and the AI may decide on its own whether to read or modify them through its tools. That raises three questions this ADR records before any implementation:
+
+1. Should team memory and tasks keep history?
+2. If records are written through okm and mirrored by `okm-lake` into Delta tables, does Delta time travel answer that need?
+3. Team state must survive containers that can close at any time; how is it persisted across containers?
+
+## Decision (proposed)
+
+1. **Team is an explicit security scope, never a tool argument.** Every team memory row and task row carries `team_id`. The current authenticated connection's team and membership are resolved by the auth/team provider, and task/memory tools receive the team from `ctx` / `agent.context`, never from model-supplied arguments. All reads, writes, lists and searches filter by `team_id`; a missing team is a refusal, not a global list.
+
+2. **Task stays one entity; the board becomes a tree plus tag-forest.** The existing job/task record remains the single durable entity (ADR 0010's one-entity rule is kept), extended with `parent_id`, sibling ordering and a text body. The kanban page is withdrawn as the primary view. The task page shows a tree (subtree expand/collapse, move, reparent, archive) and filter/group controls driven by a tag forest. A tag forest has multiple trees; trees are independent and may be used together, while a task has at most one tag from each tree. Tag trees are reusable rows (`tag_tree` / `tag_node` / assignment), not hard-coded columns; status stays the lifecycle field and can also have a status tag tree for filtering.
+
+3. **Team memory and tasks are text records in the primary database.** Memory entries store a title and UTF-8 text body (plus team, tags, author, timestamps, revision). Tasks store the text body/prompt and structured fields (id, team, parent, status, ordering, timestamps, tags). AI tools expose list/get, create, patch/update, move/tag and delete (policy-gated) operations; the model decides during a turn whether a change is worth making, and the server enforces team scope, size limits and optimistic revision checks. No silent server merge overwrites another writer's revision.
+
+4. **History is kept in the primary store, not delegated to the lake.** Team memory and task text changes are append-only revisions: each revision records the row id, revision number, actor (`user:<id>` or `ai:<turn>`), time, operation, and the previous/new text (or a diff plus a snapshot for restore). A restore writes a new revision rather than erasing revisions. This is required because AI edits are autonomous: without history a mistaken edit cannot be audited or undone. History retention (how many revisions / how long) is an operator policy, not a promise that the lake holds history.
+
+5. **Ephemeral containers do not own the source of truth.** A container-local SQLite file, a local okm store or its local changelog disappears when the container is replaced; a container cannot be the durable team database. The proposed shape is one durable team-store service with a persistent volume or an external database, owned by a single writer; app/job containers are stateless clients over the existing API/HTTP transport. Writes are acknowledged only after the primary store commits; a lake export is asynchronous backup/analytics, never the write acknowledgement. If okm is chosen as the store behind that service, it runs as the durable single-writer owner (the `mem-server`/k10r pattern) with its volume, while `okm-lake` publishes to S3; containers restart by reconnecting to the service, not by restoring from an object store.
+
+6. **okm/Delta time travel is not the history mechanism by default.** Delta Lake's format supports time travel by version and timestamp, and `okm-lake` implements version-addressed reads (`delta::read_log_upto`, `delta::files_in_order_at_version`, `read::current_state_at_version`, `restore::restore_at`) and retention through `vacuum --keep-versions` plus a protected pinned version. Two limits matter here:
+   - `okm-lake`'s minimal log writes protocol/metaData/add/remove actions and does not write `commitInfo` timestamps, so version travel is available but timestamp travel is not implemented by this writer.
+   - `publish::replace_table` / `replace_files` mirror current state and delete the replaced file once the commit lands (only a protected pin keeps a version's files). A lake produced by the current krystallizer-style publisher therefore holds current state, not a readable history of every publish.
+   Choosing okm/lake as primary storage would require a different publisher retention policy (do not delete old files; keep versions readable) and is still single-writer; the ADR keeps per-row revisions in the primary store so history does not depend on that policy.
+
+7. **Migration is staged and this ADR implements none of it.** Stage 1: team scope, text memory/tasks, tree + tag-forest and primary-store revisions on a durable store. Stage 2: an okm-backed store behind a store interface when the durable single-writer owner is in place. Stage 3: optional `okm-lake` → S3 Delta export for backup/analytics, with its retention decision explicit. The old `/jobs` kanban stays until stage 1 replaces its view; existing jobs are migrated by a one-shot script that preserves ids and history.
+
+## Open questions
+
+- What is the primary team store in stage 1: a database service (PostgreSQL is already reached by the memory_pg extension), SQLite owned by the durable single-writer service, or an okm service? The decision must settle concurrent multi-container access and transactions.
+- Where do team membership and roles come from, and which operations (delete, restore, tag-tree administration, cross-team visibility) need human-only permission?
+- Do tasks live in a separate hierarchy tree from tag trees (proposed), or can tag trees also act as the task tree? How are cycles and ordering enforced?
+- What is the retention policy for revisions and comments; are diffs enough for restore or is a full snapshot needed per revision?
+- May the AI modify memory/tasks without an explicit per-edit human approval, and may it delete? Proposed: edits are allowed within the active team and history is reversible; destructive operations are policy-gated.
+- If a later okm publisher keeps all versions for time travel, how many versions are retained and who pays the S3 storage?
+
+## Why not
+
+- **Keep kanban as the team view**: columns are a fixed status dimension; many tasks make columns long, and hierarchy and cross-dimensional filtering cannot be expressed without turning columns into ad-hoc tag axes.
+- **Introduce a second task table beside jobs**: ADR 0010 already rejected the task/job split; a team task still has one lifecycle, one owner/team and one execution record, so one entity plus tree/tag fields is enough.
+- **Let each container keep its own SQLite/okm store and sync to S3**: a closed container loses its local files; S3 is a lake/object store, not a transactional multi-writer database, and okm's changelog assumes a POSIX single-writer log.
+- **Use Delta time travel as the only history**: the default replace publisher deletes replaced files; okm-lake has version addressing but no commit timestamps, and lake publication is asynchronous. Per-row revisions in the primary store give audit/undo even when export is down or lagging.
+- **Scope memory/tasks by a model-provided team argument**: the model must not select another team's data; team identity comes from the authenticated context.
+- **Keep no history**: autonomous AI edits are then irreversible and unauditable, and a team cannot tell who changed a memory or task.
+
+## Consequences and mitigations
+
+- Revisions add storage; retention/pruning must be an explicit operator policy, and a restore is a new revision so audit stays complete.
+- The durable store becomes a service dependency; containers are stateless and reconnect, and an unavailable primary refuses writes instead of accepting them into a local file.
+- okm/lake migration is deferred until a durable single-writer owner and a history-retaining publisher policy exist; the lake remains an export, not a live task database.
+- Converting `/jobs` to the tree/tag view changes navigation and page shape; the ADR records the change but implementation must preserve existing job ids/results and keep a read-only view for old links if needed.
