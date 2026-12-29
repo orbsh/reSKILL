@@ -404,19 +404,21 @@ def main() -> int:
                     "(() => { const p = document.querySelector('.rx-job-chat-placeholder');"
                     " if (!p) return null; const cs = getComputedStyle(p);"
                     " const wm = p.querySelector('.rx-job-chat-watermark');"
-                    " return {border: cs.borderTopStyle,"
+                    " const r = p.getBoundingClientRect();"
+                    " return {border: cs.borderTopStyle, w: Math.round(r.width), h: Math.round(r.height),"
                     " group: !!p.querySelector('.rx-job-chat-watermark-group'),"
                     " plus: !!p.querySelector('.rx-job-chat-watermark-plus'),"
                     " opacity: wm ? getComputedStyle(wm).opacity : null}; })()"
                 ) or {}
                 checks.append(
                     (
-                        "task detail starts with a dashed watermark chat placeholder",
+                        "task detail starts with a dashed 2:1 watermark chat placeholder",
                         bool(detail_open)
                         and placeholder.get("border") == "dashed"
                         and bool(placeholder.get("group"))
                         and bool(placeholder.get("plus"))
-                        and float(placeholder.get("opacity") or 1) <= 0.2,
+                        and float(placeholder.get("opacity") or 1) <= 0.2
+                        and abs(float(placeholder.get("w", 0)) / 2 - float(placeholder.get("h", 0))) <= 2,
                         str(placeholder),
                     )
                 )
@@ -449,7 +451,7 @@ def main() -> int:
                     " const dr = d.getBoundingClientRect(), br = b.getBoundingClientRect(),"
                     " hr = host.getBoundingClientRect(), wr = w.getBoundingClientRect();"
                     " return {drawerH: Math.round(dr.height), bodyH: Math.round(br.height),"
-                    " hostH: Math.round(hr.height), winH: Math.round(wr.height),"
+                    " hostH: Math.round(hr.height), winW: Math.round(wr.width), winH: Math.round(wr.height),"
                     " winBottom: Math.round(wr.bottom), drawerBottom: Math.round(dr.bottom),"
                     " border: getComputedStyle(w).borderTopStyle,"
                     " placeholder: !!d.querySelector('.rx-job-chat-placeholder'),"
@@ -458,12 +460,11 @@ def main() -> int:
                 ) or {}
                 checks.append(
                     (
-                        "the opened conversation fills the drawer below a compact detail body",
+                        "the opened conversation is full width, height half its width and solid-bordered",
                         chat_geom.get("winH") is not None
-                        and int(chat_geom.get("winH", 0)) >= 200
-                        and int(chat_geom.get("hostH", 0)) >= 240
+                        and int(chat_geom.get("winW", 0)) > 0
+                        and abs(float(chat_geom.get("winW", 0)) / 2 - float(chat_geom.get("winH", 0))) <= 2
                         and int(chat_geom.get("winBottom", 9999)) <= int(chat_geom.get("drawerBottom", 0)) + 1
-                        and int(chat_geom.get("bodyH", 9999)) < int(chat_geom.get("drawerH", 0)) // 2
                         and chat_geom.get("border") == "solid"
                         and not bool(chat_geom.get("placeholder"))
                         and bool(chat_geom.get("composer")),
