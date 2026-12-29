@@ -19,7 +19,7 @@ hover 时才懒加载详情已被否决：hover 是瞬时状态，首 hover 请�
 
 2. **feed API 按稳定 key 发布和移除。** 扩展调用 `api.activity.set(item)` 和 `api.activity.remove(key)`。`ActivityItem` 携带 `key`、`kind`、`owner_id`、可选的小 `glyph` 或 fluxen `preset` 图标、`active`（呼吸）、`detail` 构建器（节点或回调）、可选 `href` 和排序提示。`owner_id` 按连接过滤，用户看不到别人的 job 或 executor 状态；`owner_id=None` 保留给部署级全局项。更新同一个 key 替换该项，不追加新项。
 
-3. **状态条用 `tiles` 渲染成固定尺寸的行列表。** 状态条使用 `tiles`、列表 `source` 槽和 `items` 行模板（`dir="row"`），所以项有 key，并支持 append/remove/patch。每行是固定的小单元格（约 24px），只放小 glyph/圆点，不放长文字。layout CSS 限制状态条宽度和可见项数（过多时用汇总项）。`tiles` 的 `overflow` 轴不是内容裁剪；裁剪或截断规则放在产品 CSS 或行模板上。
+3. **状态条用 `tiles` 渲染成固定尺寸的行列表。** 状态条使用 `tiles`、列表 `source` 槽和 `items` 行模板（`dir="row"`），所以项有 key，并支持 append/remove/patch。每行是固定的小单元格（约 24px），只放小 glyph/圆点，不放长文字。状态条位于固定宽度的居中带中，内部从左向右排列，追加一行不会移动已有行（奇数变偶数时不跳动）。layout CSS 限制状态条宽度和可见项数（过多时用汇总项）。`tiles` 的 `overflow` 轴不是内容裁剪；裁剪或截断规则放在产品 CSS 或行模板上。
 
 4. **hover 面板放在被裁剪的状态条容器之外。** 如果详情面板嵌在 `overflow: hidden` 的 `tiles` 根节点里，它会被裁掉。layout 在状态条外用一个 layout 级 overlay 渲染 hover/focus 详情，显示当前 item 的 `detail`；feed 变化时原地更新，隐藏时保持挂载，移出鼠标不会重置动态内容。第一版用 layout 自己的 hover/focus overlay，不给 fluxen 锚定 frame 增加 hover 触发（现有 `open` 是 click/toggle/slot）。以后如果 hover popup 成为通用需求，再上提到 fluxen。
 

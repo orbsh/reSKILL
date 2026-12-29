@@ -203,6 +203,36 @@ def main() -> int:
                     lambda: (cdp.eval("document.querySelectorAll('.rx-activity-strip > .rx-activity-item').length") or 0) == 1
                 )
                 checks.append(("removing a feed key removes its row", bool(removed), ""))
+                before = cdp.eval(
+                    "(() => { const b = document.querySelector('.rx-activity-strip > .rx-activity-item');"
+                    " return b ? b.getBoundingClientRect().x : null; })()"
+                )
+                feed.set(
+                    activity.ActivityItem(
+                        key="job:three",
+                        kind="job",
+                        owner_id="local-user",
+                        glyph="●",
+                        detail="第三条详情",
+                        href="/jobs",
+                        order=3.0,
+                    )
+                )
+                appended = wait_for(
+                    lambda: (cdp.eval("document.querySelectorAll('.rx-activity-strip > .rx-activity-item').length") or 0) == 2
+                )
+                after = cdp.eval(
+                    "(() => { const b = document.querySelector('.rx-activity-strip > .rx-activity-item');"
+                    " return b ? b.getBoundingClientRect().x : null; })()"
+                )
+                checks.append(
+                    (
+                        "appending a row leaves earlier rows in place",
+                        bool(appended) and before is not None and before == after,
+                        f"before={before} after={after}",
+                    )
+                )
+                feed.remove("job:three")
                 checks.append(("the page logs no console errors", not console_errors(cdp), ""))
         finally:
             os.chdir(home)
