@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import sys
 import tempfile
@@ -49,6 +50,7 @@ def main() -> int:
             runner = sys.modules.get("reflux_ext_jobs.runner")
             if runner is not None:
                 async def fake(job, hooks):
+                    await asyncio.sleep(5)
                     return f"done:{job.title}"
                 runner.run_agent_job = fake
 
@@ -101,6 +103,19 @@ def main() -> int:
                 )
                 landed = wait_for(lambda: "新任务" in (cdp.eval("document.body.innerText") or ""))
                 checks.append(("creating a job shows its card", bool(landed), ""))
+                gear = wait_for(
+                    lambda: cdp.eval(
+                        "!!document.querySelector('.rx-activity-strip .rx-activity-item .glyph.preset-workflow')"
+                    )
+                    is True
+                )
+                checks.append(
+                    (
+                        "the job shows in the activity strip as the workflow preset",
+                        bool(gear),
+                        "",
+                    )
+                )
                 checks.append(("the page logs no console errors", not console_errors(cdp), ""))
         finally:
             os.chdir(home)

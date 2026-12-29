@@ -39,6 +39,7 @@ class ActivityItem:
     kind: str
     owner_id: str | None = None
     glyph: str | None = None
+    preset: str | None = None
     active: bool = False
     detail: Any = None
     href: str | None = None

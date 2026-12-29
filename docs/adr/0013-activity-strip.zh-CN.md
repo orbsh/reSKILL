@@ -17,7 +17,7 @@ hover 时才懒加载详情已被否决：hover 是瞬时状态，首 hover 请�
 
 1. **layout 拥有状态 feed 和中央状态条。** 新增一个按 app 分表的贡献接口（`reskill/ext/activity.py`，与 `chat_ui.py` 同形状）保存扩展发布的 `ActivityItem`。它只在内存中保存当前状态；job 和 executor 的 store 仍是持久事实来源。layout 按当前连接用户过滤 feed 并渲染中央区域；扩展绝不直接写 layout 的槽。
 
-2. **feed API 按稳定 key 发布和移除。** 扩展调用 `api.activity.set(item)` 和 `api.activity.remove(key)`。`ActivityItem` 携带 `key`、`kind`、`owner_id`、可选的小 `glyph`、`active`（呼吸）、`detail` 构建器（节点或回调）、可选 `href` 和排序提示。`owner_id` 按连接过滤，用户看不到别人的 job 或 executor 状态；`owner_id=None` 保留给部署级全局项。更新同一个 key 替换该项，不追加新项。
+2. **feed API 按稳定 key 发布和移除。** 扩展调用 `api.activity.set(item)` 和 `api.activity.remove(key)`。`ActivityItem` 携带 `key`、`kind`、`owner_id`、可选的小 `glyph` 或 fluxen `preset` 图标、`active`（呼吸）、`detail` 构建器（节点或回调）、可选 `href` 和排序提示。`owner_id` 按连接过滤，用户看不到别人的 job 或 executor 状态；`owner_id=None` 保留给部署级全局项。更新同一个 key 替换该项，不追加新项。
 
 3. **状态条用 `tiles` 渲染成固定尺寸的行列表。** 状态条使用 `tiles`、列表 `source` 槽和 `items` 行模板（`dir="row"`），所以项有 key，并支持 append/remove/patch。每行是固定的小单元格（约 24px），只放小 glyph/圆点，不放长文字。layout CSS 限制状态条宽度和可见项数（过多时用汇总项）。`tiles` 的 `overflow` 轴不是内容裁剪；裁剪或截断规则放在产品 CSS 或行模板上。
 

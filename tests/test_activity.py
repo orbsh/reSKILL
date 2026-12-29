@@ -176,6 +176,7 @@ class JobsActivityCase(unittest.TestCase):
         items = activity.feed(self.app).snapshot("alice")
         self.assertEqual([item.key for item in items], [f"job:{job_id}"])
         self.assertEqual(items[0].kind, "job")
+        self.assertEqual(items[0].preset, "workflow")
         self.assertFalse(items[0].active)
         detail = items[0].detail()
         self.assertIn("T", "\n".join(all_texts(detail.model_dump(mode="json", by_alias=True, exclude_none=True))))

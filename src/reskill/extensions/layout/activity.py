@@ -55,9 +55,14 @@ def _row(ctx: Any, item: ActivityItem, row_id: str) -> Accrete:
     classes = ["rx-activity-item", id_color(item.key)]
     if item.active:
         classes.append("rx-activity-breath")
+    glyph_node = (
+        h.glyph(preset=item.preset, size="16px", classes=["rx-activity-glyph"])
+        if isinstance(item.preset, str) and item.preset
+        else h.text(glyph, classes=["rx-activity-glyph"])
+    )
     return h.frame(
         h.link(
-            children=[h.text(glyph, classes=["rx-activity-glyph"])],
+            children=[glyph_node],
             href=item.href or "#",
             classes=["rx-activity-link"],
         ),

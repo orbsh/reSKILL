@@ -66,7 +66,7 @@ def register(api) -> None:
                 key=key,
                 kind="job",
                 owner_id=job.owner,
-                glyph="●",
+                preset="workflow",
                 active=job.status == "running",
                 detail=functools.partial(job_detail, job),
                 href=PAGE,
