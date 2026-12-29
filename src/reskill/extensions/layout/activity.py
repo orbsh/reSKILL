@@ -54,7 +54,7 @@ def _row(ctx: Any, item: ActivityItem, row_id: str) -> Accrete:
     glyph = item.glyph if isinstance(item.glyph, str) and item.glyph else _GLYPH_DEFAULT
     classes = ["rx-activity-item", id_color(item.key)]
     if item.active:
-        classes.append("rx-activity-breath")
+        classes.append("rx-activity-active")
     glyph_node = (
         h.glyph(preset=item.preset, size="16px", classes=["rx-activity-glyph"])
         if isinstance(item.preset, str) and item.preset

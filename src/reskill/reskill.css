@@ -972,23 +972,10 @@
         font-weight: 700;
     }
 
-    .rx-activity-item.rx-activity-breath .rx-activity-glyph {
-        animation: rx-activity-breathe 1.5s ease-in-out infinite;
-    }
-
-    .rx-activity-item:not(.rx-activity-breath) .rx-activity-glyph {
+    /* An icon animates only with its own effect; the strip adds none. A preset glyph pauses
+       its built-in motion while the item is idle. */
+    .rx-activity-item:not(.rx-activity-active) .rx-activity-glyph {
         --glyph-play-state: paused;
-    }
-
-    @keyframes rx-activity-breathe {
-        0%, 100% { opacity: 0.38; transform: scale(0.86); }
-        50% { opacity: 1; transform: scale(1.08); }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-        .rx-activity-item.rx-activity-breath .rx-activity-glyph {
-            animation: none;
-        }
     }
 
     .rx-activity-panel {

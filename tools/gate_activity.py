@@ -130,32 +130,16 @@ def main() -> int:
                     )
                 )
                 motion = cdp.eval(
-                    "(() => { const g = document.querySelector('.rx-activity-item.rx-activity-breath .rx-activity-glyph');"
-                    " return g ? { name: getComputedStyle(g).animationName } : null; })()"
+                    "(() => { const g = document.querySelector('.rx-activity-item.rx-activity-active .rx-activity-glyph');"
+                    " return g ? { name: getComputedStyle(g).animationName, cls: g.className.baseVal ?? g.className } : null; })()"
                 ) or {}
                 checks.append(
                     (
-                        "active items breathe",
-                        "rx-activity-breathe" in str(motion.get("name", "")),
+                        "the strip adds no animation of its own",
+                        motion.get("name") == "none",
                         str(motion),
                     )
                 )
-                cdp.call(
-                    "Emulation.setEmulatedMedia",
-                    features=[{"name": "prefers-reduced-motion", "value": "reduce"}],
-                )
-                reduced = cdp.eval(
-                    "(() => { const g = document.querySelector('.rx-activity-item.rx-activity-breath .rx-activity-glyph');"
-                    " return g ? getComputedStyle(g).animationName : null; })()"
-                )
-                checks.append(
-                    (
-                        "reduced motion stops breathing",
-                        reduced == "none",
-                        f"animation={reduced}",
-                    )
-                )
-                cdp.call("Emulation.setEmulatedMedia", features=[])
 
                 cdp.call("Input.dispatchMouseEvent", type="mouseMoved", x=5, y=5)
                 hidden = wait_for(

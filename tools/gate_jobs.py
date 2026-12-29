@@ -116,6 +116,17 @@ def main() -> int:
                         "",
                     )
                 )
+                gear_breath = cdp.eval(
+                    "(() => { const g = document.querySelector('.rx-activity-strip .glyph.preset-workflow');"
+                    " return g ? getComputedStyle(g).animationName : null; })()"
+                )
+                checks.append(
+                    (
+                        "the job gear does not breathe",
+                        gear_breath == "none",
+                        f"animation={gear_breath}",
+                    )
+                )
                 checks.append(("the page logs no console errors", not console_errors(cdp), ""))
         finally:
             os.chdir(home)
