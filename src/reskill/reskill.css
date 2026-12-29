@@ -1103,6 +1103,36 @@
         padding: 2px 8px;
     }
 
+    /* Embedded task conversation: the same message stream and composer as `/chat`, sized to
+       the detail drawer instead of the page. The shared `#chat-main`/`#messages`/`#composer-row`
+       rules above apply because the drawer is the only conversation on `/jobs`. */
+    .rx-job-chat-host {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+    }
+
+    .rx-job-chat-host:empty {
+        display: none;
+    }
+
+    .rx-job-chat-window {
+        height: min(360px, 46vh);
+        min-height: 220px;
+        border: 1px solid var(--border-color);
+        border-radius: var(--round);
+        overflow: hidden;
+        background: var(--bg);
+    }
+
+    .rx-job-chat-window > #messages {
+        padding: 10px 10px 68px;
+    }
+
+    .rx-job-chat-window > #composer-row {
+        padding: 0 8px 8px;
+    }
+
     @keyframes rx-task-drawer-in {
         from { transform: translateX(100%); }
         to { transform: translateX(0); }
@@ -1127,8 +1157,17 @@
 
     .rx-job-actions {
         display: flex;
+        flex-direction: row;
+        align-items: center;
+        flex: 0 0 auto;
         flex-wrap: wrap;
         gap: 6px;
+    }
+
+    .rx-job-actions > .case,
+    .rx-job-actions > * {
+        flex: 0 0 auto;
+        align-self: center;
     }
 
     /* Deterministic activity/id colours: 24 Morandi-scale OKLCH hue slots (ADR 0013). The helper

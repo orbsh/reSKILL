@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from reflux.sdk import h
 
 from reskill.core.ext.tools import ToolSpec
+from reskill.chat import on_embedded_send, on_embedded_stop
 from reskill.ext.activity import ActivityItem
 
 from .page import PAGE, build_page, job_detail
@@ -157,6 +158,8 @@ def register(api) -> None:
         store.close()
 
     api.page(PAGE, title="任务", auth=True)(page)
+    api.uplink("jobs.chat.send", auth=True)(on_embedded_send)
+    api.uplink("jobs.chat.stop", auth=True)(on_embedded_stop)
 
     def _nav_jobs(scope: Any, props: dict[str, Any]) -> Any:
         return h.link("任务", href=PAGE, id="nav-jobs", classes="is-hover-wash")

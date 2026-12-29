@@ -39,8 +39,13 @@ __all__ = [
     "ChatSettings",
     "MessageRef",
     "composer",
+    "conversation_window",
     "discard",
+    "discard_embedded",
+    "embedded_state",
     "on_disconnect",
+    "on_embedded_send",
+    "on_embedded_stop",
     "on_send",
     "on_stop",
     "page",
@@ -149,10 +154,13 @@ def slot_key_for(session_id: str) -> str:
     return hashlib.sha1(session_id.encode("utf-8")).hexdigest()[:8]
 
 
-def default_model(ctx: Context) -> ReskillModel:
+def default_model(ctx: Context, session_id: str | None = None) -> ReskillModel:
     """The real model for this connection; tests replace `settings.model_factory`."""
     return ReskillModel(
-        user_id=ctx.user, session_id=session_id_for(ctx), hooks=ctx.app.hooks, ctx=ctx
+        user_id=ctx.user,
+        session_id=session_id or session_id_for(ctx),
+        hooks=ctx.app.hooks,
+        ctx=ctx,
     )
 
 
@@ -182,6 +190,17 @@ class Chat:
     cards: list[dict[str, Any]] = field(default_factory=list)
     # The model's thinking for the current turn, kept out of the answer text and stored as a views row.
     thinking: str = ""
+    # The surface this chat belongs to: the main page owns `messages`/`status`; a task drawer
+    # gets its own slot names and connection-data keys so the two streams never paint over each
+    # other even when both view the same channel.
+    surface: str = "main"
+    messages_slot: str = "messages"
+    status_slot: str = "status"
+    send_slot: str = "chat.send"
+    stop_slot: str = "chat.stop"
+    data_key: str = "chat"
+    messages_key: str = "messages_chat"
+    status_key: str = "status_shown"
 
     def record(self, role: str, text: str, views: str = "") -> Turn:
         turn = Turn(role, text, views)
@@ -230,6 +249,36 @@ def _chats(ctx: Context) -> dict[str, Chat]:
     return chats
 
 
+def _model_for(ctx: Context, session_id: str) -> Any:
+    """The model for one chat session; the default factory needs the explicit task channel id."""
+    factory = settings.model_factory
+    if factory is default_model:
+        return default_model(ctx, session_id=session_id)
+    return factory(ctx)
+
+
+def _new_chat(ctx: Context, session_id: str, **fields: Any) -> Chat:
+    """Create one conversation and load its visible history from the channel store."""
+    chat = Chat(
+        model=_model_for(ctx, session_id),
+        window=settings.window,
+        delay=settings.delay,
+        session_id=session_id,
+        slot_key=fields.pop("slot_key", slot_key_for(session_id)),
+        user_id=ctx.user,
+        **fields,
+    )
+    if settings.channel_store is not None and ctx.user:
+        try:
+            for message in settings.channel_store.messages(session_id, ctx.user, settings.window):
+                chat.record(message.role, message.content, message.views)
+        except Exception:
+            chat.turns.clear()
+            chat.total = 0
+        chat.seq = len(chat.turns)
+    return chat
+
+
 def state(ctx: Context) -> Chat:
     """The selected conversation, kept across channel switches until the connection ends."""
     channel_id = ctx.data.get("channel_id")
@@ -245,25 +294,49 @@ def state(ctx: Context) -> Chat:
     with _chats_lock(ctx):
         chat = chats.get(session_id)
         if chat is None:
-            chat = Chat(
-                model=settings.model_factory(ctx),
-                window=settings.window,
-                delay=settings.delay,
-                session_id=session_id,
-                slot_key=slot_key_for(session_id),
-                user_id=ctx.user,
-            )
-            if settings.channel_store is not None and ctx.user:
-                try:
-                    for message in settings.channel_store.messages(session_id, ctx.user, settings.window):
-                        chat.record(message.role, message.content, message.views)
-                except Exception:
-                    chat.turns.clear()
-                    chat.total = 0
-                chat.seq = len(chat.turns)
+            chat = _new_chat(ctx, session_id)
             chats[session_id] = chat
     ctx.data["chat"] = chat
     return chat
+
+
+def embedded_state(ctx: Context, channel_id: str) -> Chat:
+    """Open a fresh embedded chat session for one task channel inside the jobs drawer.
+
+    The embedded surface owns separate message/status slots and a separate Chat identity (its
+    slot_key includes the `jobs:` prefix), so it can stream the same channel as the main chat
+    page without writing into that page's slots. History is loaded from the channel store, the
+    same way the main page opens a session.
+    """
+    discard_embedded(ctx)
+    chat = _new_chat(
+        ctx,
+        channel_id,
+        slot_key=slot_key_for(f"jobs:{channel_id}"),
+        surface="jobs",
+        messages_slot="jobs.chat.messages",
+        status_slot="jobs.chat.status",
+        send_slot="jobs.chat.send",
+        stop_slot="jobs.chat.stop",
+        data_key="jobs_chat",
+        messages_key="jobs_messages_chat",
+        status_key="jobs_status_shown",
+    )
+    ctx.data["jobs_chat"] = chat
+    ctx.data["jobs_chat_id"] = channel_id
+    return chat
+
+
+def discard_embedded(ctx: Context) -> None:
+    """Forget the drawer conversation (closing/switching tasks cancels its in-flight turn)."""
+    chat = ctx.data.pop("jobs_chat", None)
+    ctx.data.pop("jobs_chat_id", None)
+    if isinstance(chat, Chat):
+        ctx.data.pop(chat.messages_key, None)
+        ctx.data.pop(chat.status_key, None)
+        task = getattr(chat, "task", None)
+        if task is not None and not task.done():
+            task.cancel()
 
 
 def discard(ctx: Context, session_id: str) -> None:
@@ -314,9 +387,9 @@ def _status_node(text: str) -> Accrete:
 def _set_status(ctx: Context, chat: Chat, text: str) -> None:
     """Remember this conversation's status and paint its compact marker when selected."""
     chat.status_text = text
-    if ctx.data.get("chat") is chat:
-        ctx.data["status_shown"] = chat.session_id
-        (ctx.slot / "status").set(_status_node(text))
+    if ctx.data.get(chat.data_key) is chat:
+        ctx.data[chat.status_key] = chat.session_id
+        ctx.slot(chat.status_slot).set(_status_node(text))
 
 
 def row(*children: Accrete, id: str, selector: str | None = None) -> Accrete:
@@ -777,30 +850,29 @@ def _bind_messages(ctx: Context, chat: Chat) -> Any:
                 item, row_id, ctx=ctx, session_id=chat.session_id
             ),
         )
-        bound = signal.bind(ctx.slot / "messages")
+        bound = signal.bind(ctx.slot(chat.messages_slot))
         chat.messages = bound
-        ctx.data["messages_chat"] = chat.session_id
+        ctx.data[chat.messages_key] = chat.session_id
         return bound
 
 
 def _refresh_messages(ctx: Context, chat: Chat) -> None:
     """Bring the visible list up to date, only while this conversation is still the selected one."""
-    if ctx.data.get("chat") is not chat:
+    if ctx.data.get(chat.data_key) is not chat:
         return
     with _messages_lock(ctx):
-        if chat.messages is None or ctx.data.get("messages_chat") != chat.session_id:
+        if chat.messages is None or ctx.data.get(chat.messages_key) != chat.session_id:
             _bind_messages(ctx, chat)
         else:
             chat.messages.refresh()
 
 
-def composer(scope: Any, props: dict[str, Any]) -> Accrete:
-    """The composer island: one box holding the textarea and both buttons."""
-    ctx = scope.ctx
+def _composer_form(ctx: Context, chat: Chat) -> Accrete:
+    """The composer markup shared by the main page island and an embedded conversation window."""
     extras: list[Any] = []
     app = getattr(ctx, "app", None)
     if app is not None and chat_ui_contributions(app, "composer"):
-        extras = _chat_contributions(ctx, "composer", state(ctx))
+        extras = _chat_contributions(ctx, "composer", chat)
     return h.frame(
         h.loom(
             h.input(
@@ -825,14 +897,14 @@ def composer(scope: Any, props: dict[str, Any]) -> Accrete:
                         ),
                         classes=["stack", "gap-md", "rx-composer-field"],
                         head=h.frame(
-                            source=scope.ctx.slot / "status",
+                            source=ctx.slot(chat.status_slot),
                             id="composer-status",
                         ),
                         head_pos={"h": "left", "v": "top"},
                     ),
                 ],
             ),
-            sink=ctx.slot / "chat" / "send",
+            sink=ctx.slot(chat.send_slot),
             submit=["enter", "button"],
             reset="clear",
             id="send",
@@ -841,14 +913,34 @@ def composer(scope: Any, props: dict[str, Any]) -> Accrete:
     )
 
 
+def composer(scope: Any, props: dict[str, Any]) -> Accrete:
+    """The composer island: one box holding the textarea and both buttons."""
+    ctx = scope.ctx
+    return _composer_form(ctx, state(ctx))
+
+
+def conversation_window(ctx: Context, chat: Chat) -> Accrete:
+    """The message stream + composer for an embedded conversation (reuses the main chat styles)."""
+    _bind_messages(ctx, chat)
+    if ctx.data.get(chat.status_key) != chat.session_id:
+        ctx.data[chat.status_key] = chat.session_id
+        ctx.slot(chat.status_slot).set(_status_node(chat.status_text or chat.status()))
+    return h.frame(
+        h.tiles(source=ctx.slot(chat.messages_slot), id="messages", variant="chat", overflow="grow"),
+        _composer_form(ctx, chat),
+        id="chat-main",
+        classes=["rx-chat-main", "rx-job-chat-window"],
+    )
+
+
 def page(ctx: Context, match: Any) -> Accrete:
     """The chat page; the composer is placed as an island."""
     slots = ctx.slot
     chat = state(ctx)
     _bind_messages(ctx, chat)
-    if ctx.data.get("status_shown") != chat.session_id:
-        ctx.data["status_shown"] = chat.session_id
-        (slots / "status").set(_status_node(chat.status_text or "就绪"))
+    if ctx.data.get(chat.status_key) != chat.session_id:
+        ctx.data[chat.status_key] = chat.session_id
+        ctx.slot(chat.status_slot).set(_status_node(chat.status_text or "就绪"))
     sidebar = settings.channel_view(ctx) if settings.channel_view is not None else None
     main = h.frame(
         h.tiles(source=slots / "messages", id="messages", variant="chat", overflow="grow"),
@@ -1161,6 +1253,29 @@ async def on_send(ctx: Context, frame: dict) -> None:
 
 async def on_stop(ctx: Context, frame: dict) -> None:
     chat = state(ctx)
+    if not chat.busy:
+        _set_status(ctx, chat, "没有正在进行的回答")
+        return
+    chat.stop.set()
+    chat.queue.clear()
+    _set_status(ctx, chat, "正在停止…")
+
+
+async def on_embedded_send(ctx: Context, frame: dict) -> None:
+    chat = ctx.data.get("jobs_chat")
+    if not isinstance(chat, Chat):
+        return
+    text = prompt_of(frame)
+    if text is None:
+        _set_status(ctx, chat, "这一帧里没有文本字段")
+        return
+    await send(ctx, chat, text)
+
+
+async def on_embedded_stop(ctx: Context, frame: dict) -> None:
+    chat = ctx.data.get("jobs_chat")
+    if not isinstance(chat, Chat):
+        return
     if not chat.busy:
         _set_status(ctx, chat, "没有正在进行的回答")
         return

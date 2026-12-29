@@ -20,8 +20,9 @@ from .store import Job, SQLiteJobStore, TagNode, TagTree
 
 PAGE = "/jobs"
 DRAWER_SLOT = "jobs.task_drawer"
+CHAT_SLOT = "jobs.task_chat"
 
-__all__ = ["PAGE", "DRAWER_SLOT", "build_page", "job_detail"]
+__all__ = ["PAGE", "DRAWER_SLOT", "CHAT_SLOT", "build_page", "job_detail"]
 
 _STAR_SVG = (
     '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">'
@@ -151,23 +152,43 @@ def build_page(
             )
             ctx.slot(DRAWER_SLOT).set(payload)
 
-        def drawer_close() -> None:
-            set_drawer(h.frame(id="task-drawer-empty", classes=["rx-task-drawer-empty"]))
-
-        def open_channel(channel_id: str) -> None:
-            ctx.data["channel_id"] = channel_id
-            ctx.data.pop("chat", None)
+        def reset_chat() -> None:
             import reskill.chat as chat_module
 
-            refresh = getattr(chat_module.settings, "channel_refresh", None)
-            if callable(refresh):
-                try:
-                    refresh(ctx)
-                except Exception:
-                    pass
-            ctx.go("/chat")
+            chat_module.discard_embedded(ctx)
+            try:
+                ctx.slot(CHAT_SLOT).set(
+                    h.frame(id="task-chat-empty", classes=["rx-job-chat-empty"])
+                )
+            except Exception:
+                pass
+
+        def drawer_close() -> None:
+            reset_chat()
+            ctx.data.pop("jobs_drawer_job", None)
+            set_drawer(h.frame(id="task-drawer-empty", classes=["rx-task-drawer-empty"]))
+
+        def open_chat(job: Job) -> None:
+            """Open an embedded conversation for this task channel inside the detail drawer."""
+            job = ensure_channel(job)
+            if not job.channel_id:
+                return
+            import reskill.chat as chat_module
+
+            chat = chat_module.embedded_state(ctx, job.channel_id)
+            window = chat_module.conversation_window(ctx, chat)
+            named = ctx.name_landings(window, path="layout")
+            payload = (
+                named.model_dump(mode="json", by_alias=True, exclude_none=True)
+                if hasattr(named, "model_dump")
+                else named
+            )
+            ctx.slot(CHAT_SLOT).set(payload)
 
         def show_new() -> None:
+            reset_chat()
+            ctx.data.pop("jobs_drawer_job", None)
+
             def create(_value: Any = None) -> None:
                 data = _value if isinstance(_value, dict) else {}
                 title = str(data.get("title") or "").strip()
@@ -224,14 +245,17 @@ def build_page(
             set_drawer(panel)
 
         def show_detail(job: Job) -> None:
+            if ctx.data.get("jobs_drawer_job") != job.id:
+                reset_chat()
+                ctx.data["jobs_drawer_job"] = job.id
             tags = store.task_tags(job.id)
             actions: list[Accrete] = []
 
             if job.channel_id:
                 actions.append(
                     h.loom(
-                        h.button("打开频道", classes=["rx-job-channel-open"]),
-                        sink=lambda _value, cid=job.channel_id: open_channel(cid),
+                        h.button("打开对话", classes=["rx-job-channel-open"]),
+                        sink=lambda _value, target=job: open_chat(target),
                         submit=["button"],
                         id=f"job-channel-{job.id}",
                     )
@@ -318,6 +342,7 @@ def build_page(
                     if actions
                     else []
                 ),
+                h.frame(source=ctx.slot(CHAT_SLOT), id="task-chat-host", classes=["rx-job-chat-host"]),
                 *_tag_forest_node(store, job.scope_kind, job.scope_id or user),
             ]
             if job.scope_kind == "team":

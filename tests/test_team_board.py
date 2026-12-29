@@ -218,6 +218,46 @@ class ChatMentionCase(unittest.TestCase):
         ])
 
 
+class EmbeddedTaskChatCase(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.store = SQLiteChannelStore(Path(self._tmp.name) / "channels.sqlite3")
+        self._old_factory = chat.settings.model_factory
+        self._old_store = chat.settings.channel_store
+        chat.settings.channel_store = self.store
+        chat.settings.model_factory = lambda ctx: type("M", (), {"name": "fake"})()
+        self.device = FakeDevice(path="/jobs")
+
+    def tearDown(self) -> None:
+        chat.settings.model_factory = self._old_factory
+        chat.settings.channel_store = self._old_store
+        self._tmp.cleanup()
+
+    def test_embedded_task_chat_is_a_fresh_session_with_channel_history(self) -> None:
+        from reskill.app import build_app
+
+        app = build_app(auth=False)
+        device = FakeDevice(path="/jobs", app=app)
+        device.data["user"] = "u1"
+        ctx = app.context(device)
+        channel = self.store.create("u1", "任务", kind="task", task_id="t1")
+        self.store.append(channel.id, "u1", "user", "之前的话")
+        first = chat.embedded_state(ctx, channel.id)
+        self.assertEqual(first.session_id, channel.id)
+        self.assertEqual(first.surface, "jobs")
+        self.assertEqual([turn.text for turn in first.turns], ["之前的话"])
+        self.assertEqual(first.messages_slot, "jobs.chat.messages")
+        self.assertNotEqual(first.slot_key, chat.slot_key_for(channel.id))
+        self.assertIs(ctx.data.get("jobs_chat"), first)
+        second = chat.embedded_state(ctx, channel.id)
+        self.assertIsNot(second, first)
+        self.assertEqual([turn.text for turn in second.turns], ["之前的话"])
+        chat.discard_embedded(ctx)
+        self.assertIsNone(ctx.data.get("jobs_chat"))
+        # the main chat surface's selected channel is untouched
+        self.assertIsNone(ctx.data.get("channel_id"))
+
+
 class TeamToolsCase(unittest.TestCase):
     def setUp(self) -> None:
         self._old = os.getcwd()

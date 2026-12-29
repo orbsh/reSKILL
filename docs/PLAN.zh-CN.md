@@ -339,6 +339,7 @@ assistant 消息面上的两个内置扩展；均已落地。
 - [x] 标签森林：按范围隔离的 `tag_tree`/`tag_node` 和每任务每树一个标签（`task_tag`），工具支持列出/建树/加节点/贴标签；跨范围标签树赋值会被拒绝。
 - [x] 树页面：`/jobs` 使用 fluxen 的 `tree` 组件（路径推导父子嵌套和引导线），默认只显示任务标题；点击标题从右侧滑入固定详情抽屉（索引不变形），抽屉含任务详情、团队策略/标签森林、频道打开/邀请和取消/重试控件；创建表单位于树上方，看板列已删除。
 - [x] 任务频道：channel 带 `kind`/`task_id`，显式 `channel_members`（SQLite 与 PostgreSQL），消息带 `author`；被邀请者可读写任务频道但无团队权限，任务频道即使为空也出现在其侧栏，创建任务时确保频道存在。
+- [x] 详情抽屉内对话：任务详情默认不显示对话；`打开对话` 在抽屉内打开与主对话相同的消息流与输入框，作为新的嵌入 chat 会话（独立的 `jobs.chat.*` 槽位，从任务频道加载历史），不跳转 `/chat`；关闭或切换任务会取消嵌入会话。单测和 `tools/gate_jobs.py` 覆盖默认无对话、发送、不跳转和重新打开加载历史。
 - [x] `@agent`：任务频道里人类普通消息只保存不启动模型 turn，只有显式 `@agent` 提及才启动 turn（chat.py）；测试覆盖门控和回复入库。
 - [x] 验证：reSKILL 294 个单测通过（新增 `tests/test_team_board.py`）；`tools/gate_jobs.py` 9/9 通过；ADR 0015、DESIGN、README、llms 已同步。
 - [ ] 下一步：`[extension.jobs] backend = sqlite|postgres` 下的 PostgreSQL 对等任务 store（同样的任务/记忆/标签/revision 方法、PG DDL、`FOR UPDATE SKIP LOCKED`/advisory 认领、SQLite→PG 拷贝）；可选 `okm-lake` → Delta 导出仅作备份/分析；SQLite 仍是本地默认且需要持久单写者卷。

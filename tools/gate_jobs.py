@@ -348,8 +348,122 @@ def main() -> int:
                     "[...document.querySelectorAll('#job-create button')]"
                     ".find(b => b.textContent.trim() === '创建任务')"
                 )
-                landed = wait_for(lambda: "新任务" in (cdp.eval("document.body.innerText") or ""))
+                landed = wait_for(
+                    lambda: cdp.eval(
+                        "[...document.querySelectorAll('#jobs-tree button')]"
+                        ".some(b => b.textContent.trim() === '新任务')"
+                    )
+                    is True
+                )
                 checks.append(("creating a job shows it in the index", bool(landed), ""))
+                # Embedded task conversation: opening detail shows no chat; the action opens the
+                # same stream/composer inside the drawer without leaving /jobs.
+                cdp.click_js(
+                    "[...document.querySelectorAll('#jobs-tree button')]"
+                    ".find(x => x.textContent.trim() === '新任务')"
+                )
+                detail_open = wait_for(
+                    lambda: cdp.eval(
+                        "!!document.querySelector('.rx-task-drawer') && !document.querySelector('.rx-job-chat-window')"
+                    )
+                    is True
+                )
+                open_button = cdp.eval(
+                    "(() => { const b = [...document.querySelectorAll('.rx-task-drawer button')]"
+                    ".find(x => x.textContent.trim() === '打开对话'); return b ? b.textContent.trim() : null; })()"
+                )
+                checks.append(
+                    (
+                        "task detail starts without a conversation and offers 打开对话",
+                        bool(detail_open) and bool(open_button),
+                        f"button={open_button}",
+                    )
+                )
+                if open_button:
+                    wait_for(
+                        lambda: cdp.eval(
+                            "(() => { const d = document.querySelector('.rx-task-drawer');"
+                            " return !!d && Math.abs(d.getBoundingClientRect().right - innerWidth) <= 1; })()"
+                        )
+                        is True
+                    )
+                    time.sleep(0.25)
+                    cdp.click_js(
+                        "[...document.querySelectorAll('.rx-task-drawer button')]"
+                        ".find(x => x.textContent.trim() === '打开对话')"
+                    )
+                chat_open = wait_for(
+                    lambda: cdp.eval(
+                        "!!document.querySelector('.rx-task-drawer .rx-job-chat-window')"
+                        " && !!document.querySelector('.rx-job-chat-window #messages')"
+                        " && !!document.querySelector('.rx-job-chat-window #composer-row textarea')"
+                        " && !!document.getElementById('jobs-tree')"
+                    )
+                    is True
+                )
+                checks.append(("打开对话 sends a stream window inside the drawer without navigating", bool(chat_open), ""))
+                if chat_open:
+                    cdp.eval(
+                        "(() => { const c = document.querySelector('.rx-job-chat-window #composer-row textarea');"
+                        " c.value = '任务里说一句'; c.dispatchEvent(new Event('input', {bubbles: true}));"
+                        " return true; })()"
+                    )
+                    cdp.click_js(
+                        "[...document.querySelectorAll('.rx-job-chat-window #composer-row button')]"
+                        ".find(b => b.textContent.trim() === '发送')"
+                    )
+                    sent = wait_for(
+                        lambda: "任务里说一句" in (
+                            cdp.eval(
+                                "document.querySelector('.rx-job-chat-window #messages')?.innerText || ''"
+                            )
+                            or ""
+                        )
+                    )
+                    checks.append(("the embedded composer streams and shows a task message", bool(sent), ""))
+                # close and reopen: no conversation by default, then history loads in a fresh session
+                cdp.click_js("document.querySelector('.rx-task-drawer-close')")
+                wait_for(lambda: cdp.eval("!document.querySelector('.rx-task-drawer')") is True)
+                cdp.click_js(
+                    "[...document.querySelectorAll('#jobs-tree button')]"
+                    ".find(x => x.textContent.trim() === '新任务')"
+                )
+                fresh = wait_for(
+                    lambda: cdp.eval(
+                        "!!document.querySelector('.rx-task-drawer') && !document.querySelector('.rx-job-chat-window')"
+                    )
+                    is True
+                )
+                if fresh:
+                    wait_for(
+                        lambda: cdp.eval(
+                            "(() => { const d = document.querySelector('.rx-task-drawer');"
+                            " return !!d && Math.abs(d.getBoundingClientRect().right - innerWidth) <= 1; })()"
+                        )
+                        is True
+                    )
+                    time.sleep(0.25)
+                    cdp.click_js(
+                        "[...document.querySelectorAll('.rx-task-drawer button')]"
+                        ".find(x => x.textContent.trim() === '打开对话')"
+                    )
+                history = wait_for(
+                    lambda: "任务里说一句" in (
+                        cdp.eval(
+                            "document.querySelector('.rx-job-chat-window #messages')?.innerText || ''"
+                        )
+                        or ""
+                    )
+                )
+                checks.append(
+                    (
+                        "reopening starts with no chat and loads the task history into a new session",
+                        bool(fresh) and bool(history),
+                        "",
+                    )
+                )
+                cdp.click_js("document.querySelector('.rx-task-drawer-close')")
+                wait_for(lambda: cdp.eval("!document.querySelector('.rx-task-drawer')") is True)
                 gear = wait_for(
                     lambda: cdp.eval(
                         "!!document.querySelector('.rx-activity-strip .rx-activity-item .glyph.preset-workflow')"
