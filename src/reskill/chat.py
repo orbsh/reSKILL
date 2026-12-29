@@ -319,19 +319,7 @@ def _set_status(ctx: Context, chat: Chat, text: str) -> None:
 
 
 def row(*children: Accrete, id: str, selector: str | None = None) -> Accrete:
-    return h.frame(*children, id=id, selector=selector)
-
-
-def _bubbles() -> list[Accrete]:
-    """The two row shells of the conversation: the person's bubble and the assistant's column.
-
-    The assistant template is only the row shell; `_message_node` owns its bubble card and the
-    footer below it (the AI note, the live stop control) so the footer stays outside the bubble.
-    """
-    return [
-        h.frame(selector="user", variant="message-user", classes=["rx-message-user"]),
-        h.frame(selector="assistant", classes=["rx-message-assistant-shell"]),
-    ]
+    return h.entry(*children, id=id, selector=selector, classes=["box", "is-card"])
 
 
 def _assistant_footer(
@@ -410,7 +398,7 @@ def _assistant_row(
     if live:
         classes.append("rx-message-live")
     tail_nodes = _chat_contributions(ctx, "message_tail", ref) if ref is not None else []
-    return h.frame(
+    return h.entry(
         bubble,
         _assistant_footer(row_id, live=live, stopped=stopped, ctx=ctx, ref=ref),
         *tail_nodes,
@@ -483,7 +471,7 @@ def _message_node(
         bubble = h.frame(
             _views(item.views),
             h.text(source=item.reply, format="md", classes=["reflux-copy-text"]),
-            variant="message-assistant",
+            variant="card",
             classes=["rx-message-assistant"],
         )
         return _assistant_row(bubble, row_id, live=True, ctx=ctx, ref=ref)
@@ -522,7 +510,7 @@ def _message_node(
     children.append(answer)
     if selector == "user":
         return row(*children, id=row_id, selector=selector)
-    bubble = h.frame(*children, variant="message-assistant", classes=["rx-message-assistant"])
+    bubble = h.frame(*children, variant="card", classes=["rx-message-assistant"])
     return _assistant_row(
         bubble, row_id, stopped=ref.stopped, ctx=ctx, ref=ref
     )
@@ -555,7 +543,7 @@ def _error_row(
     children.append(h.text("这一轮的日志已记录（chat.turn.failed）", variant="muted"))
     bubble = h.frame(
         *children,
-        variant="message-assistant",
+        variant="card",
         classes=["rx-message-assistant", "reflux-copy-text"],
     )
     return _assistant_row(bubble, row_id, ctx=ctx)
@@ -862,7 +850,7 @@ def page(ctx: Context, match: Any) -> Accrete:
         (slots / "status").set(_status_node(chat.status_text or "就绪"))
     sidebar = settings.channel_view(ctx) if settings.channel_view is not None else None
     main = h.frame(
-        h.tiles(source=slots / "messages", id="messages", variant="chat", items=_bubbles(), overflow="grow"),
+        h.tiles(source=slots / "messages", id="messages", variant="chat", overflow="grow"),
         h.island(composer, key="composer"),
         id="chat-main" if sidebar is not None else "chat-page",
         classes=["rx-chat-main"],

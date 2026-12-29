@@ -167,17 +167,11 @@ class TestChatPage(unittest.TestCase):
 
         tiles = find(node, "messages")
         assert tiles is not None
-        self.assertEqual(tiles["attrs"]["class"], ["box", "ac-stretch", "gap", "scrolly"])
+        self.assertEqual(tiles["type"], "tiles")
+        self.assertEqual(tiles["attrs"]["class"], ["box", "ac-stretch", "gap"])
         self.assertEqual(tiles["attrs"].get("overflow"), "grow", "a vertical chat stream must not wrap into horizontal columns")
         self.assertNotIn("wrap", tiles["attrs"])
-        shells = {item["attrs"]["selector"]: item["attrs"]["class"] for item in tiles.get("items") or []}
-        self.assertEqual(set(shells), {"user", "assistant"})
-        self.assertIn("as-end", shells["user"])
-        self.assertIn("primary", shells["user"])
-        self.assertIn("rx-message-user", shells["user"])
-        self.assertIn("rx-message-assistant-shell", shells["assistant"])
-        self.assertNotIn("primary", shells["assistant"])
-        self.assertNotIn("rx-message-user", shells["assistant"])
+        self.assertNotIn("items", tiles, "speaker styling is keyed by row selector, not template shells")
 
     def test_each_message_row_names_its_sender(self) -> None:
         from reflux.sdk import dump  # noqa: PLC0415

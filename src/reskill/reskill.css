@@ -320,29 +320,17 @@
         color: var(--error);
     }
 
-    /* Message rows are cards too (the frame presets carry `is-card`: surface, corner, soft shadow,
-       no border); each side keeps its own light fill so the two speakers read apart: the person's row
-       takes a light tint of the theme colour and theme ink, the assistant's a neutral wash and body
-       ink. */
-    .rx-message-user.primary {
+    /* The message list is a `tiles`; its rows carry `selector` user / assistant and fluxen
+       exposes that selector as `data-selector` on the row element. Speaker styling lives here
+       on the selector, not in per-message server variants or template shells. */
+    #messages > [data-selector="user"] {
+        align-self: flex-end;
+        flex: 0 0 auto;
         background-color: color-mix(in oklab, var(--primary) 10%, var(--bg));
         color: var(--primary);
     }
 
-    .rx-message-assistant {
-        /* The model's answer is the palest warm sheet: lighter than the user's tinted bubble,
-           with only a trace of cream chroma; dark mode keeps a warm near-surface tone. */
-        background-color: light-dark(oklch(0.985 0.012 92), oklch(0.21 0.008 92));
-        color: var(--fg);
-    }
-
-    /* The tile's assistant template is only a transparent shell; the row itself owns the bubble
-       and the footer below it, so the AI note lives outside the card. */
-    .rx-message-assistant-shell {
-        display: contents;
-    }
-
-    .rx-message-assistant-row {
+    #messages > [data-selector="assistant"] {
         display: flex;
         flex-direction: column;
         align-items: flex-start;
@@ -351,6 +339,13 @@
         gap: 4px;
         max-width: 100%;
         min-width: 0;
+    }
+
+    #messages > [data-selector="assistant"] > .rx-message-assistant {
+        /* The model's answer is the palest warm sheet: lighter than the user's tinted bubble,
+           with only a trace of cream chroma; dark mode keeps a warm near-surface tone. */
+        background-color: light-dark(oklch(0.985 0.012 92), oklch(0.21 0.008 92));
+        color: var(--fg);
     }
 
     .rx-message-footer {
