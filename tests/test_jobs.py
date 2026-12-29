@@ -238,7 +238,7 @@ class JobsExtensionCase(unittest.TestCase):
         ids = [node_id for frame in frames for op in frame for node_id in all_ids(op.get("data"))]
         self.assertIn("jobs-page", ids)
         self.assertIn("task-scope-user-u1", ids)
-        self.assertIn(f"job-node-{job.id}", ids)
+        self.assertIn(f"job-open-{job.id}", ids)
         texts = "\n".join(
             text for frame in frames for op in frame for text in all_texts(op.get("data"))
         )

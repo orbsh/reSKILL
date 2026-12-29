@@ -71,4 +71,4 @@ jobs 扩展（ADR 0010）是单 owner 的 SQLite 存储加一个看板页。任�
 
 ## 实施说明（2026-12-29）
 
-阶段 1 已实现在 `src/reskill/extensions/jobs/`（store、树页面、工具）和 `src/reskill/extensions/channel/`（频道成员、任务频道、消息作者）中；`src/reskill/chat.py` 对任务频道普通消息只保存不调用模型，只有 `@agent` 才触发 Agent。团队策略文档、团队记忆 revision、按范围隔离的标签森林、任务 revision 和任务频道由 `tests/test_team_board.py` 与 `tools/gate_jobs.py` 覆盖。配置的 SQLite 路径必须放在持久卷上（单写者）。PostgreSQL 对等 store 和可选的 okm/lake 导出仍未完成。
+阶段 1 已实现在 `src/reskill/extensions/jobs/`（store、采用 fluxen `tree` 的标题索引与固定右侧详情抽屉、工具）和 `src/reskill/extensions/channel/`（频道成员、任务频道、消息作者）中；`src/reskill/chat.py` 对任务频道普通消息只保存不调用模型，只有 `@agent` 才触发 Agent。团队策略文档、团队记忆 revision、按范围隔离的标签森林、任务 revision 和任务频道由 `tests/test_team_board.py` 与 `tools/gate_jobs.py` 覆盖。配置的 SQLite 路径必须放在持久卷上（单写者）。PostgreSQL 对等 store 和可选的 okm/lake 导出仍未完成。

@@ -91,9 +91,78 @@ def main() -> int:
                 )
                 checks.append(
                     (
-                        "the team section shows its policy and tag forest",
-                        "任务分类策略" in text and "标签森林" in text and "待办" in text,
+                        "task rows default to titles without an open drawer",
+                        "团队根任务" in text and cdp.eval("!document.querySelector('.rx-task-drawer')") is True,
                         "",
+                    )
+                )
+                before = cdp.eval(
+                    "(() => { const b = [...document.querySelectorAll('button')]"
+                    ".find(x => x.textContent.trim() === '团队根任务');"
+                    " const row = b && b.closest('.tree-row');"
+                    " const scope = document.querySelector('.rx-task-scope');"
+                    " return row && scope ? {row: row.getBoundingClientRect().width,"
+                    " scope: scope.getBoundingClientRect().width} : null; })()"
+                )
+                cdp.click_js(
+                    "[...document.querySelectorAll('button')]"
+                    ".find(x => x.textContent.trim() === '团队根任务')"
+                )
+                opened = wait_for(lambda: cdp.eval("!!document.querySelector('.rx-task-drawer')") is True)
+                checks.append(("clicking a title slides the detail drawer in from the right", bool(opened), ""))
+                landed = wait_for(
+                    lambda: cdp.eval(
+                        "(() => { const d = document.querySelector('.rx-task-drawer');"
+                        " return !!d && Math.abs(d.getBoundingClientRect().right - innerWidth) <= 1; })()"
+                    )
+                    is True
+                )
+                drawer = cdp.eval(
+                    "(() => { const d = document.querySelector('.rx-task-drawer'); if (!d) return null;"
+                    " const r = d.getBoundingClientRect(); const cs = getComputedStyle(d);"
+                    " return {position: cs.position, right: Math.round(r.right), innerWidth: innerWidth,"
+                    " text: d.innerText, animation: cs.animationName}; })()"
+                ) or {}
+                checks.append(
+                    (
+                        "the drawer is fixed at the right edge and shows team policy and tag forest",
+                        drawer.get("position") == "fixed"
+                        and abs(int(drawer.get("right", 0)) - int(drawer.get("innerWidth", 0))) <= 1
+                        and "任务分类策略" in str(drawer.get("text", ""))
+                        and "标签森林" in str(drawer.get("text", ""))
+                        and "待办" in str(drawer.get("text", "")),
+                        f"landed={landed} position={drawer.get('position')}",
+                    )
+                )
+                after = cdp.eval(
+                    "(() => { const b = [...document.querySelectorAll('button')]"
+                    ".find(x => x.textContent.trim() === '团队根任务');"
+                    " const row = b && b.closest('.tree-row');"
+                    " const scope = document.querySelector('.rx-task-scope');"
+                    " return row && scope ? {row: row.getBoundingClientRect().width,"
+                    " scope: scope.getBoundingClientRect().width} : null; })()"
+                )
+                same = (
+                    before is not None
+                    and after is not None
+                    and abs(float(before["row"]) - float(after["row"])) < 0.5
+                    and abs(float(before["scope"]) - float(after["scope"])) < 0.5
+                )
+                checks.append(
+                    (
+                        "opening the drawer leaves the index geometry unchanged",
+                        bool(same),
+                        f"before={before} after={after}",
+                    )
+                )
+                if cdp.eval("!!document.querySelector('.rx-task-drawer-close')") is True:
+                    cdp.click_js("document.querySelector('.rx-task-drawer-close')")
+                closed = wait_for(lambda: cdp.eval("!document.querySelector('.rx-task-drawer')") is True)
+                checks.append(
+                    (
+                        "the drawer closes without redrawing the index",
+                        bool(closed),
+                        str(cdp.eval("document.querySelector('.rx-task-drawer')?.className")),
                     )
                 )
                 has_form = cdp.eval(

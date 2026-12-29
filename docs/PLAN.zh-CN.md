@@ -337,7 +337,7 @@ assistant 消息面上的两个内置扩展；均已落地。
 - [x] 任务范围：job 行上的 `scope_kind`（`user`/`team`）+ `scope_id`（旧行回填为个人）；按成员关系检查可见性；团队任务必须存在团队；父子链接保持同一范围并拒绝成环；任务文本修改/移动写入只追加的 `job_revision`。
 - [x] 团队记忆与策略：团队拥有 `task_policy` 文档（默认规则包含 Gitea 关联即团队任务）和带只追加 revision 的文本记忆条目；store 支持恢复与策略读写，工具 `team_memory_*` / `get_team_policy`；策略文档对记忆工具只读且不可删除。
 - [x] 标签森林：按范围隔离的 `tag_tree`/`tag_node` 和每任务每树一个标签（`task_tag`），工具支持列出/建树/加节点/贴标签；跨范围标签树赋值会被拒绝。
-- [x] 树页面：`/jobs` 渲染个人和团队任务树（父子嵌套）、团队分类策略和标签森林、任务频道打开/邀请控件和创建表单；看板列已删除。
+- [x] 树页面：`/jobs` 使用 fluxen 的 `tree` 组件（路径推导父子嵌套和引导线），默认只显示任务标题；点击标题从右侧滑入固定详情抽屉（索引不变形），抽屉含任务详情、团队策略/标签森林、频道打开/邀请和取消/重试控件；创建表单位于树上方，看板列已删除。
 - [x] 任务频道：channel 带 `kind`/`task_id`，显式 `channel_members`（SQLite 与 PostgreSQL），消息带 `author`；被邀请者可读写任务频道但无团队权限，任务频道即使为空也出现在其侧栏，创建任务时确保频道存在。
 - [x] `@agent`：任务频道里人类普通消息只保存不启动模型 turn，只有显式 `@agent` 提及才启动 turn（chat.py）；测试覆盖门控和回复入库。
 - [x] 验证：reSKILL 294 个单测通过（新增 `tests/test_team_board.py`）；`tools/gate_jobs.py` 9/9 通过；ADR 0015、DESIGN、README、llms 已同步。

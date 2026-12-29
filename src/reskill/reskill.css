@@ -827,6 +827,7 @@
         flex-direction: column;
         gap: 12px;
         min-height: 100%;
+        position: relative;
     }
 
     .rx-job-create {
@@ -840,34 +841,111 @@
         min-width: min(24rem, 100%);
     }
 
-    .rx-jobs-board {
+    /* Task index: fluxen's `tree` draws the path-derived nesting/guides; only the row label is
+       product-owned. The detail drawer is fixed, so opening it never changes the tree's width. */
+    .rx-task-scope {
         display: flex;
-        align-items: flex-start;
-        gap: 12px;
-        overflow-x: auto;
-        padding-bottom: 4px;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
     }
 
-    .rx-jobs-column {
+    .rx-scope-title {
+        margin-top: 6px;
+        margin-bottom: 2px;
+    }
+
+    .rx-task-tree .tree-row {
+        min-width: 0;
+        padding-block: 2px;
+    }
+
+    .rx-task-tree .tree-label,
+    .rx-task-tree .tree-label > * {
+        min-width: 0;
+    }
+
+    .rx-task-tree .tree-label .case {
         display: flex;
-        flex: 1 1 0;
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .rx-task-tree .rx-task-title {
+        display: block;
+        flex: 1 1 auto;
+        width: 100%;
+        min-width: 0;
+        padding: 2px 6px;
+        border: 0;
+        border-radius: calc(var(--round) / 2);
+        background: transparent;
+        color: var(--primary);
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .rx-task-tree .rx-task-title:hover {
+        background: color-mix(in oklab, var(--fg) 8%, transparent);
+        text-decoration: underline;
+    }
+
+    /* Right-side detail drawer: fixed over the page so opening it never changes the index's
+       width, row wrapping or scroll offset. */
+    .rx-task-drawer-host,
+    .rx-task-drawer-empty {
+        display: contents;
+    }
+
+    .rx-task-drawer {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 60;
+        display: flex;
         flex-direction: column;
         gap: 8px;
-        min-width: 180px;
-        padding: 8px;
+        width: min(440px, 92vw);
+        padding: 12px;
+        overflow-y: auto;
         background: var(--bg);
-        border: 1px solid var(--border-color);
-        border-radius: var(--round);
+        border-left: 1px solid var(--border-color);
+        box-shadow: -8px 0 24px color-mix(in oklab, var(--fg) 18%, transparent);
+        animation: rx-task-drawer-in 180ms ease-out;
     }
 
-    .rx-job-card {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        padding: 8px;
-        background: var(--bg);
-        border: 1px solid var(--border-color);
-        border-radius: var(--round);
+    .rx-task-drawer-head {
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    .rx-task-drawer-title {
+        flex: 1 1 auto;
+        min-width: 0;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+    }
+
+    .rx-task-drawer-close {
+        flex: 0 0 auto;
+        padding: 2px 8px;
+    }
+
+    @keyframes rx-task-drawer-in {
+        from { transform: translateX(100%); }
+        to { transform: translateX(0); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .rx-task-drawer {
+            animation: none;
+        }
     }
 
     .rx-job-title {
@@ -883,6 +961,7 @@
 
     .rx-job-actions {
         display: flex;
+        flex-wrap: wrap;
         gap: 6px;
     }
 
