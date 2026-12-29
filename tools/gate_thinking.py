@@ -114,7 +114,8 @@ def main() -> int:
                     " return {note: note.textContent, noteInBubble: !!note.closest('.rx-message-assistant'),"
                     "   stopInBubble: !!stop.closest('.rx-message-assistant'),"
                     "   stopIcon: stopIcon, stopId: stop.id,"
-                    "   anim: getComputedStyle(icon).animationName, composerStop,"
+                    "   anim: getComputedStyle(icon.querySelector('.star1') || icon).animationName,"
+                    "   play: getComputedStyle(icon.querySelector('.star1') || icon).animationPlayState, composerStop,"
                     "   sameLine, flow, footerW: fr.width, actionsW: ar.width, footerH: fr.height,"
                     "   bubbleFooterGap: fr.top - br.bottom,"
                     "   copyLeft: cr.left - fr.left, stopLeft: sr.left - fr.left,"
@@ -129,7 +130,8 @@ def main() -> int:
                         and not live["noteInBubble"]
                         and not live["stopInBubble"]
                         and live["stopIcon"]
-                        and live["anim"] == "glyph-breathe"
+                        and live["anim"] == "glyph-pulse"
+                        and live["play"] == "running"
                         and live["sameLine"]
                         and live["flow"]
                         and live["copyLeft"] < 4
@@ -155,13 +157,14 @@ def main() -> int:
                     " const row = document.querySelector('.rx-message-live');"
                     " const icon = row && row.querySelector('.rx-skill-icon');"
                     " if (!row || !icon) return null;"
-                    " return {cls: icon.getAttribute('class'), anim: getComputedStyle(icon).animationName};"
+                    " return {cls: icon.getAttribute('class'), anim: getComputedStyle(icon.querySelector('.spin') || icon).animationName,"
+                    "   play: getComputedStyle(icon.querySelector('.spin') || icon).animationPlayState};"
                     "})()"
                 )
                 checks.append(
                     (
                         "the live skill gear spins on the same explicit switch",
-                        bool(gear) and gear["anim"] == "glyph-spin",
+                        bool(gear) and gear["anim"] == "glyph-spin" and gear["play"] == "running",
                         repr(gear),
                     )
                 )
@@ -241,7 +244,7 @@ def main() -> int:
                     "  headHeight: hr.height, headLine: parseFloat(hs.lineHeight),"
                     "  frameW: fr.width, rowW: rr ? rr.width : 0, headW: hr.width, textW: headText.getBoundingClientRect().width,"
                     "  arrow: getComputedStyle(head, '::after').content,"
-                    "  glyphCls: icon.getAttribute('class'), glyphAnim: ics.animationName, glyphWidth: icon.getBoundingClientRect().width,"
+                    "  glyphCls: icon.getAttribute('class'), glyphAnim: (icon.querySelector('.star1') ? getComputedStyle(icon.querySelector('.star1')).animationName : ''), glyphWidth: icon.getBoundingClientRect().width,"
                     "  headText: headText.textContent, bodyText: bodyText.textContent};"
                     "})()"
                 )
@@ -256,7 +259,7 @@ def main() -> int:
                     bool(info) and info["bodyDisplay"] == "none"
                     and info["headHeight"] <= info["headLine"] + 2
                     and "最新一行思考" in info["headText"]
-                    and "ring" in info["glyphCls"] and "breathe" in info["glyphCls"]
+                    and "preset-thinking" in info["glyphCls"]
                     and info["glyphWidth"] > 0
                     and info["arrow"] in ("none", "normal", "")
                     and info["frameW"] >= info["rowW"]
@@ -304,12 +307,15 @@ def main() -> int:
                     " const icon = frame && frame.querySelector('.rx-thinking-icon');"
                     " if (!head || !icon) return null;"
                     " const cs = getComputedStyle(icon);"
-                    " return {live: head.classList.contains('live'), anim: cs.animationName,"
+                    " const star = icon.querySelector('.star1');"
+                    " const s = star ? getComputedStyle(star) : null;"
+                    " return {live: head.classList.contains('live'), anim: s ? s.animationName : 'none',"
+                    "   play: s ? s.animationPlayState : 'running',"
                     "   opacity: cs.opacity, width: icon.getBoundingClientRect().width};"
                     "})()"
                 )
                 checks.append(("the head glyph stops after the stream and stays visible",
-                    bool(stopped) and not stopped["live"] and stopped["anim"] == "none"
+                    bool(stopped) and not stopped["live"] and stopped["play"] == "paused"
                     and float(stopped["opacity"]) > 0.9 and stopped["width"] > 0, repr(stopped)))
 
                 Thinker.release.clear()

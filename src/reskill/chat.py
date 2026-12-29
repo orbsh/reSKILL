@@ -625,7 +625,7 @@ def _thinking_node(source: Any, *, preview: Any = None, id: str | None = None) -
             classes=["text-sm", "rx-thinking-body"],
         ),
         head=h.frame(
-            h.glyph(shape="ring", effect="breathe", classes=["rx-thinking-icon"]),
+            h.glyph(preset="thinking", classes=["rx-thinking-icon"]),
             h.text(
                 source=preview,
                 format="plain",
@@ -654,7 +654,7 @@ def _skill_node(
     return h.frame(
         body,
         head=h.frame(
-            h.glyph(shape="gear", effect="spin", classes=["rx-skill-icon"]),
+            h.glyph(preset="workflow", classes=["rx-skill-icon"]),
             h.text(
                 source=preview,
                 format="plain",

@@ -318,8 +318,7 @@ class TestChatPage(unittest.TestCase):
         head_row = node["head"]
         icon, head = head_row["children"]
         self.assertEqual(icon["type"], "glyph")
-        self.assertEqual(icon["attrs"]["shape"], "ring")
-        self.assertEqual(icon["attrs"]["effect"], "breathe")
+        self.assertEqual(icon["attrs"]["preset"], "thinking")
         self.assertIn("rx-thinking-icon", icon["attrs"]["class"])
         self.assertIn("rx-muted", head["attrs"]["class"])
         self.assertIn("text-sm", head["attrs"]["class"])
@@ -344,7 +343,7 @@ class TestChatPage(unittest.TestCase):
         assert frame is not None
         self.assertEqual(frame["open"], {"toggle": False})
         icon, head = frame["head"]["children"]
-        self.assertEqual(icon["attrs"]["shape"], "ring")
+        self.assertEqual(icon["attrs"]["preset"], "thinking")
         self.assertEqual(head["source"]["default"], "先想一下")
         self.assertEqual(frame["children"][0]["source"]["default"], "先想一下")
         self.assertIn("rx-thinking-head", head["attrs"]["class"])

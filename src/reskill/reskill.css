@@ -800,21 +800,18 @@
 
     .rx-thinking > .frame-head .glyph,
     .rx-skill > .frame-head .glyph {
-        animation: none;
-        /* The head preview is 0.7rem; bump the mark to ~13px so an 8-tooth gear keeps
-           readable teeth and gaps at this size. */
+        --glyph-play-state: paused;
+        /* The head preview is 0.7rem; bump the mark to ~13px so the preset artwork keeps
+           readable strokes and gaps at this size. */
         font-size: 1.15em;
     }
 
     /* The glyph's motion is gated by the explicit live-row switch (`rx-message-live` on the
        streaming assistant row), not by fluxen's 1 s text-idle timer. Once the turn is stored and
        the row is redrawn from history, the glyph is static but stays visible. */
-    .rx-message-live .rx-thinking > .frame-head .glyph.breathe {
-        animation: glyph-breathe 1.6s ease-in-out infinite;
-    }
-
-    .rx-message-live .rx-skill > .frame-head .glyph.spin {
-        animation: glyph-spin 1.4s linear infinite;
+    .rx-message-live .rx-thinking > .frame-head .glyph,
+    .rx-message-live .rx-skill > .frame-head .glyph {
+        --glyph-play-state: running;
     }
 
     .rx-thinking > .frame-head p,
