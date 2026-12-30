@@ -2,7 +2,7 @@
 
 English | [简体中文](skill-rbac.zh-CN.md)
 
-Status: landed — policy, SQLite source and the admin form page; the tree editor waits for fluxen's `tree` node. Scope: `src/reskill/extensions/skill_rbac/`, `src/reskill/extensions/rbac_sql/`, `src/reskill/masks.py`, `src/reskill/skills/rbac.py`, and the `skill.filter` / `rbac.source` hooks.
+Status: landed — policy, SQLite source and the admin form page listing the provider catalog as a tree; the checkbox editor on the tree is not built. Scope: `src/reskill/extensions/skill_rbac/`, `src/reskill/extensions/rbac_sql/`, `src/reskill/masks.py`, `src/reskill/skills/rbac.py`, and the `skill.filter` / `rbac.source` hooks.
 
 The template `skill_filter` extension proved the seam: every provider surface projects through one request-time filter. This plan replaces its allowlist with a role model, moves the data into SQL, and keeps the seam unchanged.
 
@@ -68,7 +68,7 @@ Unchanged from `docs/skill-permissions.md` §4: prompt rendering, `discover_skil
 ## 7. Admin surface
 
 - The page is `/skill-rbac`. Editing is gated by `[extension.skill_rbac] admin_users = [...]` today; a `skill:rbac-admin` permission is the follow-up, and the page must never let a user grant themselves a role.
-- v1 edits by name through small forms: create a role, grant/revoke a skill on a role, assign a role to a user, put a user in a group. The tree editor (drag, delete, checkbox) waits for fluxen's `tree` node; the data model here does not change when it lands.
+- v1 edits by name through small forms: create a role, grant/revoke a skill on a role, assign a role to a user, put a user in a group. Admins also see the deployment's skill catalog as a `tree`: the page dispatches `skill.catalog` with `context=None`, which providers answer with the unfiltered catalog (no filter, no personal overlay), and nests the names by their path (`a/b`) — `skills_tree` nests by prefix, a flat provider draws one level. Non-admins do not get the tree. The checkbox editor on the tree (drag, delete, check) is not built; grants still go through the forms.
 - The page shows the source version, the loaded role count, and the source's health, so a config mistake is visible without reading logs.
 
 ## 8. Non-goals

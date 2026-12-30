@@ -133,7 +133,7 @@ FTS 索引是全局的。查询后丢弃可见集合之外的行。索引返回 
 - 编辑权限由 `[extension.skill_rbac] admin_users` 限定，不是页面所有者；用户不能给自己加角色；
 - 策略返回角色授予的名字集（减去拒绝）；匿名与未加载状态返回空集；
 - 写入落到 `rbac.source` 扩展并递增版本，下一次 `llm.system_prompt` / `llm.tools` 立即生效，不需要重启或扫描文件系统；
-- 页面用 `context=None` dispatch `skill.catalog` 来列出全部名字（管理视图）；用户请求仍传 `AgentContext`，正常过滤；
+- 页面用 `context=None` dispatch `skill.catalog` 来列出全部名字（管理视图）——provider 对没有 context 的调用返回原始目录（不过滤、不叠个人技能）；用户请求仍传 `AgentContext`，正常过滤；
 - 不用 SQL 的部署注册另一个 `rbac.source`；页面与 provider 契约不变。模型见 `docs/skill-rbac.zh-CN.md`。
 
 ## 5. 当前代码里的 dispatch 缺口

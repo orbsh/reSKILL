@@ -296,7 +296,7 @@ reSKILL 的点与 reflux 的同一棵树（`src/reskill/hooks.py`，类 `AppHook
 - 目录在启动时扫一次、从不改写；每个 provider 入口都按请求投影它：系统提示、`discover_skills` 搜索行、`get_skill_instructions`、`get_skill_reference`、`run_skill_script`、`skill.load`/`skill.execute`，以及 `/skills` 页面。只过滤提示不是访问控制。
 - 策略以技能名作答；provider 求交每个处理器的结果（`visible_names`）。没有处理器 = 全可见（没装权限扩展）；空集把一切藏起；抛异常失败关闭（`propagate=(Exception,)`）。页面处理器的阻塞桥是 `visible_names_blocking`——页面处理器跑在 loop 线程之外。
 - RBAC 模型：主体直接或经组持有角色；组是森林的一个节点，继承只在同一棵树内向上（组能看到后代持有的东西）；角色只能授予（没有 deny 表），未授予的技能不可见，匿名得空集。每次写都 bump `meta.version`；策略按 `ttl = 5.0` 的节拍重载，不用重启。
-- 编辑由 `[extension.skill_rbac] admin_users` 把关（默认空 → 刚部署时全部拒绝，直到指派管理员），与页面归属无关。页面是 `/skill-rbac`；数据源抛错是拒绝，不是重试风暴。`skill_rbac` 先注册 `skill.filter`、以未加载态启动（拒绝一切），惰性解析 `rbac.source`，并在启动时预热（`api.app.startup(warm)`）。
+- 编辑由 `[extension.skill_rbac] admin_users` 把关（默认空 → 刚部署时全部拒绝，直到指派管理员），与页面归属无关。页面是 `/skill-rbac`；数据源抛错是拒绝，不是重试风暴。`skill_rbac` 先注册 `skill.filter`、以未加载态启动（拒绝一切），惰性解析 `rbac.source`，并在启动时预热（`api.app.startup(warm)`）。管理员还能看到本部署的技能目录树：页面以 `context=None` 派发 `skill.catalog`，provider 对无 context 的调用返回原始目录（不过滤）；名字按路径（`a/b`）嵌套，所以 `skills_tree` 按前缀成树，平铺 provider 只有一层。授予仍走表单；树上的勾选编辑器尚未做。
 - `reskill/masks.py` 是通用的词表/位掩码库（每个不同名字一位掩码），是策略的实现细节：掩码不出扩展边界，也不持久化。深度见 `docs/skill-permissions.md`、`docs/skill-rbac.md`。
 
 ## 11. 陷阱

@@ -184,6 +184,40 @@ async def refresh(ctx: Context, frame: dict[str, Any]) -> None:
     ctx.go(PAGE)
 
 
+def _catalog_rows(ctx: Context) -> list[Accrete]:
+    """The skill tree this deployment serves, as tree rows: names and paths from the provider.
+
+    The page is the admin view, not a user view: `skill.catalog` is dispatched with `context=None`,
+    which the providers answer with the unfiltered catalog. The rows are paths (`a/b`), so
+    `skills_tree` nests by prefix and a flat provider draws one level.
+    """
+    try:
+        groups = ctx.app.hooks.dispatch_blocking("skill.catalog", None)
+    except Exception:  # noqa: BLE001 - a broken provider is a muted note, not a crashed page
+        return []
+    by_name: dict[str, Any] = {}
+    for group in groups or []:
+        for spec in group or []:
+            name = str(getattr(spec, "name", "") or "").strip("/")
+            if name:
+                by_name.setdefault(name, spec)
+    rows: list[Accrete] = []
+    seen: set[str] = set()
+    for name in sorted(by_name):
+        parts = name.split("/")
+        for depth in range(1, len(parts)):
+            prefix = "/".join(parts[:depth])
+            if prefix in seen or prefix in by_name:
+                continue
+            seen.add(prefix)
+            rows.append(h.entry(h.text(parts[depth - 1], variant="muted"), id=prefix))
+        if name in seen:
+            continue
+        seen.add(name)
+        rows.append(h.entry(h.text(parts[-1]), id=name))
+    return rows
+
+
 def page(ctx: Context, match: Any) -> Accrete:
     who = ctx.user or "匿名"
     admin = is_admin(ctx.user)
@@ -194,8 +228,15 @@ def page(ctx: Context, match: Any) -> Accrete:
         h.text(_roles_text(), variant="muted"),
     ]
     if admin:
+        skill_rows = _catalog_rows(ctx)
         body.extend(
             [
+                h.text("技能树（来自 skill provider）", variant="heading-2"),
+                (
+                    h.tree(*skill_rows, guides=True, id="skill-rbac-skills")
+                    if skill_rows
+                    else h.text("没有技能（没有启用的 skill provider）", variant="muted")
+                ),
                 h.frame(
                     _form(ctx, "create", "创建角色", [("role", "角色名")]),
                     _form(

@@ -84,6 +84,11 @@ def register(api) -> None:
     @api.hooks.skill.catalog
     async def catalog(ctx) -> list:
         specs = await asyncio.to_thread(provider.catalog)
+        if ctx is None:
+            # `context=None` is the admin view (`skill.catalog` with no request): the whole
+            # catalog, unfiltered — the permission policy must not hide skills from the page
+            # that grants them. A request always carries a context and is filtered.
+            return specs
         allowed = await visible_names(ctx, specs, hooks=api.app.hooks)
         personal = await personal_skills(ctx, api.app.hooks)
         return [spec for spec in specs if spec.name in allowed] + personal_specs(personal)

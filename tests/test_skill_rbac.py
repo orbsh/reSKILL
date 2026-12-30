@@ -13,6 +13,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from reskill.core.context import AgentContext
 from reskill.core.ext.skill import SkillNotFound, SkillSpec
 from reskill.extensions.skill_rbac import state as rbac_state
 from reskill.extensions.skill_rbac.page import NOTE_SLOT, PAGE, STATE_SLOT, create_role
@@ -207,6 +208,63 @@ class TestAdminPage(unittest.TestCase):
         ]
         self.assertTrue(any("管理员权限" in str(note) for note in notes))
 
+    def _tree_node(self, page: Any) -> dict[str, Any] | None:
+        found: list[dict[str, Any]] = []
+
+        def walk(node: Any) -> None:
+            if isinstance(node, list):
+                for item in node:
+                    walk(item)
+                return
+            if not isinstance(node, dict):
+                return
+            if node.get("id") == "skill-rbac-skills":
+                found.append(node)
+            walk(node.get("children") or [])
+
+        walk(page)
+        return found[0] if found else None
+
+    def test_the_admin_page_lists_the_provider_catalog_as_a_tree(self) -> None:
+        app = _register_extension(admin_users=["alice"])
+        seen: list[Any] = []
+
+        async def catalog(ctx):
+            seen.append(ctx)
+            return [
+                SkillSpec(name="frontend/react"),
+                SkillSpec(name="frontend/vue"),
+                SkillSpec(name="backend"),
+            ]
+
+        app.hooks.add("skill.catalog", catalog, ext="test", exclusive=True)
+        device = FakeDevice(path=PAGE, app=app)
+        device.data["user"] = "alice"
+
+        async def draw() -> None:
+            # The page handler runs off the loop and asks the blocking bridge; the bridge needs
+            # the loop captured by an async dispatch first (a real app captures it at startup).
+            app.hooks._loop = asyncio.get_running_loop()
+            await app._draw(device)
+
+        run_sync(draw())
+        page = None
+        for frame in device.frames:
+            for op in frame:
+                if op.get("action") == "set" and op.get("slot") == "routes":
+                    page = op["data"]
+        assert page is not None
+        tree = self._tree_node(page)
+        self.assertIsNotNone(tree, "the admin page draws the provider catalog as a tree")
+        self.assertEqual(tree["type"], "tree")
+        ids = [child["id"] for child in tree.get("children") or []]
+        self.assertEqual(ids, ["backend", "frontend", "frontend/react", "frontend/vue"])
+        self.assertEqual(seen, [None], "the admin view asks the catalog with no context (unfiltered)")
+
+    def test_the_catalog_tree_is_not_shown_to_non_admins(self) -> None:
+        _, _, page = self._draw("bob")
+        self.assertIsNone(self._tree_node(page))
+
     def test_startup_warm_resolves_the_source_before_the_first_visit(self) -> None:
         app = _register_extension(admin_users=["alice"])
         source = _source({"a"})
@@ -230,6 +288,42 @@ class TestAdminPage(unittest.TestCase):
         self.assertNotIn("未加载", summaries[-1])
         self.assertIn("memory", summaries[-1])
         self.assertIn("角色：1", summaries[-1])
+
+
+class TestCatalogAdminView(unittest.TestCase):
+    """`skill.catalog` with `context=None` is the admin view: the raw provider catalog, unfiltered."""
+
+    def setUp(self) -> None:
+        rbac_state.reset_state()
+        self.tmp = tempfile.TemporaryDirectory(prefix="rbac-catalog-")
+        root = Path(self.tmp.name) / "skills"
+        _write_skill(root / "frontend" / "react", "ui components")
+        _write_skill(root / "backend", "api service")
+        self.app = fresh_app()
+        register(self.app, "skill_rbac", config={"admin_users": ["alice"]})
+        register(self.app, "skills_tree", config={"paths": [str(root)], "index_path": ":memory:"})
+        source = _source({"frontend/react"})
+
+        async def provider():
+            return source
+
+        self.app.hooks.add("rbac.source", provider, ext="test", exclusive=True)
+
+    def tearDown(self) -> None:
+        rbac_state.reset_state()
+        self.tmp.cleanup()
+
+    def _catalog(self, ctx: Any) -> set[str]:
+        async def call():
+            return await self.app.hooks.dispatch("skill.catalog", ctx)
+
+        groups = run_sync(call())
+        return {spec.name for group in groups or [] for spec in group or []}
+
+    def test_a_request_is_filtered_and_the_admin_view_is_the_raw_catalog(self) -> None:
+        request = AgentContext(user_id="alice", session_id="s1")
+        self.assertEqual(self._catalog(request), {"frontend/react"})
+        self.assertEqual(self._catalog(None), {"frontend/react", "backend"})
 
 
 if __name__ == "__main__":
