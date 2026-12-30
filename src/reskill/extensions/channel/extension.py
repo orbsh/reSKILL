@@ -374,7 +374,7 @@ def sidebar(scope: Any, props: dict[str, Any] | None = None) -> Accrete:
             h.picker(
                 tag="channel",
                 options=scope / "channels",
-                items=_channel_items(),
+                roles=_channel_items(),
                 id="channel-list",
             ),
             sink=switch_channel,
