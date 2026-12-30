@@ -343,3 +343,8 @@ assistant 消息面上的两个内置扩展；均已落地。
 - [x] `@agent`：任务频道里人类普通消息只保存不启动模型 turn，只有显式 `@agent` 提及才启动 turn（chat.py）；测试覆盖门控和回复入库。
 - [x] 验证：reSKILL 294 个单测通过（新增 `tests/test_team_board.py`）；`tools/gate_jobs.py` 9/9 通过；ADR 0015、DESIGN、README、llms 已同步。
 - [ ] 下一步：`[extension.jobs] backend = sqlite|postgres` 下的 PostgreSQL 对等任务 store（同样的任务/记忆/标签/revision 方法、PG DDL、`FOR UPDATE SKIP LOCKED`/advisory 认领、SQLite→PG 拷贝）；可选 `okm-lake` → Delta 导出仅作备份/分析；SQLite 仍是本地默认且需要持久单写者卷。
+
+## 待办扩展 — 2026-12-30
+
+- [ ] 上传图片给 LLM 处理要做成扩展：给 LLM 时给 S3 链接，由 LLM 自己下载图片，而不是后端先下载再转交。
+

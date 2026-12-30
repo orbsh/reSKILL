@@ -343,3 +343,8 @@ Design: ADR 0015 stage 1. Jobs become scoped tasks with a tree page, team text m
 - [x] `@agent`: task-channel human messages are stored without starting a model turn; only an explicit `@agent` mention starts a turn (chat.py); tests cover the gate and reply storage.
 - [x] Verification: reSKILL 294 unit tests pass (new `tests/test_team_board.py`); `tools/gate_jobs.py` 9/9 passes; ADR 0015, DESIGN, README and llms synced.
 - [ ] Next: PostgreSQL peer task store behind `[extension.jobs] backend = sqlite|postgres` (same task/memory/tag/revision methods, PG DDL, `FOR UPDATE SKIP LOCKED`/advisory claim, SQLite→PG copy); optional `okm-lake` → Delta export is backup/analytics only; SQLite stays the local default and needs a durable single-writer volume.
+
+## Pending extension — 2026-12-30
+
+- [ ] Image uploads to the LLM become an extension: hand the model an S3 link and let the LLM download the image itself, instead of the backend downloading the image first and passing it along.
+
