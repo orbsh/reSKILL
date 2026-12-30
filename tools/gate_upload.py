@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Image upload gate — the composer's image button, upload and link in a real browser.
+"""Upload gate — the composer's attach button, upload, links and limits in a real browser.
 
-Proves what the unit tests cannot: the upload button sits inside the composer field box left of
-the textarea, picking a file posts its bytes through the extension's `reflux.upload` seam into the
-S3 fake, the upload chip appears inside the box, sending appends the markdown image link to the
-user's message, the composer reset clears the chip, and removing an attached image drops its link.
+Proves what the unit tests cannot: the attach button sits inside the composer field box left of
+the textarea, its file input accepts the configured formats, picking a file posts its bytes
+through the extension's `reflux.upload` seam into the S3 fake, the chip appears inside the box,
+sending appends a Markdown image (images) or link (pdf/office) to the user's message, the
+composer reset clears the chip, and removing an attached file drops its link.
 
-    python3 tools/gate_image_upload.py
+    python3 tools/gate_upload.py
 
 Exit code 0 = gate passed.
 """
@@ -67,17 +68,30 @@ def pick_file(cdp, path: Path) -> None:
         "DOM.querySelector", nodeId=root, selector="#composer-row .rx-composer-upload input[type=file]"
     )
     if not node.get("nodeId"):
-        raise RuntimeError("no composer image input on the page")
+        raise RuntimeError("no composer upload input on the page")
     cdp.call("DOM.setFileInputFiles", files=[str(path)], nodeId=node["nodeId"])
+
+
+def type_and_send(cdp, text: str) -> None:
+    cdp.eval(
+        "(() => { const t = document.querySelector('#composer-row textarea');"
+        f" t.value = {text!r}; t.dispatchEvent(new Event('input', {{bubbles: true}}));"
+        " t.blur(); return t.value; })()"
+    )
+    cdp.click_js(
+        "[...document.querySelectorAll('#composer-row button')].find(b => b.textContent.trim() === '发送')"
+    )
 
 
 def main() -> int:
     checks: list[tuple[str, bool, str]] = []
     home = os.getcwd()
-    tmp = Path(tempfile.mkdtemp(prefix="reskill-image-upload-gate-"))
+    tmp = Path(tempfile.mkdtemp(prefix="reskill-upload-gate-"))
     try:
         first = tmp / "pic.png"
         first.write_bytes(b"\x89PNG\r\n\x1a\nfirst")
+        document = tmp / "report.pdf"
+        document.write_bytes(b"%PDF-1.4 report")
         second = tmp / "second.png"
         second.write_bytes(b"\x89PNG\r\n\x1a\nsecond")
         fake = FakeS3()
@@ -98,14 +112,16 @@ def main() -> int:
                         "layout",
                         "skills_tree",
                         "settings",
-                        "image_upload",
+                        "upload",
                     ]
                     settings.extension = dict(settings.extension or {})
                     settings.extension["auth"] = {"mode": "dev"}
-                    settings.extension["image_upload"] = {
+                    settings.extension["upload"] = {
                         "bucket": "bucket",
                         "prefix": "uploads/",
                         "public_base_url": "http://cdn.example",
+                        "max_bytes": 1024 * 1024,
+                        "formats": ["png", "pdf", "docx"],
                     }
                     chat.settings.model_factory = lambda ctx: FakeModel()
                     app = build_app(settings=settings)
@@ -123,22 +139,27 @@ def main() -> int:
                               const field = document.querySelector('#composer-row .rx-composer-field');
                               const content = field && field.querySelector('.rx-composer-content');
                               const button = field && field.querySelector('.rx-composer-upload .upload-choose');
+                              const input = field && field.querySelector('.rx-composer-upload input[type=file]');
                               const area = field && field.querySelector('textarea');
                               const send = field && [...field.querySelectorAll('button')].find(b => b.textContent.trim() === '发送');
-                              if (!field || !content || !button || !area || !send) return null;
+                              if (!field || !content || !button || !input || !area || !send) return null;
                               const r = (el) => { const b = el.getBoundingClientRect(); return {l:b.left,t:b.top,r:b.right,b:b.bottom,w:b.width,h:b.height}; };
                               return {field:r(field), content:r(content), button:r(button), area:r(area), send:r(send),
-                                      inContent: content.contains(button)};
+                                      inContent: content.contains(button),
+                                      accept: input.getAttribute('accept') || '',
+                                      attachIcon: !!field.querySelector('.rx-composer-upload .rx-icon-attach')};
                             })()"""
                         ) or {}
                         field = layout.get("field") or {}
                         button = layout.get("button") or {}
                         area = layout.get("area") or {}
                         send = layout.get("send") or {}
+                        accept = str(layout.get("accept") or "")
                         checks.append(
                             (
-                                "the upload button is inside the field box content row",
+                                "the attach button is inside the field box content row",
                                 bool(layout.get("inContent"))
+                                and bool(layout.get("attachIcon"))
                                 and button.get("l", 0) >= field.get("l", 0)
                                 and button.get("r", 0) <= area.get("l", 0) + 1
                                 and button.get("b", 0) <= field.get("b", 0) + 1,
@@ -153,14 +174,26 @@ def main() -> int:
                                 f"button={button} area={area} send={send}",
                             )
                         )
+                        checks.append(
+                            (
+                                "the input accepts the configured formats",
+                                ".png" in accept and ".pdf" in accept and ".docx" in accept and "image/*" not in accept,
+                                repr(accept),
+                            )
+                        )
 
                         pick_file(cdp, first)
                         uploaded = wait_for(lambda: len(fake.puts) == 1)
                         put = fake.puts[0] if fake.puts else {}
                         checks.append(
                             (
-                                "picking a file posts its bytes to the S3 seam",
-                                bool(uploaded and put.get("Bucket") == "bucket" and put.get("Body") == first.read_bytes()),
+                                "picking an image posts its bytes to the S3 seam",
+                                bool(
+                                    uploaded
+                                    and put.get("Bucket") == "bucket"
+                                    and put.get("Body") == first.read_bytes()
+                                    and put.get("ContentType") == "image/png"
+                                ),
                                 f"puts={len(fake.puts)} bucket={put.get('Bucket')!r}",
                             )
                         )
@@ -178,14 +211,7 @@ def main() -> int:
                             ("the uploaded file chip shows inside the box", bool(chipped and chip_inside), f"chipped={chipped} inside={chip_inside}")
                         )
 
-                        cdp.eval(
-                            "(() => { const t = document.querySelector('#composer-row textarea');"
-                            " t.value = '看看这张图'; t.dispatchEvent(new Event('input', {bubbles: true}));"
-                            " t.blur(); return t.value; })()"
-                        )
-                        cdp.click_js(
-                            "[...document.querySelectorAll('#composer-row button')].find(b => b.textContent.trim() === '发送')"
-                        )
+                        type_and_send(cdp, "看看这张图")
                         sent = wait_for(
                             lambda: bool(
                                 cdp.eval(
@@ -216,6 +242,46 @@ def main() -> int:
                         )
                         checks.append(("sending clears the uploaded chip", bool(cleared), ""))
 
+                        pick_file(cdp, document)
+                        pdf_uploaded = wait_for(lambda: len(fake.puts) == 2)
+                        put = fake.puts[-1] if fake.puts else {}
+                        checks.append(
+                            (
+                                "a pdf is accepted and stored with its extension content type",
+                                bool(
+                                    pdf_uploaded
+                                    and put.get("Body") == document.read_bytes()
+                                    and put.get("ContentType") == "application/pdf"
+                                    and str(put.get("Key", "")).endswith("-report.pdf")
+                                ),
+                                f"puts={len(fake.puts)} key={put.get('Key')!r} type={put.get('ContentType')!r}",
+                            )
+                        )
+                        wait_for(
+                            lambda: "report.pdf"
+                            in str(cdp.eval("document.querySelector('#composer-row .rx-composer-upload .upload-file')?.innerText || ''"))
+                        )
+                        type_and_send(cdp, "看看文件")
+                        linked = wait_for(
+                            lambda: bool(
+                                cdp.eval(
+                                    "!![...document.querySelectorAll('#messages > [data-selector=\"user\"] a')]"
+                                    ".find(a => (a.getAttribute('href') || '').startsWith('http://cdn.example/uploads/')"
+                                    " && (a.getAttribute('href') || '').endsWith('-report.pdf'))"
+                                )
+                            )
+                        )
+                        hrefs = cdp.eval(
+                            "[...document.querySelectorAll('#messages > [data-selector=\"user\"] a')].map(a => a.getAttribute('href'))"
+                        ) or []
+                        checks.append(
+                            (
+                                "the sent pdf message renders as a link",
+                                bool(linked and any(h.endswith("-report.pdf") for h in hrefs)),
+                                f"hrefs={hrefs}",
+                            )
+                        )
+
                         pick_file(cdp, second)
                         wait_for(
                             lambda: "second.png"
@@ -225,14 +291,7 @@ def main() -> int:
                         removed = wait_for(
                             lambda: int(cdp.eval("document.querySelectorAll('#composer-row .rx-composer-upload .upload-file').length") or 0) == 0
                         )
-                        cdp.eval(
-                            "(() => { const t = document.querySelector('#composer-row textarea');"
-                            " t.value = '第二句'; t.dispatchEvent(new Event('input', {bubbles: true}));"
-                            " t.blur(); return t.value; })()"
-                        )
-                        cdp.click_js(
-                            "[...document.querySelectorAll('#composer-row button')].find(b => b.textContent.trim() === '发送')"
-                        )
+                        type_and_send(cdp, "第二句")
                         sent2 = wait_for(
                             lambda: "第二句"
                             in str(cdp.eval("[...document.querySelectorAll('#messages > [data-selector=\"user\"]')].map(e => e.innerText).join('\\n') || ''"))
@@ -242,7 +301,7 @@ def main() -> int:
                         ) or []
                         checks.append(
                             (
-                                "a removed image contributes no link",
+                                "a removed attachment contributes no link",
                                 bool(removed and sent2 and any(row == "第二句" for row in rows)),
                                 str(rows),
                             )
@@ -261,10 +320,15 @@ def main() -> int:
                     user_texts = [row.content for row in rows if row.role == "user"]
                     checks.append(
                         (
-                            "the stored user message carries the markdown image link",
+                            "the stored user messages carry the image markdown and the pdf link",
                             any(
                                 text.startswith("看看这张图\n\n![pic.png](http://cdn.example/uploads/")
                                 and text.endswith("-pic.png)")
+                                for text in user_texts
+                            )
+                            and any(
+                                text.startswith("看看文件\n\n[report.pdf](http://cdn.example/uploads/")
+                                and text.endswith("-report.pdf)")
                                 for text in user_texts
                             )
                             and "第二句" in user_texts,
@@ -281,7 +345,7 @@ def main() -> int:
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
-    return report(checks, gate="RESKILL IMAGE UPLOAD GATE")
+    return report(checks, gate="RESKILL UPLOAD GATE")
 
 
 if __name__ == "__main__":

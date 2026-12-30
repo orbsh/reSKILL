@@ -344,11 +344,11 @@ assistant 消息面上的两个内置扩展；均已落地。
 - [x] 验证：reSKILL 294 个单测通过（新增 `tests/test_team_board.py`）；`tools/gate_jobs.py` 9/9 通过；ADR 0015、DESIGN、README、llms 已同步。
 - [ ] 下一步：`[extension.jobs] backend = sqlite|postgres` 下的 PostgreSQL 对等任务 store（同样的任务/记忆/标签/revision 方法、PG DDL、`FOR UPDATE SKIP LOCKED`/advisory 认领、SQLite→PG 拷贝）；可选 `okm-lake` → Delta 导出仅作备份/分析；SQLite 仍是本地默认且需要持久单写者卷。
 
-## 给 LLM 上传图片 — 2026-12-30
+## 给 LLM 上传文件 — 2026-12-30
 
-设计见 ADR 0016。上传图片做成扩展，消息里给模型对象链接、由模型自己下载，而不是后端先下载再转交；已落地。
+设计见 ADR 0016。上传文件做成扩展，消息里给模型对象链接、由模型自己下载，而不是后端先下载再转交；图片、PDF、Word/Excel 和文本文件共用一个通用附件按钮，格式与大小上限走配置；已落地。
 
 - [x] 输入框贡献空位：`api.chat_composer_prefix(fn)`（`fn(ctx, chat) -> nodes`）把节点放进输入框字段盒内、可编辑洞左侧（`chat.py` 在有贡献时用 `rx-composer-content` 帧把前缀节点与洞包在 `.rx-composer-field` 内；无贡献保持旧的直连洞形状）；`api.chat_composer_prompt(fn)`（`fn(ctx, chat, data) -> str | None`）在 `_prompt_text` 里把提交帧的额外用户提示文本拼上，`on_send` 与 `on_embedded_send` 共用；抛错的贡献记 `chat.contribution.failed` 并跳过。CSS（`reskill.css`）让内容包裹层横排，并重述嵌套 textarea 的填充尺寸（原本由 `.stack` trait 给直连 `.input-inner`）。
-- [x] `image_upload` 内置扩展（`src/reskill/extensions/image_upload/`）：输入框前缀贡献 fluxen `upload` 字段（`tag="image"`、`accept="image/*"`、`multiple=True`、`image` SVG 图标），放在嵌套 change loom 里（`submit=["change"]`、uplink `image_upload.attach`、id `image-upload-<会话摘要>`）；排他注册 `reflux.upload`，校验图片 content type 与 `max_bytes`，用 boto3 默认凭据链写入 S3 兼容桶，返回 `{url, key}`（`public_base_url` 永久链接或预签名 GET）。附件记录放在按会话键控的连接内存里，重画时预填字段；输入框 `reset="clear"` 发送后清掉嵌套 loom。提示词贡献给用户消息追加每图一行 `![name](url)`，模型据此链接下载图片。配置 `bucket`（必填）、`prefix`、`region`、`endpoint_url`、`path_style`、`public_base_url`、`link_expires`、`max_bytes`、`require_user`（默认 false：上传 HTTP 请求只从 `X-Reflux-Token` 解析身份，SSO/dev 连接到达时匿名）；`boto3` 是 `s3` extra。
-- [x] 验证：reSKILL 313 个单测通过（新增 `tests/test_image_upload.py` 16 例）；`tools/gate_image_upload.py` Chromium 10/10（按钮在字段盒内 textarea 左侧、选文件字节到 S3 假客户端、chip 在盒内、发出消息渲染图片链接、发送清空 chip、移除图片不带链接、落库用户文本带 Markdown 链接、console 干净）；ADR 0016、DESIGN、README、llms 已同步。
+- [x] `upload` 内置扩展（`src/reskill/extensions/upload/`）：输入框前缀贡献 fluxen `upload` 字段（`tag="file"`、`accept` 由 `formats` 生成、`multiple=True`、`attach` 回形针 SVG 图标），放在嵌套 change loom 里（`submit=["change"]`、uplink `upload.attach`、id `upload-<会话摘要>`）；排他注册 `reflux.upload`，拒绝 `formats` 之外的扩展名与超过 `max_bytes` 的文件，存储的 Content-Type 由通过校验的扩展名推导（`mimetypes` 加 Office/Markdown 表）、不信浏览器，用 boto3 默认凭据链写入 S3 兼容桶，返回 `{url, key, type}`（`public_base_url` 永久链接或预签名 GET）。附件记录放在按会话键控的连接内存里，重画时预填字段；输入框 `reset="clear"` 发送后清掉嵌套 loom。提示词贡献给用户消息追加图片 `![name](url)`、其他文件 `[name](url)`，模型据此链接下载文件。配置 `bucket`（必填）、`prefix`、`region`、`endpoint_url`、`path_style`、`public_base_url`、`link_expires`、`formats`（默认：png/jpg/jpeg/gif/webp/pdf/doc/docx/xls/xlsx/ppt/pptx/csv/txt/md）、`max_bytes`（默认 10 MiB）、`require_user`（默认 false：上传 HTTP 请求只从 `X-Reflux-Token` 解析身份，SSO/dev 连接到达时匿名）；`boto3` 是 `s3` extra。
+- [x] 验证：reSKILL 316 个单测通过（新增 `tests/test_upload.py` 19 例）；`tools/gate_upload.py` Chromium 13/13（按钮在字段盒内 textarea 左侧、`accept` 反映配置格式、图片与 PDF 上传字节到 S3 假客户端并用推导的 content type、chip 在盒内、发出消息中图片渲染为图、PDF 渲染为链接、发送清空 chip、移除文件不带链接、落库用户文本带两种 Markdown 形式、console 干净）；ADR 0016、DESIGN、README、llms 已同步。
 

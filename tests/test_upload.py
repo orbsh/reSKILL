@@ -1,4 +1,4 @@
-"""The image_upload extension: upload seam, attachment state, composer prefix and prompt seams."""
+"""The upload extension: upload seam, format/size limits, attachment state and composer seams."""
 
 from __future__ import annotations
 
@@ -50,15 +50,15 @@ def _text(value: str) -> Any:
     return h.text(value)
 
 
-class ImageUploadBase(unittest.TestCase):
+class UploadBase(unittest.TestCase):
     def setUp(self) -> None:
-        self.module = import_module("reskill.extensions.image_upload.extension")
+        self.module = import_module("reskill.extensions.upload.extension")
         self._old_make_client = self.module.make_client
         self.client = FakeS3()
         self.module.make_client = lambda config: self.client
         self.app = fresh_app()
         register(self.app, "chat", auth=False)
-        register(self.app, "image_upload", config=self.config(), auth=False)
+        register(self.app, "upload", config=self.config(), auth=False)
         self.device = FakeDevice(path="/chat", app=self.app)
         self.device.data["user"] = "alice"
         self.ctx = self.app.context(self.device)
@@ -78,19 +78,20 @@ class ImageUploadBase(unittest.TestCase):
         name: str = "a.png",
         key: str = "uploads/a.png",
         url: str = "http://cdn.example/uploads/a.png",
+        kind: str = "image/png",
     ) -> dict[str, Any]:
         return {
             "name": name,
             "size": 3,
-            "type": "image/png",
-            "value": {"url": url, "key": key},
+            "type": kind,
+            "value": {"url": url, "key": key, "type": kind},
         }
 
     def attach(self, record: Any, session_id: str = "chan-1") -> None:
         run_sync(
             self.app.dests.dispatch(
                 self.device,
-                {"dest": self.module.UPLINK, "id": self.marker(session_id), "data": {"image": record}},
+                {"dest": self.module.UPLINK, "id": self.marker(session_id), "data": {"file": record}},
             )
         )
 
@@ -98,7 +99,7 @@ class ImageUploadBase(unittest.TestCase):
         return run_sync(self.app.hooks.reflux.upload[request, file])
 
 
-class TestUploadSeam(ImageUploadBase):
+class TestUploadSeam(UploadBase):
     def test_the_seam_mounts_the_framework_upload_route(self) -> None:
         from reflux.protocol import UPLOAD_PATH
 
@@ -118,27 +119,74 @@ class TestUploadSeam(ImageUploadBase):
         self.assertTrue(key.endswith("-my_photo.png"))
         self.assertEqual(put["Key"], key)
         self.assertEqual(answer["url"], f"http://cdn.example/{key}")
+        self.assertEqual(answer["type"], "image/png")
 
-    def test_anonymous_non_image_and_oversize_uploads_are_refused(self) -> None:
+    def test_pdf_and_office_files_are_accepted_with_extension_content_types(self) -> None:
+        request = Request(method="POST", path="/_reflux/upload", user="alice")
+        cases = [
+            ("report.pdf", "application/pdf"),
+            ("sheet.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            ("memo.doc", "application/msword"),
+            ("sheet.csv", "text/csv"),
+        ]
+        for name, expected in cases:
+            # A hostile browser claim (text/html) must not become the stored Content-Type.
+            file = UploadFile(name=name, content_type="text/html", size=2, body=b"hi")
+            answer = self.upload(request, file)
+            self.assertIn("url", answer)
+            self.assertTrue(answer["key"].endswith("-" + name))
+            self.assertEqual(answer["type"], expected)
+            self.assertEqual(self.client.puts[-1]["ContentType"], expected)
+
+    def test_anonymous_forbidden_formats_and_oversize_uploads_are_refused(self) -> None:
         gated = fresh_app()
-        register(gated, "image_upload", config={"bucket": "bucket", "require_user": True}, auth=False)
+        register(gated, "upload", config={"bucket": "bucket", "require_user": True}, auth=False)
         request = Request(method="POST", path="/_reflux/upload", user=None)
         file = UploadFile(name="a.png", content_type="image/png", size=1, body=b"x")
         self.assertEqual(run_sync(gated.hooks.reflux.upload[request, file]), (401, "sign-in required"))
         self.assertEqual(self.client.puts, [])
 
         signed = Request(method="POST", path="/_reflux/upload", user="alice")
-        text = UploadFile(name="a.txt", content_type="text/plain", size=1, body=b"x")
-        self.assertEqual(self.upload(signed, text)[0], 400)
+        for name in ("script.exe", "page.html", "noext"):
+            bad = UploadFile(name=name, content_type="image/png", size=1, body=b"x")
+            status, message = self.upload(signed, bad)
+            self.assertEqual(status, 400, name)
+            self.assertIn("file type not allowed", message)
 
         app = fresh_app()
-        register(app, "image_upload", config={"bucket": "bucket", "max_bytes": 1}, auth=False)
+        register(app, "upload", config={"bucket": "bucket", "max_bytes": 1}, auth=False)
         big = UploadFile(name="a.png", content_type="image/png", size=2, body=b"xx")
         self.assertEqual(run_sync(app.hooks.reflux.upload[signed, big])[0], 413)
 
+    def test_configured_formats_bound_both_accept_and_refusal(self) -> None:
+        app = fresh_app()
+        register(
+            app,
+            "upload",
+            config={"bucket": "bucket", "formats": [".PDF", "docx", "pdf"]},
+            auth=False,
+        )
+        request = Request(method="POST", path="/_reflux/upload", user="alice")
+        accepted = UploadFile(name="a.pdf", content_type="application/octet-stream", size=1, body=b"x")
+        self.assertIn("url", run_sync(app.hooks.reflux.upload[request, accepted]))
+        refused = UploadFile(name="a.png", content_type="image/png", size=1, body=b"x")
+        self.assertEqual(run_sync(app.hooks.reflux.upload[request, refused])[0], 400)
+
+        device = FakeDevice(path="/chat", app=app)
+        run_sync(app._draw(device))
+        ctx = app.context(device)
+        [fn] = chat_ui.contributions(app, "composer_prefix")
+        dumped = json.dumps(_dump(fn(ctx, self.chat)), ensure_ascii=False)
+        self.assertIn('"accept": ".pdf,.docx"', dumped)
+
+    def test_invalid_format_config_is_refused(self) -> None:
+        for formats in ([], ["a/b"], ["bad ext"], ["  "]):
+            with self.assertRaises(ValueError):
+                register(fresh_app(), "upload", config={"bucket": "bucket", "formats": formats}, auth=False)
+
     def test_without_a_public_base_url_the_link_is_a_presigned_get(self) -> None:
         app = fresh_app()
-        register(app, "image_upload", config={"bucket": "bucket", "link_expires": 60}, auth=False)
+        register(app, "upload", config={"bucket": "bucket", "link_expires": 60}, auth=False)
         request = Request(method="POST", path="/_reflux/upload", user="alice")
         file = UploadFile(name="b.png", content_type="image/png", size=1, body=b"x")
         answer = run_sync(app.hooks.reflux.upload[request, file])
@@ -155,19 +203,21 @@ class TestUploadSeam(ImageUploadBase):
 
     def test_config_requires_a_bucket(self) -> None:
         with self.assertRaises(ValueError):
-            register(fresh_app(), "image_upload", auth=False)
+            register(fresh_app(), "upload", auth=False)
 
 
-class TestComposerSurfaces(ImageUploadBase):
-    def test_the_composer_prefix_contributes_the_upload_button(self) -> None:
+class TestComposerSurfaces(UploadBase):
+    def test_the_composer_prefix_contributes_the_attach_button(self) -> None:
         [fn] = chat_ui.contributions(self.app, "composer_prefix")
         dumped = json.dumps(_dump(fn(self.ctx, self.chat)), ensure_ascii=False)
         self.assertIn('"type": "upload"', dumped)
-        self.assertIn('"tag": "image"', dumped)
-        self.assertIn('"accept": "image/*"', dumped)
+        self.assertIn('"tag": "file"', dumped)
+        self.assertIn(".pdf", dumped)
+        self.assertIn(".docx", dumped)
         self.assertIn("rx-composer-upload", dumped)
+        self.assertIn("rx-icon-attach", dumped)
         self.assertIn(self.marker(), dumped)
-        self.assertIn("image_upload.attach", dumped)
+        self.assertIn("upload.attach", dumped)
 
     def test_the_prefix_prefills_a_stored_attachment(self) -> None:
         self.attach(self.record())
@@ -176,25 +226,39 @@ class TestComposerSurfaces(ImageUploadBase):
         self.assertIn("a.png", dumped)
         self.assertIn("http://cdn.example/uploads/a.png", dumped)
 
-    def test_the_prompt_contribution_appends_the_link_and_clears_it(self) -> None:
-        self.attach(self.record())
+    def test_images_render_as_markdown_images_and_files_as_links(self) -> None:
         [prompt] = chat_ui.contributions(self.app, "composer_prompt")
-        self.assertEqual(
-            prompt(self.ctx, self.chat, {}),
-            "![a.png](http://cdn.example/uploads/a.png)",
+        self.attach(self.record())
+        self.assertEqual(prompt(self.ctx, self.chat, {}), "![a.png](http://cdn.example/uploads/a.png)")
+        self.attach(
+            self.record(
+                name="report.pdf",
+                key="uploads/report.pdf",
+                url="http://cdn.example/uploads/report.pdf",
+                kind="application/pdf",
+            )
         )
+        self.assertEqual(prompt(self.ctx, self.chat, {}), "[report.pdf](http://cdn.example/uploads/report.pdf)")
         self.assertIsNone(prompt(self.ctx, self.chat, {}))
         self.assertEqual(self.ctx.data[self.module.STATE_KEY], {})
 
-    def test_multiple_images_join_with_newlines_and_removal_clears(self) -> None:
+    def test_multiple_files_join_with_newlines_and_removal_clears(self) -> None:
         record = self.record()
         self.attach(
-            [record, {**record, "name": "b.png", "value": {"url": "http://cdn.example/uploads/b.png"}}]
+            [
+                record,
+                self.record(
+                    name="b.pdf",
+                    key="uploads/b.pdf",
+                    url="http://cdn.example/uploads/b.pdf",
+                    kind="application/pdf",
+                ),
+            ]
         )
         [prompt] = chat_ui.contributions(self.app, "composer_prompt")
         self.assertEqual(
             prompt(self.ctx, self.chat, {}),
-            "![a.png](http://cdn.example/uploads/a.png)\n![b.png](http://cdn.example/uploads/b.png)",
+            "![a.png](http://cdn.example/uploads/a.png)\n[b.pdf](http://cdn.example/uploads/b.pdf)",
         )
         self.attach(self.record())
         self.attach(None)
@@ -275,8 +339,8 @@ class TestComposerHooks(unittest.TestCase):
         chat_state = SimpleNamespace(session_id="chan-1")
         self.assertEqual(chat._prompt_text(ctx, chat_state, {"data": {"text": "hi"}}), "hi")
 
-    def test_a_typed_message_and_an_uploaded_image_land_in_one_prompt(self) -> None:
-        module = import_module("reskill.extensions.image_upload.extension")
+    def test_a_typed_message_and_an_uploaded_file_land_in_one_prompt(self) -> None:
+        module = import_module("reskill.extensions.upload.extension")
         old_make_client = module.make_client
         module.make_client = lambda config: FakeS3()
         old_factory = chat.settings.model_factory
@@ -293,7 +357,7 @@ class TestComposerHooks(unittest.TestCase):
             register(app, "chat", auth=False)
             register(
                 app,
-                "image_upload",
+                "upload",
                 config={"bucket": "bucket", "public_base_url": "http://cdn.example"},
                 auth=False,
             )
@@ -305,15 +369,19 @@ class TestComposerHooks(unittest.TestCase):
             state = chat.state(ctx)
             marker = f"{module.ATTACH_PREFIX}{module._session_key(state.session_id)}"
             record = {
-                "name": "a.png",
+                "name": "report.docx",
                 "size": 3,
-                "type": "image/png",
-                "value": {"url": "http://cdn.example/uploads/a.png", "key": "uploads/a.png"},
+                "type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "value": {
+                    "url": "http://cdn.example/uploads/report.docx",
+                    "key": "uploads/report.docx",
+                    "type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                },
             }
             run_sync(
                 app.dests.dispatch(
                     device,
-                    {"dest": module.UPLINK, "id": marker, "data": {"image": record}},
+                    {"dest": module.UPLINK, "id": marker, "data": {"file": record}},
                 )
             )
 
@@ -326,7 +394,7 @@ class TestComposerHooks(unittest.TestCase):
             run_sync(scenario())
             self.assertEqual(
                 state.turns[0].text,
-                "look\n\n![a.png](http://cdn.example/uploads/a.png)",
+                "look\n\n[report.docx](http://cdn.example/uploads/report.docx)",
             )
             self.assertEqual(ctx.data[module.STATE_KEY], {})
         finally:

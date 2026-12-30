@@ -1,35 +1,67 @@
-"""Image uploads to the LLM: the composer uploads the file, the message carries its S3 link.
+"""File uploads to the LLM: the composer uploads the file, the message carries its S3 link.
 
-The composer gains an image button inside its field box (the box's internal prefix) through the
+The composer gains an attach button inside its field box (the box's internal prefix) through the
 `composer_prefix` chat contribution. The button is a fluxen `upload` field inside a nested change
-loom that posts the bytes to this extension's `reflux.upload` seam; the handler validates the
-request, stores the object in an S3-compatible bucket (boto3's default credential chain) and
-returns a link. The uploaded record is kept in connection state keyed by the conversation, and a
-redraw prefills the field with it. A `composer_prompt` contribution appends each attached image
-as a markdown link to the user's message, which is what the model receives: the LLM downloads the
-image itself instead of the backend fetching it and passing it along.
+loom that posts the bytes to this extension's `reflux.upload` seam; the handler checks the
+configured format list and size limit, stores the object in an S3-compatible bucket (boto3's
+default credential chain) and returns a link. The uploaded record is kept in connection state
+keyed by the conversation, and a redraw prefills the field with it. A `composer_prompt`
+contribution appends each attached file to the user's message as a markdown image (images) or a
+markdown link (everything else), which is what the model receives: the LLM downloads the file
+itself instead of the backend fetching it and passing it along.
 """
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
+import mimetypes
 import uuid
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from reflux.sdk import h
 
 from reskill.icons import icon
 
-__all__ = ["ATTACH_PREFIX", "ImageUploadConfig", "UPLINK", "make_client", "register"]
+__all__ = ["ATTACH_PREFIX", "DEFAULT_FORMATS", "UPLINK", "UploadConfig", "make_client", "register"]
 
-ATTACH_PREFIX = "image-upload-"
-UPLINK = "image_upload.attach"
-STATE_KEY = "image_attachments"
+ATTACH_PREFIX = "upload-"
+UPLINK = "upload.attach"
+STATE_KEY = "upload_attachments"
+DEFAULT_FORMATS = (
+    "png",
+    "jpg",
+    "jpeg",
+    "gif",
+    "webp",
+    "pdf",
+    "doc",
+    "docx",
+    "xls",
+    "xlsx",
+    "ppt",
+    "pptx",
+    "csv",
+    "txt",
+    "md",
+)
+IMAGE_FORMATS = ("png", "jpg", "jpeg", "gif", "webp")
+# Types the standard mimetypes table is not consistent about across hosts; the stored
+# Content-Type is always derived from the allowed extension, never the browser's claim.
+EXTRA_TYPES = {
+    "doc": "application/msword",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "xls": "application/vnd.ms-excel",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "ppt": "application/vnd.ms-powerpoint",
+    "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "csv": "text/csv",
+    "md": "text/markdown",
+}
 
 
-class ImageUploadConfig(BaseModel):
+class UploadConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     bucket: str = Field(min_length=1)
@@ -41,10 +73,27 @@ class ImageUploadConfig(BaseModel):
     # link is a presigned GET URL that expires after `link_expires` seconds.
     public_base_url: str | None = None
     link_expires: int = Field(default=604800, gt=0, le=604800)
+    # Lowercase extensions without the dot: drives both the browser `accept` hint and the
+    # handler's refusal (the stored Content-Type comes from the extension, not the browser).
+    formats: list[str] = Field(default_factory=lambda: list(DEFAULT_FORMATS))
     max_bytes: int = Field(default=10 * 1024 * 1024, gt=0)
     # The framework's HTTP upload request only resolves the user from an `X-Reflux-Token` header,
     # so cookie (SSO) and dev-mode connections arrive anonymous. True is for token-form logins.
     require_user: bool = False
+
+    @field_validator("formats")
+    @classmethod
+    def _formats(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for item in value:
+            ext = str(item).strip().lstrip(".").lower()
+            if not ext or any(ch in ext for ch in "/\\ "):
+                raise ValueError(f"invalid extension in formats: {item!r}")
+            if ext not in cleaned:
+                cleaned.append(ext)
+        if not cleaned:
+            raise ValueError("formats must name at least one extension")
+        return cleaned
 
 
 def _session_key(session_id: str) -> str:
@@ -57,20 +106,36 @@ def _normalize(prefix: str) -> str:
     return f"{cleaned}/" if cleaned else ""
 
 
+def _extension_of(name: str) -> str:
+    base = (name or "").replace("\\", "/").rsplit("/", 1)[-1]
+    if "." not in base:
+        return ""
+    return base.rsplit(".", 1)[-1].strip().lower()
+
+
 def _safe_name(name: str) -> str:
     """The browser-reported filename reduced to one safe key segment (never a path)."""
     base = name.replace("\\", "/").rsplit("/", 1)[-1]
     cleaned = "".join(ch if (ch.isalnum() or ch in "._-") else "_" for ch in base)
-    cleaned = cleaned.strip("._") or "image"
+    cleaned = cleaned.strip("._") or "file"
     return cleaned[:120]
 
 
-def make_client(config: ImageUploadConfig) -> Any:
+def _content_type(name: str) -> str:
+    """The stored Content-Type follows the validated extension, never the browser's claim."""
+    ext = _extension_of(name)
+    if ext in EXTRA_TYPES:
+        return EXTRA_TYPES[ext]
+    guessed, _encoding = mimetypes.guess_type(name.lower())
+    return guessed or "application/octet-stream"
+
+
+def make_client(config: UploadConfig) -> Any:
     try:
         import boto3
     except ImportError as error:
         raise RuntimeError(
-            "the image_upload extension needs boto3 — `pip install reskill[s3]`"
+            "the upload extension needs boto3 — `pip install reskill[s3]`"
         ) from error
     kwargs: dict[str, Any] = {}
     if config.region:
@@ -83,7 +148,8 @@ def make_client(config: ImageUploadConfig) -> Any:
         kwargs["config"] = BotoConfig(s3={"addressing_style": "path"})
     return boto3.client("s3", **kwargs)
 
-def _link(config: ImageUploadConfig, client: Any, key: str) -> str:
+
+def _link(config: UploadConfig, client: Any, key: str) -> str:
     if config.public_base_url:
         return f"{config.public_base_url.rstrip('/')}/{key}"
     return client.generate_presigned_url(
@@ -93,10 +159,18 @@ def _link(config: ImageUploadConfig, client: Any, key: str) -> str:
     )
 
 
+def _markdown(name: str, url: str, kind: str) -> str:
+    image = kind.startswith("image/") or _extension_of(name) in IMAGE_FORMATS
+    label = name.replace("[", "(").replace("]", ")")
+    return f"![{label}]({url})" if image else f"[{label}]({url})"
+
+
 def register(api) -> None:
-    config = api.config(ImageUploadConfig)
+    config = api.config(UploadConfig)
     client = make_client(config)
     prefix = _normalize(config.prefix)
+    allowed = set(config.formats)
+    accept = ",".join(f".{ext}" for ext in config.formats)
 
     def state_of(ctx: Any) -> dict[str, Any]:
         held = ctx.data.get(STATE_KEY)
@@ -108,11 +182,15 @@ def register(api) -> None:
     async def upload(request: Any, file: Any) -> Any:
         if config.require_user and request.user is None:
             return 401, "sign-in required"
-        content_type = file.content_type or ""
-        if not content_type.startswith("image/"):
-            return 400, "only image uploads are accepted"
+        ext = _extension_of(file.name)
+        if ext not in allowed:
+            return 400, (
+                f"file type not allowed: .{ext or '?'} "
+                f"(allowed: {', '.join(config.formats)})"
+            )
         if file.size > config.max_bytes:
-            return 413, f"image too large: {file.size} > {config.max_bytes} bytes"
+            return 413, f"file too large: {file.size} > {config.max_bytes} bytes"
+        content_type = _content_type(file.name)
         key = f"{prefix}{uuid.uuid4().hex}-{_safe_name(file.name)}"
         await asyncio.to_thread(
             client.put_object,
@@ -122,20 +200,20 @@ def register(api) -> None:
             ContentType=content_type,
         )
         url = await asyncio.to_thread(_link, config, client, key)
-        api.log("image_upload.uploaded", key=key, size=file.size, content_type=content_type)
-        return {"url": url, "key": key}
+        api.log("upload.stored", key=key, size=file.size, content_type=content_type)
+        return {"url": url, "key": key, "type": content_type}
 
     api.hook("reflux.upload", upload, exclusive=True)
 
     def attach(ctx: Any, frame: dict) -> None:
-        """The composer's change-loom submission: keep or clear this conversation's image."""
+        """The composer's change-loom submission: keep or clear this conversation's files."""
         if not isinstance(frame, dict):
             return
         marker = frame.get("id")
         if not isinstance(marker, str) or not marker.startswith(ATTACH_PREFIX):
             return
         data = frame.get("data")
-        record = data.get("image") if isinstance(data, dict) else None
+        record = data.get("file") if isinstance(data, dict) else None
         session = marker[len(ATTACH_PREFIX) :]
         state = state_of(ctx)
         if record:
@@ -151,11 +229,11 @@ def register(api) -> None:
         return [
             h.loom(
                 h.upload(
-                    tag="image",
-                    accept="image/*",
+                    tag="file",
+                    accept=accept,
                     multiple=True,
                     classes=["rx-composer-upload"],
-                    children=[icon("image")],
+                    children=[icon("attach")],
                     source={"default": stored} if stored else None,
                 ),
                 sink=ctx.slot(UPLINK),
@@ -180,8 +258,11 @@ def register(api) -> None:
             url = value.get("url") if isinstance(value, dict) else None
             if not isinstance(url, str) or not url:
                 continue
-            name = str(item.get("name") or "image")
-            links.append(f"![{name}]({url})")
+            name = str(item.get("name") or "file")
+            kind = str(item.get("type") or "")
+            if not kind and isinstance(value, dict):
+                kind = str(value.get("type") or "")
+            links.append(_markdown(name, url, kind))
         return "\n".join(links) if links else None
 
     api.chat_composer_prefix(prefix_nodes)

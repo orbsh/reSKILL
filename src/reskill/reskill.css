@@ -291,7 +291,7 @@
         border: var(--border-width) solid var(--disabled);
     }
 
-    /* The field box's internal prefix: a `composer_prefix` contribution (the image upload button)
+    /* The field box's internal prefix: a `composer_prefix` contribution (the file upload button)
        and the editable hole share one row inside `.rx-composer-field`. Fluxen's `.stack` trait
        styles only direct children, so the nested textarea restates the fill sizing it gave a
        direct `.input-inner` (zero basis, grow to the remaining width, wrap at the box edge). */
