@@ -182,8 +182,8 @@ class TestChatPage(unittest.TestCase):
 
         user = dump(chat._message_node(Message("user", "hi"), "u-1"))
         assistant = dump(chat._message_node(Message("assistant", "yo"), "a-1"))
-        self.assertEqual(user["attrs"]["selector"], "user")
-        self.assertEqual(assistant["attrs"]["selector"], "assistant")
+        self.assertEqual(user["attrs"]["role"], "user")
+        self.assertEqual(assistant["attrs"]["role"], "assistant")
         self.assertIn("rx-message-assistant", assistant["children"][0]["attrs"]["class"])
 
     def test_the_views_draw_above_the_answer_text(self) -> None:

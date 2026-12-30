@@ -536,7 +536,7 @@ def field(name: str, kind: str, value: Any) -> Accrete:
         # (`expand`, ADR 0049).
         control = h.picker(
             tag=name,
-            selector="cfg",
+            role="cfg",
             expand=True,
             options=Source(slot=WORDS_SLOT),
             id=f"cfg-{name}",
@@ -547,7 +547,7 @@ def field(name: str, kind: str, value: Any) -> Accrete:
         control = h.input(
             tag=name,
             kind="text",
-            selector="cfg",
+            role="cfg",
             source=Source(default=value),
             placeholder=CORE.get(name, ""),
             id=f"cfg-{name}",
@@ -559,7 +559,7 @@ def field(name: str, kind: str, value: Any) -> Accrete:
             # belong to the slider component (`picker`). Empty is no longer 0 — it packs as `null`, which
             # the validator reads as "unset".
             kind="number",
-            selector="cfg",
+            role="cfg",
             source=Source(default=value),
             placeholder=CORE.get(name, ""),
             id=f"cfg-{name}",
@@ -633,7 +633,7 @@ def page(ctx: Context, match) -> Accrete:
                     h.input(
                         tag="sketch",
                         kind="bool",
-                        selector="cfg",
+                        role="cfg",
                         source=Source(default=now["sketch"]),
                         id="cfg-sketch",
                     ),
@@ -644,7 +644,7 @@ def page(ctx: Context, match) -> Accrete:
                     h.text("纸色风格 · paper", variant="muted"),
                     h.picker(
                         tag="paper",
-                        selector="cfg",
+                        role="cfg",
                         expand=True,
                         options=Source(slot=PAPER_SLOT),
                         id="cfg-paper",

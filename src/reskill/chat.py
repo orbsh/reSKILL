@@ -392,8 +392,8 @@ def _set_status(ctx: Context, chat: Chat, text: str) -> None:
         ctx.slot(chat.status_slot).set(_status_node(text))
 
 
-def row(*children: Accrete, id: str, selector: str | None = None) -> Accrete:
-    return h.entry(*children, id=id, selector=selector, classes=["box", "is-card"])
+def row(*children: Accrete, id: str, role: str | None = None) -> Accrete:
+    return h.entry(*children, id=id, role=role, classes=["box", "is-card"])
 
 
 def _assistant_footer(
@@ -477,7 +477,7 @@ def _assistant_row(
         _assistant_footer(row_id, live=live, stopped=stopped, ctx=ctx, ref=ref),
         *tail_nodes,
         id=row_id,
-        selector="assistant",
+        role="assistant",
         classes=classes,
     )
 
@@ -549,8 +549,8 @@ def _message_node(
             classes=["rx-message-assistant"],
         )
         return _assistant_row(bubble, row_id, live=True, ctx=ctx, ref=ref)
-    role = getattr(item, "role", "")
-    selector = role if role in ("user", "assistant") else "assistant"
+    msg_role = getattr(item, "role", "")
+    card_role = msg_role if msg_role in ("user", "assistant") else "assistant"
     text = item.content if isinstance(item, ChannelMessage) else item.text
     stored_id: str | None = None
     meta: Mapping[str, Any] = {}
@@ -562,14 +562,14 @@ def _message_node(
         row_id=row_id,
         message_id=stored_id,
         session_id=session_id,
-        role=selector,
+        role=card_role,
         text=text,
-        stopped=_message_stopped(item) if selector == "assistant" else False,
+        stopped=_message_stopped(item) if card_role == "assistant" else False,
         meta=meta,
     )
     tail = _error_tail(text)
     if tail is not None:
-        return _error_row(text[: len(text) - len(tail)], tail, row_id, selector=selector, ctx=ctx)
+        return _error_row(text[: len(text) - len(tail)], tail, row_id, role=card_role, ctx=ctx)
     # Answers are markdown (fluxen renders `format="md"` through GFM); what the user typed stays
     # literal, so a pasted snippet is not restyled on the way back.
     children: list[Accrete] = []
@@ -578,12 +578,12 @@ def _message_node(
         children.append(extra)
     answer = h.text(
         text,
-        format="md" if role == "assistant" else None,
-        classes=["reflux-copy-text"] if selector == "assistant" else None,
+        format="md" if msg_role == "assistant" else None,
+        classes=["reflux-copy-text"] if card_role == "assistant" else None,
     )
     children.append(answer)
-    if selector == "user":
-        return row(*children, id=row_id, selector=selector)
+    if card_role == "user":
+        return row(*children, id=row_id, role=card_role)
     bubble = h.frame(*children, variant="card", classes=["rx-message-assistant"])
     return _assistant_row(
         bubble, row_id, stopped=ref.stopped, ctx=ctx, ref=ref
@@ -605,7 +605,7 @@ def _error_row(
     tail: str,
     row_id: str,
     *,
-    selector: str = "assistant",
+    role: str = "assistant",
     ctx: Any = None,
 ) -> Accrete:
     head, _, rest = tail.partition("：")

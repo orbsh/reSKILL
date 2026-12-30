@@ -40,10 +40,10 @@ def table_node(card: dict[str, Any], *, id: str | None = None) -> Any:
     """
     fields = [_field(spec) for spec in card.get("fields") or []]
     rows = [
-        h.entry(*[h.text(str(cell), selector=field["key"]) for cell, field in zip(row, fields)])
+        h.entry(*[h.text(str(cell), role=field["key"]) for cell, field in zip(row, fields)])
         for row in card.get("rows") or []
     ]
-    table = h.tiles(*rows, fields=fields or None, header={"selector": "hd"} if fields else None)
+    table = h.tiles(*rows, fields=fields or None, header={"role": "hd"} if fields else None)
     title = card.get("title")
     if not title:
         if id is not None:
