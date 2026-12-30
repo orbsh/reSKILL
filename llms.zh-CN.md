@@ -12,7 +12,7 @@
 | 宿主框架 | reflux（`../reflux`） | `App`、页面/路由、设备/连接、槽、帧、登录缝、扩展加载器 |
 | agent | `reskill.core`（`src/reskill/core/`） | LLM 工具循环、事件流、会话绑定；不 import reflux，也不 import HTTP 框架 |
 | 扩展面 | `src/reskill/ext/`、`src/reskill/hooks.py` | `ReskillAPI`、加载策略、区域（regions）、reSKILL 自己的点（`AppHook`） |
-| 内置功能 | `src/reskill/extensions/` | `chat`、`channel`、`layout`、`auth`、`auth_sso`、`cgi`、`filewatch`、`skills`、`skills_tree`、`skill_rbac`、`rbac_sql`、`memory_pg`、`settings` |
+| 内置功能 | `src/reskill/extensions/` | `chat`、`channel`、`layout`、`auth`、`auth_sso`、`cgi`、`filewatch`、`rank`、`suggest`、`image_upload`、`jobs`、`skill_author`、`skills`、`skills_tree`、`skill_rbac`、`rbac_sql`、`memory_pg`、`settings` |
 | 技能 | `src/reskill/skills/` | 格式探测、provider、执行上下文（`SkillCtx`）、卡片、RBAC 策略、导出 |
 | 工具函数 | `src/reskill/utils/` | 技能可 import 的助手：组件、错误、HTTP、配置、日志、可选 analytics |
 
@@ -69,8 +69,9 @@ path = ["skills"]
 | `settings` | 语义 token 的 `/settings` 页面 | `path = ".reskill-settings.json"`、`delay = 0.35` |
 | `jobs` | 团队/个人任务：SQLite store、runner、任务树 + 标签森林 + 团队记忆、任务频道、`start_job`/`list_jobs`/`cancel_job` 与团队工具、`/jobs` 树页面 | `database = ".reskill/jobs.sqlite3"`、`concurrency = 4`、`max_attempts = 2` |
 | `skill_author` | owner 隔离的个人技能：文件/SQLite `UserSkillStore`、`skill.personal` 覆盖层、创作工具 | `backend = "file"`、`root = "user-skills"`、`writers = []` |
+| `image_upload` | 输入框字段盒内的图片按钮（`chat_composer_prefix`，嵌套 change loom 里的 fluxen `upload` 字段）；注册 `reflux.upload`，用 boto3 默认链写入 S3 兼容桶并返回 `{url, key}`；`chat_composer_prompt` 给用户消息追加 `![name](url)` 链接，由 LLM 自己下载图片（ADR 0016） | `bucket`（必填）、`prefix = ""`、`public_base_url = None`、`link_expires = 604800`、`max_bytes = 10485760`、`require_user = false`；安装 `uv sync --extra s3` |
 
-可选 extra：`analytics`（duckdb/polars/deltalake）、`iceberg`（pyiceberg）、`channel-postgres`、`memory-pg`（psycopg）、`devwatch`（watchdog）。
+可选 extra：`analytics`（duckdb/polars/deltalake）、`iceberg`（pyiceberg）、`channel-postgres`、`memory-pg`（psycopg）、`devwatch`（watchdog）、`s3`（boto3）。
 
 ## 3. 技能：三种格式、两个 provider
 
@@ -243,6 +244,8 @@ def register(api) -> None:
 | `api.chat_footer(fn)` | 往 assistant 消息 footer 右侧加节点；`fn(ctx, message_ref) -> nodes` |
 | `api.chat_tail(fn)` | 往 assistant 消息行下方加块；`fn(ctx, message_ref) -> nodes` |
 | `api.chat_composer(fn)` | 往输入框模板内加节点（候选 picker）；`fn(ctx, chat) -> nodes` |
+| `api.chat_composer_prefix(fn)` | 往输入框字段盒内、可编辑洞之前加节点（框内前缀，如图片上传按钮）；`fn(ctx, chat) -> nodes`；存在时前缀与洞共用 `rx-composer-content` 帧 |
+| `api.chat_composer_prompt(fn)` | 从输入框提交字段贡献额外用户提示文本；`fn(ctx, chat, data) -> str \| None`；由 `_prompt_text` 拼在输入文本之后 |
 | `api.chat_turn_done(fn)` | 观察一条已存 assistant 回复；`fn(ctx, chat, message_ref)`，可返回 awaitable 做后台工作 |
 | `api.shell(fn)` | 认领 reflux 的 shell 缝（排他；`layout` 是内置主人——别处不要认领） |
 | `api.login(verify=None, *, view=None)` | 安装 reflux 登录缝及其视图；认证流程归 auth 扩展 |

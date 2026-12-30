@@ -8,7 +8,7 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 
 给 AI 编写者的技能与扩展说明：[llms.txt](llms.txt)（English）/ [llms.zh-CN.md](llms.zh-CN.md)（中文）。
 
-当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 认证与移植的 `memory_pg` 扩展已落地；功能已经改为扩展：包内 built-in `chat`（页面、island、uplink）、`channel`（持久化会话侧栏）、`layout`（shell 与导航）、`auth`（login seam）、`cgi`（CGI/PHP 格式）、`skills_tree`（树形技能 provider）、`filewatch`（可选的开发者文件变化监听）、`memory_pg`（可选 PostgreSQL 记忆）、`skill_rbac`（RBAC 策略与 `/skill-rbac` 页面）、`rbac_sql`（SQLite 角色源）、`settings`（页面选项设置）、`rank`（消息投票/评论 footer island）与 `suggest`（输入框上方的下一步候选回复）。扁平的 `skills` provider 仍作为替代保留。channel 默认使用本地 SQLite，PostgreSQL 是显式选择。`tests/test_memory_pg.py` 对着一次性本地 PostgreSQL 集群跑集成测试。本文与 `docs/DESIGN.zh-CN.md`、`docs/PLAN.zh-CN.md`、`docs/adr/` 是后续实现的依据。
+当前状态：reflux island P0 已落地；P1 聊天骨架已落地；P2 认证与移植的 `memory_pg` 扩展已落地；功能已经改为扩展：包内 built-in `chat`（页面、island、uplink）、`channel`（持久化会话侧栏）、`layout`（shell 与导航）、`auth`（login seam）、`cgi`（CGI/PHP 格式）、`skills_tree`（树形技能 provider）、`filewatch`（可选的开发者文件变化监听）、`memory_pg`（可选 PostgreSQL 记忆）、`skill_rbac`（RBAC 策略与 `/skill-rbac` 页面）、`rbac_sql`（SQLite 角色源）、`settings`（页面选项设置）、`rank`（消息投票/评论 footer island）、`suggest`（输入框上方的下一步候选回复）与 `image_upload`（输入框里的图片按钮，上传到 S3 兼容桶并把对象链接放进消息给 LLM）。扁平的 `skills` provider 仍作为替代保留。channel 默认使用本地 SQLite，PostgreSQL 是显式选择。`tests/test_memory_pg.py` 对着一次性本地 PostgreSQL 集群跑集成测试。本文与 `docs/DESIGN.zh-CN.md`、`docs/PLAN.zh-CN.md`、`docs/adr/` 是后续实现的依据。
 
 ## 定位
 
@@ -25,7 +25,7 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 | 页面与连接 | reflux | 路由、shell、device、socket、槽与帧；页面是组合根 |
 | 视图模型 | reflux `@app.island` | 每个 island 有自己的作用域、信号、生命周期，可嵌在任意节点位置 |
 | Agent | `reskill.core` | LLM 工具循环、事件流、会话绑定，不依赖 HTTP 框架 |
-| 扩展 | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.region` / `api.uplink` / `api.shell` / `api.login` / `api.skill_format` / `api.chat_footer` / `api.chat_tail` / `api.chat_composer` / `api.chat_turn_done` / `api.activity`；chat、channel、layout、auth、cgi、skills_tree、settings、rank、suggest 自身就是扩展 |
+| 扩展 | reSKILL `api` + `reskill.core.ext` | `api.page` / `api.island` / `api.region` / `api.uplink` / `api.shell` / `api.login` / `api.skill_format` / `api.chat_footer` / `api.chat_tail` / `api.chat_composer` / `api.chat_composer_prefix` / `api.chat_composer_prompt` / `api.chat_turn_done` / `api.activity`；chat、channel、layout、auth、cgi、skills_tree、settings、rank、suggest、image_upload 自身就是扩展 |
 | 布局 | `reskill/extensions/layout`（内置） | 拥有外壳：头部三区（左 `nav`、中 `status`、右 `profile`），主体 `left` / `center` / `right` 三列；空的上体区域不显示；通知层位置可配置；中央 `status` 承载 keyed 活动状态条（ADR 0013） |
 | Channel | `reskill/extensions/channel`（内置） | 在 `layout.left` 显示持久化会话列表；存储后端 `sqlite`（默认）或 `postgres` |
 | 技能（扁平） | `reskill/extensions/skills`（内置） | `skill.py` / `SKILL.md` 类型检测、加载、执行；Python 技能可导出为经典格式 |
@@ -35,6 +35,7 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 | 设置 | `reskill/extensions/settings`（内置） | core.css 令牌的页面选项编辑器；节流写入 `.reskill-settings.json` |
 | Rank | `reskill/extensions/rank`（内置） | assistant 消息 footer 右侧：👍 / 👎 投票切换与评论编辑；可插拔 `RankStore`（`rank.store`；默认 SQLite `.reskill/rank.sqlite3` 兜底）+ `ChannelMessage.meta` 快路径 |
 | Suggest | `reskill/extensions/suggest`（内置） | 用配置的模型生成 0–3 条下一步候选回复，作为输入框字段框上方的候选 picker（Tab/Shift+Tab 移动，Enter/点击填 textarea；框内前缀留给上传/引用）；连接内临时内存，不持久化 |
+| Image upload | `reskill/extensions/image_upload`（内置） | 输入框字段盒内的图片按钮（`composer_prefix`，嵌套 change loom 里的 fluxen `upload` 字段），经 reflux 的 `reflux.upload` 接缝上传到 S3 兼容桶；发出的消息携带 `![name](url)` 链接（`composer_prompt`），由 LLM 自己下载图片；配置 `bucket` 等，需要 `s3` extra（ADR 0016） |
 | Jobs | `reskill/extensions/jobs`（内置） | 带范围的团队任务板：SQLite store、runner、任务树 + 标签森林 + 团队记忆、任务频道、`start_job`/`list_jobs`/`cancel_job` 与团队工具、`/jobs` 树页面（ADR 0015） |
 | Skill author | `reskill/extensions/skill_author`（内置） | 用户生成的说明型技能：owner 隔离的 `UserSkillStore`（文件根目录或 SQLite）、provider 的 `personal/<name>` 覆盖层、`create_skill`/`patch_skill`/`delete_skill` 工具 |
 | 认证 | `reskill/extensions/auth/`（内置） | `flow.py` 的 static/token 校验流程与登录视图；reflux 保存身份和 token |

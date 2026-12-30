@@ -12,7 +12,7 @@ Runnable reference: `examples/demo/` is a complete library-plus-project example 
 | host framework | reflux (`../reflux`) | `App`, pages/routes, devices/connections, slots, frames, login seam, extension loader |
 | agent | `reskill.core` (`src/reskill/core/`) | LLM tool loop, event stream, session binding; imports no reflux and no HTTP framework |
 | extension surface | `src/reskill/ext/`, `src/reskill/hooks.py` | `ReskillAPI`, loader policy, regions, reSKILL points (`AppHook`) |
-| built-in features | `src/reskill/extensions/` | `chat`, `channel`, `layout`, `auth`, `auth_sso`, `cgi`, `filewatch`, `skills`, `skills_tree`, `skill_rbac`, `rbac_sql`, `memory_pg`, `settings` |
+| built-in features | `src/reskill/extensions/` | `chat`, `channel`, `layout`, `auth`, `auth_sso`, `cgi`, `filewatch`, `rank`, `suggest`, `image_upload`, `jobs`, `skill_author`, `skills`, `skills_tree`, `skill_rbac`, `rbac_sql`, `memory_pg`, `settings` |
 | skills | `src/reskill/skills/` | format detection, providers, execution context (`SkillCtx`), cards, RBAC policy, export |
 | utilities | `src/reskill/utils/` | helpers a skill may import: components, errors, HTTP, config, logging, optional analytics |
 
@@ -69,8 +69,9 @@ Built-in extensions (each has an `ext.toml`; override in `[extension.<name>]`):
 | `settings` | `/settings` page for semantic tokens | `path = ".reskill-settings.json"`, `delay = 0.35` |
 | `jobs` | team/personal tasks: SQLite store, runner, task tree + tag forest + team memory, task channels, `start_job`/`list_jobs`/`cancel_job` + team tools, `/jobs` tree | `database = ".reskill/jobs.sqlite3"`, `concurrency = 4`, `max_attempts = 2` |
 | `skill_author` | owner-scoped personal skills: file/SQLite `UserSkillStore`, `skill.personal` overlay, authoring tools | `backend = "file"`, `root = "user-skills"`, `writers = []` |
+| `image_upload` | image button inside the composer field box (`chat_composer_prefix`, a fluxen `upload` field in a nested change loom); registers `reflux.upload`, puts objects into an S3-compatible bucket with boto3's default chain and answers `{url, key}`; `chat_composer_prompt` appends `![name](url)` links to the user message so the LLM downloads the image itself (ADR 0016) | `bucket` (required), `prefix = ""`, `public_base_url = None`, `link_expires = 604800`, `max_bytes = 10485760`, `require_user = false`; install `uv sync --extra s3` |
 
-Optional extras: `analytics` (duckdb/polars/deltalake), `iceberg` (pyiceberg), `channel-postgres`, `memory-pg` (psycopg), `devwatch` (watchdog).
+Optional extras: `analytics` (duckdb/polars/deltalake), `iceberg` (pyiceberg), `channel-postgres`, `memory-pg` (psycopg), `devwatch` (watchdog), `s3` (boto3).
 
 ## 3. Skills: three formats, two providers
 
@@ -243,6 +244,8 @@ def register(api) -> None:
 | `api.chat_footer(fn)` | contribute nodes to the right of an assistant message footer; `fn(ctx, message_ref) -> nodes` |
 | `api.chat_tail(fn)` | contribute blocks below an assistant message row; `fn(ctx, message_ref) -> nodes` |
 | `api.chat_composer(fn)` | contribute nodes inside the composer input template (candidate picker); `fn(ctx, chat) -> nodes` |
+| `api.chat_composer_prefix(fn)` | contribute nodes inside the composer field box before the editable hole (the box's internal prefix, e.g. an image upload button); `fn(ctx, chat) -> nodes`; when present the prefix and the hole share the `rx-composer-content` frame |
+| `api.chat_composer_prompt(fn)` | contribute extra user prompt text from the composer's submitted fields; `fn(ctx, chat, data) -> str \| None`; appended after the typed text by `_prompt_text` |
 | `api.chat_turn_done(fn)` | observe a stored assistant reply; `fn(ctx, chat, message_ref)`, may return an awaitable for background work |
 | `api.shell(fn)` | claim reflux's shell seam (exclusive; `layout` is the built-in owner — do not claim it elsewhere) |
 | `api.login(verify=None, *, view=None)` | install reflux's login seam and its surface; the auth extension owns the flow |
