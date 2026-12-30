@@ -267,7 +267,8 @@ class TestAdminPage(unittest.TestCase):
         self.assertEqual(role.get("open"), {"toggle": False})
         tree = self._node(page, "skill-rbac-tree-dev")
         self.assertIsNotNone(tree)
-        self.assertEqual(tree["type"], "tree")
+        self.assertEqual(tree["type"], "tiles")
+        self.assertTrue(tree["attrs"]["tree"])
         self.assertEqual(tree["attrs"]["check"], "$.children.0.value")
         entries = {child["id"]: child for child in tree.get("children") or []}
         self.assertEqual(sorted(entries), ["backend", "frontend", "frontend/react", "frontend/vue"])

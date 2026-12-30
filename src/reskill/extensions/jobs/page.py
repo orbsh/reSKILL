@@ -640,8 +640,9 @@ def build_page(
 
         sections: list[Accrete] = [
             toolbar,
-            h.tree(
+            h.tiles(
                 *tree_entries(jobs),
+                tree=True,
                 guides=True,
                 indent="1.1rem",
                 classes=["rx-task-tree"],

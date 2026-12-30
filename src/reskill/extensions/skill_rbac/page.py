@@ -264,8 +264,9 @@ def _role_block(ctx: Context, role: Any, names: list[str]) -> Accrete:
         classes=["rx-skill-rbac-role-head"],
     )
     body: Accrete = (
-        h.tree(
+        h.tiles(
             *rows,
+            tree=True,
             check=CHECK_POINTER,
             guides=True,
             indent="0.7rem",
