@@ -291,6 +291,115 @@
         border: var(--border-width) solid var(--disabled);
     }
 
+    /* The field box's internal prefix: a `composer_prefix` contribution (the image upload button)
+       and the editable hole share one row inside `.rx-composer-field`. Fluxen's `.stack` trait
+       styles only direct children, so the nested textarea restates the fill sizing it gave a
+       direct `.input-inner` (zero basis, grow to the remaining width, wrap at the box edge). */
+    #composer-row .rx-composer-field > .rx-composer-content {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        align-items: flex-end;
+        gap: 8px;
+        min-width: 0;
+    }
+
+    #composer-row .rx-composer-content > textarea.input-inner {
+        flex: 1 1 auto;
+        width: 0;
+        min-width: 0;
+    }
+
+    /* The upload button is a fluxen `upload` field inside a nested change loom: only the choose
+       button keeps its compact icon shape; chosen files draw as chips inline beside it. */
+    #composer-row .rx-composer-upload-loom {
+        flex: 0 0 auto;
+        min-width: 0;
+    }
+
+    #composer-row .rx-composer-upload.upload {
+        flex-direction: row;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+    }
+
+    #composer-row .rx-composer-upload .upload-choose.button {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        min-width: 0;
+        min-height: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        box-shadow: none;
+        color: var(--muted-fg);
+        line-height: 0;
+    }
+
+    #composer-row .rx-composer-upload .upload-choose.button:hover {
+        color: var(--primary);
+        background: color-mix(in oklab, var(--fg) 10%, transparent);
+    }
+
+    #composer-row .rx-composer-upload .upload-files,
+    #composer-row .rx-composer-upload .upload-progresses {
+        flex-direction: row;
+        align-items: center;
+        gap: 4px;
+        max-width: 18rem;
+        overflow: hidden;
+        min-width: 0;
+    }
+
+    #composer-row .rx-composer-upload .upload-file {
+        flex: 0 1 auto;
+        min-width: 0;
+        padding: 2px 6px;
+        border-radius: var(--input-round);
+        background-color: color-mix(in oklab, var(--primary) 8%, var(--bg));
+        font-size: 0.8em;
+    }
+
+    #composer-row .rx-composer-upload .upload-file > span:first-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+    }
+
+    #composer-row .rx-composer-upload .upload-size {
+        display: none;
+    }
+
+    #composer-row .rx-composer-upload .upload-remove {
+        flex: 0 0 auto;
+        padding: 0 2px;
+        color: var(--muted-fg);
+        line-height: 1;
+    }
+
+    #composer-row .rx-composer-upload .upload-remove:hover {
+        color: var(--error);
+    }
+
+    #composer-row .rx-composer-upload .upload-progress {
+        flex: 0 1 auto;
+        max-width: 10rem;
+        font-size: 0.75em;
+    }
+
+    #composer-row .rx-composer-upload .upload-error {
+        max-width: 12rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
     #composer-row .input-box > .rx-suggest-picker {
         flex: 0 0 auto;
         width: 100%;

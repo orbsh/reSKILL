@@ -28,6 +28,8 @@ iceberg = ["pyiceberg>=0.7.0"]
 channel-postgres = ["psycopg[binary]>=3.1"]
 memory-pg = ["psycopg[binary]>=3.1"]
 devwatch = ["watchdog>=4.0"]
+# The `image_upload` built-in extension: `boto3` puts uploaded images in an S3-compatible bucket.
+s3 = ["boto3>=1.34"]
 
 [project.scripts]
 reskill = "reskill.__main__:main"

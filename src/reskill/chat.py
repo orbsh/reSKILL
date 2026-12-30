@@ -870,9 +870,15 @@ def _refresh_messages(ctx: Context, chat: Chat) -> None:
 def _composer_form(ctx: Context, chat: Chat) -> Accrete:
     """The composer markup shared by the main page island and an embedded conversation window."""
     extras: list[Any] = []
+    prefix: list[Any] = []
     app = getattr(ctx, "app", None)
     if app is not None and chat_ui_contributions(app, "composer"):
         extras = _chat_contributions(ctx, "composer", chat)
+    if app is not None and chat_ui_contributions(app, "composer_prefix"):
+        prefix = _chat_contributions(ctx, "composer_prefix", chat)
+    # The field box's internal prefix (left of the editable hole) holds extension controls such as
+    # the image upload button; wrapping the hole with them keeps the `.stack` trait's row intact.
+    content = h.frame(*prefix, h.input(), classes=["rx-composer-content"]) if prefix else h.input()
     return h.frame(
         h.loom(
             h.input(
@@ -886,11 +892,11 @@ def _composer_form(ctx: Context, chat: Chat) -> Accrete:
                     # and the button group below under the box's 24rem breakpoint. Extension
                     # contributions (the candidate picker, fluxen ADR 0107) sit before the field
                     # box, above it; product CSS draws the `.rx-composer-field` frame as the visible
-                    # box so the suggestions stay outside it, and the box's internal prefix (left
-                    # of the hole) is reserved for uploads/references.
+                    # box so the suggestions stay outside it, and `composer_prefix` nodes sit
+                    # inside the box left of the hole (the box's internal prefix).
                     *extras,
                     h.frame(
-                        h.input(),
+                        content,
                         h.frame(
                             h.button("发送"),
                             classes=["stack-actions", "gap-md"],
@@ -963,6 +969,36 @@ def prompt_of(frame: dict) -> str | None:
     data = frame.get("data")
     value = data.get("text") if isinstance(data, dict) else None
     return value if isinstance(value, str) else None
+
+
+def _prompt_text(ctx: Context, chat: Chat, frame: dict) -> str | None:
+    """The typed text, plus what composer contributions add from the submitted frame.
+
+    A contribution that raises is logged and skipped: one feature's defect must not stop a send.
+    """
+    text = prompt_of(frame)
+    if text is None:
+        return None
+    app = getattr(ctx, "app", None)
+    if app is None:
+        return text
+    data = frame.get("data") if isinstance(frame, dict) else None
+    payload = data if isinstance(data, dict) else {}
+    parts: list[str] = []
+    for fn in chat_ui_contributions(app, "composer_prompt"):
+        try:
+            extra = fn(ctx, chat, payload)
+        except Exception as error:  # noqa: BLE001 - one extension's defect must not break the send
+            log_event(
+                "chat.contribution.failed", level="warning", area="composer_prompt", error=str(error)
+            )
+            continue
+        if isinstance(extra, str) and extra.strip():
+            parts.append(extra.strip())
+    if not parts:
+        return text
+    head = text.rstrip()
+    return "\n\n".join([head, *parts]) if head else "\n\n".join(parts)
 
 
 def launch(coro: Any) -> Any:
@@ -1244,8 +1280,8 @@ async def stream(
 
 
 async def on_send(ctx: Context, frame: dict) -> None:
-    text = prompt_of(frame)
     chat = state(ctx)
+    text = _prompt_text(ctx, chat, frame)
     if text is None:
         _set_status(ctx, chat, "这一帧里没有文本字段")
         return
@@ -1266,7 +1302,7 @@ async def on_embedded_send(ctx: Context, frame: dict) -> None:
     chat = ctx.data.get("jobs_chat")
     if not isinstance(chat, Chat):
         return
-    text = prompt_of(frame)
+    text = _prompt_text(ctx, chat, frame)
     if text is None:
         _set_status(ctx, chat, "这一帧里没有文本字段")
         return

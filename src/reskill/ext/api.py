@@ -164,6 +164,14 @@ class ReskillAPI(ExtensionAPI):
         """Contribute nodes to the composer input template (candidate picker)."""
         return chat_ui.claim(self.app, area="composer", fn=fn)
 
+    def chat_composer_prefix(self, fn: Callable[..., Any]) -> Callable[..., Any]:
+        """Contribute nodes inside the composer field box, before the editable hole."""
+        return chat_ui.claim(self.app, area="composer_prefix", fn=fn)
+
+    def chat_composer_prompt(self, fn: Callable[..., Any]) -> Callable[..., Any]:
+        """Contribute user prompt text from the composer's submitted fields."""
+        return chat_ui.claim(self.app, area="composer_prompt", fn=fn)
+
     def chat_turn_done(self, fn: Callable[..., Any]) -> Callable[..., Any]:
         """Observe a stored assistant reply (suggestion generation starts here)."""
         return chat_ui.claim(self.app, area="turn_done", fn=fn)

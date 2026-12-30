@@ -14,6 +14,12 @@ Areas:
   (inline next-step suggestions).
 - ``composer`` — ``fn(ctx, chat) -> nodes``; nodes placed in the composer input's layout template
   before the field row (a candidate picker driven by ADR 0107 autocomplete).
+- ``composer_prefix`` — ``fn(ctx, chat) -> nodes``; nodes placed inside the composer field box,
+  before the editable hole (the box's internal prefix, e.g. an image upload button). When any
+  contribution exists the hole and the prefix share a ``rx-composer-content`` frame.
+- ``composer_prompt`` — ``fn(ctx, chat, data) -> str | None``; extra user prompt text built from
+  the composer's submitted fields when the send frame arrives (an upload link appended to the
+  typed text).
 - ``turn_done`` — ``fn(ctx, chat, message) -> None | Awaitable``; an assistant reply has just been
   saved. A sync callback may return an awaitable for background work (suggestion generation).
 
@@ -31,7 +37,14 @@ from typing import Any
 
 __all__ = ["AREAS", "Contribution", "claim", "contributions", "reset"]
 
-AREAS = ("message_footer", "message_tail", "composer", "turn_done")
+AREAS = (
+    "message_footer",
+    "message_tail",
+    "composer",
+    "composer_prefix",
+    "composer_prompt",
+    "turn_done",
+)
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,0 +1,15 @@
+name = "image_upload"
+namespace = "image_upload"
+api = 1
+entry = "extension.py"
+
+# Image uploads to the LLM: the composer's image button uploads to an S3-compatible bucket and the
+# sent message carries the object link. Required: bucket. Credentials come from boto3's default
+# chain (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY, shared config, or an instance role).
+# Override in the host config under `[extension.image_upload]`.
+[setting]
+prefix = ""
+path_style = false
+link_expires = 604800
+max_bytes = 10485760
+require_user = false
