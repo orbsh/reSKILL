@@ -2,7 +2,7 @@
 
 [English](skill-rbac.md) | 简体中文
 
-状态：已落地——策略、SQLite 源，以及把 provider 目录画成树的管理表单页；树上的勾选编辑器尚未做。范围：`src/reskill/extensions/skill_rbac/`、`src/reskill/extensions/rbac_sql/`、`src/reskill/masks.py`、`src/reskill/skills/rbac.py`，以及 `skill.filter` / `rbac.source` 两个 hook。
+状态：已落地——策略、SQLite 源，以及管理页（每个角色是折叠框，框体是技能树，每行前有复选框）；只读的 `/skills` 页面已删除。范围：`src/reskill/extensions/skill_rbac/`、`src/reskill/extensions/rbac_sql/`、`src/reskill/masks.py`、`src/reskill/skills/rbac.py`，以及 `skill.filter` / `rbac.source` 两个 hook。
 
 模板扩展 `skill_filter` 已经证明了缝的位置：provider 的每个出口都经过一次请求内的过滤。本方案把它的白名单换成角色模型，把数据搬进 SQL，缝本身不动。
 
@@ -68,7 +68,7 @@ provider ──skill.filter──▶ skill_rbac ──rbac.source──▶ rbac_
 ## 7. 管理面
 
 - 页面是 `/skill-rbac`。当前用 `[extension.skill_rbac] admin_users = [...]` 限管理员；后续换成 `skill:rbac-admin` 权限，页面绝不能允许用户给自己加角色。
-- 第一版按名字编辑：建角色、给角色授予/撤销技能、给用户指派角色、把用户放进组。管理员还能看到本部署的技能目录树：页面以 `context=None` 派发 `skill.catalog`，provider 对无请求的调用返回未过滤的全量目录（不过滤、不叠个人技能），页面再按名字路径（`a/b`）画成 `tree`——`skills_tree` 按前缀嵌套，平铺 provider 只有一层。非管理员看不到这棵树。树上的勾选编辑器（拖拽、删除、勾选）尚未做；授予仍走表单。
+- 管理员通过技能树勾选授权：每个角色是一个折叠框（`open: {toggle: false}`），框体是本部署的紧凑 `tree` 形技能树，每行前面有复选框。行来自以 `context=None` 派发的 `skill.catalog`（provider 对无请求的调用返回未过滤的全量目录；不过滤、不叠个人技能），按名字路径（`a/b`）嵌套——`skills_tree` 按前缀分层，平铺 provider 只有一层。行上的复选框是行节点线上形状的投影（`check` 指针指向一个 `payload` 子节点的布尔值）；勾选目录节点就是勾选该前缀下的全部技能（`T` 授予、`F` 撤销）。建角色、给用户指派/撤销角色保留为小表单；非管理员看不到这棵树。
 - 页面显示源版本、已加载角色数和源的健康状态，配置错了不用翻日志。
 
 ## 8. 非目标

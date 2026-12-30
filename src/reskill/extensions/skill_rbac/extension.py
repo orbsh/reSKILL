@@ -24,10 +24,8 @@ from .page import (
     PAGE,
     assign,
     create_role,
-    grant,
     page,
     refresh,
-    revoke,
     unassign,
 )
 from .state import ADMINS, POLICY, source
@@ -99,8 +97,6 @@ def register(api) -> None:
 
     api.page(PAGE, title="技能权限", auth=True)(page)
     api.uplink("skill_rbac.create", auth=True)(create_role)
-    api.uplink("skill_rbac.grant", auth=True)(grant)
-    api.uplink("skill_rbac.revoke", auth=True)(revoke)
     api.uplink("skill_rbac.assign", auth=True)(assign)
     api.uplink("skill_rbac.unassign", auth=True)(unassign)
     api.uplink("skill_rbac.refresh", auth=True)(refresh)

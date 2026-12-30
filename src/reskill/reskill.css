@@ -1448,4 +1448,29 @@
     .rx-activity-root:has(.rx-activity-strip > .rx-activity-item:nth-child(8):focus-within) .rx-activity-panel .rx-activity-detail-item:nth-child(8) {
         display: flex;
     }
+
+    /* Skill permissions: each role is a disclosure whose body is the dense skill tree. Rows carry
+       a checkbox (the grant projection); the tree draws the nesting and the guides. */
+    .rx-skill-rbac-role .tree {
+        gap: 0;
+    }
+
+    .rx-skill-rbac-tree .tree-row {
+        padding-block: 1px;
+        gap: 4px;
+    }
+
+    .rx-skill-rbac-tree .tree-label {
+        font-size: var(--size-sm);
+        line-height: 1.5;
+    }
+
+    .rx-skill-rbac-role-head {
+        align-items: baseline;
+        gap: 6px;
+    }
+
+    .rx-skill-rbac-role-title {
+        font-weight: 600;
+    }
 }

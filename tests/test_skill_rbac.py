@@ -208,7 +208,7 @@ class TestAdminPage(unittest.TestCase):
         ]
         self.assertTrue(any("管理员权限" in str(note) for note in notes))
 
-    def _tree_node(self, page: Any) -> dict[str, Any] | None:
+    def _node(self, page: Any, node_id: str) -> dict[str, Any] | None:
         found: list[dict[str, Any]] = []
 
         def walk(node: Any) -> None:
@@ -218,26 +218,27 @@ class TestAdminPage(unittest.TestCase):
                 return
             if not isinstance(node, dict):
                 return
-            if node.get("id") == "skill-rbac-skills":
+            if node.get("id") == node_id:
                 found.append(node)
             walk(node.get("children") or [])
 
         walk(page)
         return found[0] if found else None
 
-    def test_the_admin_page_lists_the_provider_catalog_as_a_tree(self) -> None:
+    def _page_with_catalog(self, *, grants: set[str], catalog: list[str]):
         app = _register_extension(admin_users=["alice"])
-        seen: list[Any] = []
+        source = _source(grants, user="alice", role="dev")
 
-        async def catalog(ctx):
-            seen.append(ctx)
-            return [
-                SkillSpec(name="frontend/react"),
-                SkillSpec(name="frontend/vue"),
-                SkillSpec(name="backend"),
-            ]
+        async def provider():
+            return source
 
-        app.hooks.add("skill.catalog", catalog, ext="test", exclusive=True)
+        app.hooks.add("rbac.source", provider, ext="test", exclusive=True)
+
+        async def skills(ctx):
+            return [SkillSpec(name=name) for name in catalog]
+
+        app.hooks.add("skill.catalog", skills, ext="test", exclusive=True)
+        run_sync(rbac_state.source(app.hooks))
         device = FakeDevice(path=PAGE, app=app)
         device.data["user"] = "alice"
 
@@ -254,16 +255,59 @@ class TestAdminPage(unittest.TestCase):
                 if op.get("action") == "set" and op.get("slot") == "routes":
                     page = op["data"]
         assert page is not None
-        tree = self._tree_node(page)
-        self.assertIsNotNone(tree, "the admin page draws the provider catalog as a tree")
+        return app, device, page, source
+
+    def test_each_role_is_a_disclosure_with_the_skill_tree_checked_for_its_grants(self) -> None:
+        _, _, page, _ = self._page_with_catalog(
+            grants={"frontend/react"},
+            catalog=["frontend/react", "frontend/vue", "backend"],
+        )
+        role = self._node(page, "skill-rbac-role-dev")
+        self.assertIsNotNone(role, "each role is a disclosure frame")
+        self.assertEqual(role.get("open"), {"toggle": False})
+        tree = self._node(page, "skill-rbac-tree-dev")
+        self.assertIsNotNone(tree)
         self.assertEqual(tree["type"], "tree")
-        ids = [child["id"] for child in tree.get("children") or []]
-        self.assertEqual(ids, ["backend", "frontend", "frontend/react", "frontend/vue"])
-        self.assertEqual(seen, [None], "the admin view asks the catalog with no context (unfiltered)")
+        self.assertEqual(tree["attrs"]["check"], "$.children.0.value")
+        entries = {child["id"]: child for child in tree.get("children") or []}
+        self.assertEqual(sorted(entries), ["backend", "frontend", "frontend/react", "frontend/vue"])
+        checked = {
+            path for path, entry in entries.items()
+            if entry.get("children") and entry["children"][0].get("type") == "payload" and entry["children"][0].get("value") is True
+        }
+        self.assertEqual(checked, {"frontend/react"}, "the checkbox reflects the role's current grants")
 
     def test_the_catalog_tree_is_not_shown_to_non_admins(self) -> None:
         _, _, page = self._draw("bob")
-        self.assertIsNone(self._tree_node(page))
+        self.assertIsNone(self._node(page, "skill-rbac-tree-dev"))
+        self.assertIsNone(self._node(page, "skill-rbac-skills"))
+
+    def test_checking_a_directory_node_grants_and_revokes_every_skill_under_it(self) -> None:
+        from unittest import mock
+
+        from reskill.extensions.skill_rbac import page as page_module
+
+        app = _register_extension(admin_users=["alice"])
+        source = _source(set(), user="alice", role="dev")
+
+        async def provider():
+            return source
+
+        app.hooks.add("rbac.source", provider, ext="test", exclusive=True)
+        run_sync(rbac_state.source(app.hooks))
+        device = FakeDevice(path=PAGE, app=app)
+        device.data["user"] = "alice"
+        ctx = app.context(device)
+        names = ["frontend/react", "frontend/vue", "backend"]
+        with mock.patch.object(page_module, "_catalog_names", return_value=names):
+            self.assertTrue(page_module.apply_check(ctx, "dev", {"op": "check", "path": "frontend", "state": "T"}))
+            self.assertEqual(set(source.snapshot().roles["dev"].allow), {"frontend/react", "frontend/vue"})
+            self.assertTrue(page_module.apply_check(ctx, "dev", {"op": "check", "path": "frontend", "state": "F"}))
+            self.assertEqual(set(source.snapshot().roles["dev"].allow), set())
+            self.assertFalse(
+                page_module.apply_check(ctx, "dev", {"op": "check", "path": "backend", "state": "F"}),
+                "removing an ungranted skill changes nothing",
+            )
 
     def test_startup_warm_resolves_the_source_before_the_first_visit(self) -> None:
         app = _register_extension(admin_users=["alice"])
