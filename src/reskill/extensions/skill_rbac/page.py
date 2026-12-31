@@ -198,6 +198,30 @@ def _catalog_names(ctx: Context) -> list[str]:
     return sorted(by_name)
 
 
+def _catalog_tree(ctx: Context) -> list[dict[str, Any]]:
+    """Directory tree rows from the active provider, when it offers one."""
+    try:
+        rows = ctx.app.hooks.dispatch_blocking("skill.tree", None)
+    except Exception:  # noqa: BLE001 - no tree handler is the flat fallback
+        return []
+    if not isinstance(rows, list):
+        return []
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        rid = str(row.get("id") or "").strip("/")
+        if not rid:
+            continue
+        skill = row.get("skill")
+        out.append(
+            {
+                "id": rid,
+                "label": str(row.get("label") or rid.rsplit("/", 1)[-1]),
+                "skill": str(skill) if skill else None,
+            }
+        )
+    return out
 def _tree_rows(names: list[str], allow: set[str]) -> list[Accrete]:
     """Dense tree rows: each skill/prefix entry carries a `payload` bool as its first child.
 
@@ -237,6 +261,25 @@ def _tree_rows(names: list[str], allow: set[str]) -> list[Accrete]:
     return rows
 
 
+def _tree_rows_from_tree(nodes: list[dict[str, Any]], allow: set[str]) -> list[Accrete]:
+    rows: list[Accrete] = []
+    for node in nodes:
+        skill = node.get("skill")
+        rows.append(
+            h.entry(
+                h.payload(value=bool(skill and skill in allow)),
+                h.text(
+                    node["label"],
+                    variant="muted" if not skill else None,
+                    classes=["text-sm"],
+                ),
+                id=node["id"],
+                classes=["rx-skill-rbac-row"],
+            )
+        )
+    return rows
+
+
 def apply_check(ctx: Context, role_id: str, payload: Any) -> bool:
     """Apply one tree `check` gesture to a role's grants; `T` grants and `F` revokes the subtree.
 
@@ -246,13 +289,24 @@ def apply_check(ctx: Context, role_id: str, payload: Any) -> bool:
     """
     if not is_admin(ctx.user):
         return False
-    if not isinstance(payload, dict) or payload.get("op") != "check":
+    if not isinstance(payload, dict) or payload.get("op") not in (None, "check"):
         return False
     path = str(payload.get("path") or "").strip("/")
     state = str(payload.get("state") or "")
     if not path or state not in ("T", "F"):
         return False
-    under = {name for name in _catalog_names(ctx) if name == path or name.startswith(path + "/")}
+    nodes = _catalog_tree(ctx)
+    if nodes:
+        under = {
+            str(node["skill"])
+            for node in nodes
+            if node.get("skill")
+            and (node["id"] == path or node["id"].startswith(path + "/"))
+        }
+    else:
+        under = {
+            name for name in _catalog_names(ctx) if name == path or name.startswith(path + "/")
+        }
     if not under:
         return False
     src = POLICY.source
@@ -471,6 +525,7 @@ def _roles_tab(ctx: Context) -> list[Accrete]:
     snapshot = POLICY.refresh()
     roles = [] if snapshot is None else sorted(snapshot.roles.values(), key=lambda item: item.id)
     names = _catalog_names(ctx)
+    tree_nodes = _catalog_tree(ctx)
     edit_id = ctx.data.get("rbac_edit_role")
     pending_delete = ctx.data.get("rbac_delete_role")
     body: list[Accrete] = []
@@ -493,10 +548,6 @@ def _roles_tab(ctx: Context) -> list[Accrete]:
 
     async def confirm_delete(role_id: str) -> None:
         await _delete_role(ctx, role_id)
-
-    def close_editor() -> None:
-        ctx.data.pop("rbac_edit_role", None)
-        ctx.go(PAGE)
 
     create_popover = _popover(
         _plus_trigger("rbac-role-create-plus"),
@@ -537,12 +588,6 @@ def _roles_tab(ctx: Context) -> list[Accrete]:
         else:
             actions = h.frame(
                 h.loom(
-                    h.button("编辑", classes=["rx-rbac-row-action"]),
-                    submit=["button"],
-                    id=f"rbac-role-edit-{role.id}",
-                    dest={'value': lambda _value, rid=role.id: begin_edit(rid)},
-                ),
-                h.loom(
                     h.button("删除", classes=["rx-rbac-row-action", "danger"]),
                     submit=["button"],
                     id=f"rbac-role-delete-{role.id}",
@@ -551,28 +596,33 @@ def _roles_tab(ctx: Context) -> list[Accrete]:
                 horizontal=True,
                 classes=["rx-rbac-row-actions"],
             )
-        rows.append(
-            h.frame(
-                h.frame(
+        toggle = h.loom(
+            h.button(
+                children=[
                     h.text(label, classes=["rx-rbac-role-name"]),
                     h.text(subtitle, variant="muted", classes=["text-sm", "rx-rbac-role-desc"]),
-                    classes=["rx-rbac-role-info"],
-                ),
+                ],
+                classes=["rx-rbac-role-toggle", "rx-rbac-role-info"],
+            ),
+            submit=["button"],
+            id=f"rbac-role-toggle-{role.id}",
+            dest={'value': lambda _value, rid=role.id: begin_edit(rid)},
+        )
+        rows.append(
+            h.frame(
+                toggle,
                 actions,
                 horizontal=True,
                 classes=["rx-rbac-role-row", *(["is-selected"] if edit_id == role.id else [])],
                 id=f"rbac-role-{role.id}",
             )
         )
-    if rows:
-        body.append(h.frame(*rows, classes=["rx-rbac-role-list"], id="rbac-role-list"))
-    else:
-        body.append(h.text("尚无角色", variant="muted"))
-
-    if edit_id is not None:
-        role = next((item for item in roles if item.id == edit_id), None)
-        if role is not None:
-            tree_rows = _tree_rows(names, set(role.allow))
+        if edit_id == role.id:
+            tree_rows = (
+                _tree_rows_from_tree(tree_nodes, set(role.allow))
+                if tree_nodes
+                else _tree_rows(names, set(role.allow))
+            )
 
             def on_check(value: Any, rid: str = role.id) -> None:
                 if apply_check(ctx, rid, value):
@@ -592,19 +642,8 @@ def _roles_tab(ctx: Context) -> list[Accrete]:
                 if tree_rows
                 else h.text("没有技能（没有启用的 skill provider）", variant="muted")
             )
-            body.append(
+            rows.append(
                 h.frame(
-                    h.frame(
-                        h.text(f"编辑角色：{_role_label(role)}", classes=["rx-rbac-editor-title"]),
-                        h.loom(
-                            h.button("关闭", classes=["rx-rbac-row-action"]),
-                            submit=["button"],
-                            id="rbac-role-editor-close",
-                            dest={'value': lambda _value: close_editor()},
-                        ),
-                        horizontal=True,
-                        classes=["rx-rbac-editor-head"],
-                    ),
                     _role_form(
                         ctx,
                         values={"name": role.name or role.id, "description": role.description},
@@ -616,8 +655,11 @@ def _roles_tab(ctx: Context) -> list[Accrete]:
                     id="rbac-role-editor",
                 )
             )
+    if rows:
+        body.append(h.frame(*rows, classes=["rx-rbac-role-list"], id="rbac-role-list"))
+    else:
+        body.append(h.text("尚无角色", variant="muted"))
     return body
-
 
 def _users_tab(ctx: Context) -> list[Accrete]:
     snapshot = POLICY.refresh()

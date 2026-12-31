@@ -1777,6 +1777,16 @@
         flex: 0 1 auto;
     }
 
+    .rx-rbac-role-toggle {
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        padding: 0;
+        cursor: pointer;
+        text-align: left;
+    }
+
     .rx-rbac-role-name {
         font-size: 0.82rem;
         font-weight: 600;

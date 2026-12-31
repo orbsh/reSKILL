@@ -87,6 +87,10 @@ def register(api) -> None:
         personal = await personal_skills(ctx, api.app.hooks)
         return [spec for spec in specs if spec.name in allowed] + personal_specs(personal)
 
+    @api.hooks.skill.tree
+    async def tree(ctx) -> list:
+        return await asyncio.to_thread(provider.tree)
+
     @api.hooks.skill.select
     async def select(ctx, message) -> list:
         specs = await asyncio.to_thread(provider.catalog)

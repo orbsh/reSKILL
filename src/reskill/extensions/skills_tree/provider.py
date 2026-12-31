@@ -416,6 +416,20 @@ class SkillsTreeProvider:
         self._ensure()
         return [self._loaded[name].spec for name in sorted(self._loaded)]
 
+    def tree(self) -> list[dict[str, Any]]:
+        """Flat directory rows (`id`/`label`/`skill`) in parent-before-child order."""
+        self._ensure()
+        rows: list[dict[str, Any]] = []
+
+        def walk(node: SkillNode, path: str) -> None:
+            rows.append({"id": path, "label": node.label, "skill": node.name})
+            for child in node.children:
+                walk(child, f"{path}/{child.label}")
+
+        for root in self._root_nodes:
+            walk(root, root.label)
+        return rows
+
     def allowed_node(self, name: str, allowed: set[str] | None) -> bool:
         """Whether a resolved skill name survives this request's visibility projection."""
         return allowed is None or name in allowed

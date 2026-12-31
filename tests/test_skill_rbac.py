@@ -415,6 +415,37 @@ class TestAdminPage(unittest.TestCase):
         }
         self.assertEqual(checked, {"frontend/react"}, "the checkbox reflects the role's current grants")
 
+    def test_the_role_title_toggles_the_editor_and_the_row_has_one_delete(self) -> None:
+        _, _, page, _ = self._page_with_catalog(grants=set(), catalog=["backend"])
+        row = self._node(page, "rbac-role-dev")
+        self.assertIsNotNone(row)
+        self.assertIsNone(self._node(page, "rbac-role-edit-dev"), "no separate edit button")
+        self.assertIsNotNone(self._node(page, "rbac-role-toggle-dev"), "title is the toggle")
+        self.assertIsNotNone(self._node(page, "rbac-role-delete-dev"))
+        self.assertIsNone(self._node(page, "rbac-role-editor"))
+
+    def test_provider_tree_rows_are_used_and_checked_without_an_op_field(self) -> None:
+        app, device, page, source = self._page_with_catalog(
+            grants=set(),
+            catalog=["frontend/react", "backend/api"],
+        )
+        ctx = app.context(device)
+        from unittest import mock
+
+        from reskill.extensions.skill_rbac import page as page_module
+
+        rows = [
+            {"id": "skills", "label": "skills", "skill": None},
+            {"id": "skills/frontend", "label": "frontend", "skill": "frontend/react"},
+            {"id": "skills/backend", "label": "backend", "skill": "backend/api"},
+        ]
+        with mock.patch.object(page_module, "_catalog_tree", return_value=rows):
+            applied = page_module.apply_check(
+                ctx, "dev", {"path": "skills/frontend", "state": "T"}
+            )
+        self.assertTrue(applied, "fluxen tree check payload has no op field")
+        self.assertEqual(set(source.snapshot().roles["dev"].allow), {"frontend/react"})
+
     def test_the_catalog_tree_is_not_shown_to_non_admins(self) -> None:
         _, _, page = self._draw("bob")
         self.assertIsNone(self._node(page, "rbac-role-tree-dev"))

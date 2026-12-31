@@ -189,8 +189,8 @@ def main() -> int:
                     )
                 )
 
-                # Edit opens the grant editor with the same compact fields and the skill tree.
-                click_text(cdp, "#rbac-role-qa", "编辑")
+                # Clicking the title opens the grant editor with the same compact fields and the skill tree.
+                cdp.click_js("document.getElementById('rbac-role-toggle-qa')")
                 editing = wait_for(
                     lambda: bool(cdp.eval("!!document.getElementById('rbac-role-editor')"))
                 )
@@ -211,7 +211,7 @@ def main() -> int:
                 # Delete asks in the row, then removes the row.
                 click_text(cdp, "#rbac-role-qa", "删除")
                 confirming = wait_for(lambda: "删除角色？" in (cdp.eval("document.body.innerText") or ""))
-                cdp.click_js("document.querySelector('#rbac-role-qa button')")
+                cdp.click_js("document.getElementById('rbac-role-delete-confirm-qa')")
                 deleted = wait_for(
                     lambda: bool(cdp.eval("!document.querySelector('#rbac-role-qa')"))
                 )

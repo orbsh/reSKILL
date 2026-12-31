@@ -125,6 +125,16 @@ class RbacSource(Point):
     mode = "read"
 
 
+class SkillTree(Point):
+    """`(ctx) -> list[dict]` — directory tree rows for the admin grant view.
+
+    Each row is `{"id": path, "label": name, "skill": skill name or None}` with the directory path
+    nested by `/`; the role page falls back to plain catalog names when no provider answers.
+    """
+
+    uniq = True
+
+
 class SkillPersonal(Point):
     """`(ctx) -> list[LoadedSkill]` — owner-scoped generated skills overlaid on the shared catalog."""
 
@@ -133,6 +143,7 @@ class SkillHook(Group):
     """The skill store: one provider replaces another, so these are unique."""
 
     catalog: SkillCatalog
+    tree: SkillTree
     select: SkillSelect
     load: SkillLoad
     execute: SkillExecute
