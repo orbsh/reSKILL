@@ -11,7 +11,8 @@ from __future__ import annotations
 from typing import Any
 
 from reflux.sdk import h
-from reflux.sdk.types import Accrete, Source
+from reflux.sdk import Source
+from reflux.sdk.types import Accrete
 
 from reskill.icons import icon
 from reskill.id_color import id_color
@@ -148,7 +149,7 @@ def _menu_slot(job_id: str, tree_id: str) -> str:
 
 
 def _write_slot(ctx: Any, name: str, payload: Any) -> None:
-    ctx.slot(name).set({"type": "text", "source": {"default": payload}})
+    ctx.slot(name).set({"type": "text", "slot": {"value": {"default": payload}}})
 
 
 def build_page(

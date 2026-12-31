@@ -352,3 +352,9 @@ assistant 消息面上的两个内置扩展；均已落地。
 - [x] `upload` 内置扩展（`src/reskill/extensions/upload/`）：输入框前缀贡献 fluxen `upload` 字段（`tag="file"`、`accept` 由 `formats` 生成、`multiple=True`、`attach` 回形针 SVG 图标），放在嵌套 change loom 里（`submit=["change"]`、uplink `upload.attach`、id `upload-<会话摘要>`）；排他注册 `reflux.upload`，拒绝 `formats` 之外的扩展名与超过 `max_bytes` 的文件，存储的 Content-Type 由通过校验的扩展名推导（`mimetypes` 加 Office/Markdown 表）、不信浏览器，用 boto3 默认凭据链写入 S3 兼容桶，返回 `{url, key, type}`（`public_base_url` 永久链接或预签名 GET）。附件记录放在按会话键控的连接内存里，重画时预填字段；输入框 `reset="clear"` 发送后清掉嵌套 loom。提示词贡献给用户消息追加图片 `![name](url)`、其他文件 `[name](url)`，模型据此链接下载文件。配置 `bucket`（必填）、`prefix`、`region`、`endpoint_url`、`path_style`、`public_base_url`、`link_expires`、`formats`（默认：png/jpg/jpeg/gif/webp/pdf/doc/docx/xls/xlsx/ppt/pptx/csv/txt/md）、`max_bytes`（默认 10 MiB）、`require_user`（默认 false：上传 HTTP 请求只从 `X-Reflux-Token` 解析身份，SSO/dev 连接到达时匿名）；`boto3` 是 `s3` extra。
 - [x] 验证：reSKILL 316 个单测通过（新增 `tests/test_upload.py` 19 例）；`tools/gate_upload.py` Chromium 13/13（按钮在字段盒内 textarea 左侧、`accept` 反映配置格式、图片与 PDF 上传字节到 S3 假客户端并用推导的 content type、chip 在盒内、发出消息中图片渲染为图、PDF 渲染为链接、发送清空 chip、移除文件不带链接、落库用户文本带两种 Markdown 形式、console 干净）；ADR 0016、DESIGN、README、llms 已同步。
 
+
+## Fluxen 协议 43 下游迁移 — 2026-12-31
+
+- [x] 扩展与页面：`Source`/`Sink` 的 import 从 `reflux.sdk.types` 改到 `reflux.sdk`（`settings`、`channel`、`skill_rbac`、`rank`、`jobs`）；jobs 页面那处手写 text 节点改 `slot.value`；扩展加载与页面路由恢复。
+- [x] 技能 island / `wait_ui`：`_bind_island_sinks` 与 `_waiting_view` 在 `dest` map（协议 43 后的 wire 形状）里绑定闭包，不再找已退役的 `sink` 字段；测试覆盖技能拥有的表单节点绑定。
+- [x] 测试辅助与断言改读 `slot`/`dest` map 与 `attrs.open`（fakes `all_texts`、chat/channel/layout/settings/rank/upload/skill runtime/rbac 测试）；reSKILL 全量单测 316 例通过。

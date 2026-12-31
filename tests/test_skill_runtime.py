@@ -93,8 +93,8 @@ class TestChatSkillRuntime(unittest.TestCase):
         device = FakeDevice(path="/chat", app=app)
         ctx = app.context(device)
         runtime = ChatSkillRuntime(ctx, ctx.slot("reply.test.views"))
-        runtime.send_ui({"type": "text", "source": {"default": "one"}})
-        runtime.send_ui({"type": "text", "source": {"default": "two"}})
+        runtime.send_ui({"type": "text", "slot": {"value": {"default": "one"}}})
+        runtime.send_ui({"type": "text", "slot": {"value": {"default": "two"}}})
         self.assertEqual(len(device.frames), 2)
 
     def test_wait_ui_times_out_with_an_llm_facing_message(self) -> None:
@@ -115,7 +115,7 @@ class TestFormFields(unittest.TestCase):
         node = _field_node(_normalise_fields(["receiver"])[0], "c1")
         self.assertEqual(node.type, "input")
         self.assertEqual(node.tag, "receiver")
-        self.assertEqual(node.kind.value, "text")  # no kind means the browser's own text box
+        self.assertEqual(node.attrs.kind.value, "text")  # no kind means the browser's own text box
 
     def test_a_picker_draws_a_picker_with_its_candidates(self) -> None:
         field = _normalise_fields(
@@ -123,21 +123,21 @@ class TestFormFields(unittest.TestCase):
         )[0]
         node = _field_node(field, "c1")
         self.assertEqual(node.type, "picker")
-        self.assertEqual(node.kind.root.root.type, "text")
-        self.assertEqual(node.kind.root.root.candidates, ["暖", "冷"])
+        self.assertEqual(node.attrs.kind.root.root.type, "text")
+        self.assertEqual(node.attrs.kind.root.root.candidates, ["暖", "冷"])
 
     def test_a_bool_and_a_colour_are_pickers_too(self) -> None:
         bool_node = _field_node(_normalise_fields([{"name": "on", "kind": "bool"}])[0], "c1")
-        self.assertEqual(bool_node.kind.root.root.type, "bool")
-        self.assertEqual(bool_node.kind.root.root.labels, ["关闭", "开启"])
+        self.assertEqual(bool_node.attrs.kind.root.root.type, "bool")
+        self.assertEqual(bool_node.attrs.kind.root.root.labels, ["关闭", "开启"])
         colour_node = _field_node(_normalise_fields([{"name": "ink", "kind": "color"}])[0], "c1")
-        self.assertEqual(colour_node.kind.root.root.type, "color")
+        self.assertEqual(colour_node.attrs.kind.root.root.type, "color")
 
     def test_a_number_and_a_password_stay_inputs(self) -> None:
         for kind in ("number", "password"):
             node = _field_node(_normalise_fields([{"name": "f", "kind": kind}])[0], "c1")
             self.assertEqual(node.type, "input")
-            self.assertEqual(node.kind.value, kind)
+            self.assertEqual(node.attrs.kind.value, kind)
 
     def test_an_unknown_kind_is_refused_by_name(self) -> None:
         with self.assertRaises(ValueError) as caught:

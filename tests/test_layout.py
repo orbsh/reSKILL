@@ -171,14 +171,14 @@ class TestShell(unittest.TestCase):
             False,
             "the login gate is not dismissible by default",
         )
-        self.assertEqual((layer.get("open") or {}).get("slot"), AUTH_OPEN_SLOT)
+        self.assertEqual(((layer.get("slot") or {}).get("open") or {}).get("name"), AUTH_OPEN_SLOT)
         self.assertIn(layer, shell["children"], "the layer sits beside the grid, not inside a row")
         inner = _find(layer, "layout-auth")
         assert inner is not None
-        self.assertEqual((inner.get("source") or {}).get("slot"), "auth")
+        self.assertEqual((((inner.get("slot") or {}).get("value") or {}).get("name")), "auth")
         token = _find(dumped, "layout-token")
         assert token is not None
-        self.assertEqual((token.get("source") or {}).get("slot"), TOKEN_SLOT)
+        self.assertEqual((((token.get("slot") or {}).get("value") or {}).get("name")), TOKEN_SLOT)
         self.assertIn("rx-contents", token["attrs"]["class"])
 
     def test_routes_own_the_height_left_by_the_centre_island(self) -> None:

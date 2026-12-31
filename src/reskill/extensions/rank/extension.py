@@ -15,7 +15,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 from reflux.sdk import h
-from reflux.sdk.types import Source
+from reflux.sdk import Source
 
 from reskill.icons import icon
 from reskill.rank import RANK_META_KEY, Feedback, FeedbackKey, RankStore, feedback_from_meta

@@ -142,7 +142,7 @@ class TestChatPage(unittest.TestCase):
 
         composer = find(node, "composer")
         assert composer is not None
-        self.assertEqual(composer["placeholder"]["default"], hint)
+        self.assertEqual(composer["slot"]["placeholder"]["default"], hint)
         self.assertNotIn(hint, all_texts(node), "the hint must be the input's placeholder, not a line below it")
 
     def test_the_message_list_carries_the_chat_layout_and_both_row_shells(self) -> None:
@@ -199,8 +199,8 @@ class TestChatPage(unittest.TestCase):
         self.assertIn("rx-message-live", live["attrs"]["class"])
         bubble, footer = live["children"]
         self.assertEqual(len(bubble["children"]), 2)
-        self.assertEqual(bubble["children"][0]["source"]["slot"], views.name)
-        self.assertEqual(bubble["children"][1]["source"]["slot"], reply.name)
+        self.assertEqual(bubble["children"][0]["slot"]["value"]["name"], views.name)
+        self.assertEqual(bubble["children"][1]["slot"]["value"]["name"], reply.name)
         self.assertIn("本内容由AI生成", json.dumps(footer, ensure_ascii=False))
         self.assertIn("rx-stop-icon", json.dumps(footer, ensure_ascii=False))
         self.assertIn("reflux-copy", json.dumps(footer, ensure_ascii=False))
@@ -245,7 +245,7 @@ class TestChatPage(unittest.TestCase):
         bubble, footer = live["children"]
         self.assertIn("rx-message-assistant", bubble["attrs"]["class"])
         self.assertIn("rx-message-footer", footer["attrs"]["class"])
-        note = _find(footer, lambda item: item.get("source", {}).get("default") == "本内容由AI生成")
+        note = _find(footer, lambda item: (((item.get("slot") or {}).get("value") or {}).get("default")) == "本内容由AI生成")
         self.assertIsNotNone(note)
         self.assertIn("rx-muted", note["attrs"]["class"])
         self.assertIn("text-sm", note["attrs"]["class"])
@@ -307,7 +307,7 @@ class TestChatPage(unittest.TestCase):
             and op["data"].get("id") == "thinking-1"
         )
         self.assertEqual(node["attrs"]["class"], ["rx-thinking", "is-card"])
-        self.assertEqual(node["open"], {"toggle": False})
+        self.assertEqual(node["attrs"]["open"], {"toggle": False})
         body = node["children"][0]
         head_row = node["head"]
         icon, head = head_row["children"]
@@ -317,8 +317,8 @@ class TestChatPage(unittest.TestCase):
         self.assertIn("rx-muted", head["attrs"]["class"])
         self.assertIn("text-sm", head["attrs"]["class"])
         self.assertTrue(head["attrs"]["live"])
-        self.assertEqual(head["source"]["slot"], f"{reply}.thinking-preview")
-        self.assertEqual(body["source"]["slot"], f"{reply}.thinking")
+        self.assertEqual(head["slot"]["value"]["name"], f"{reply}.thinking-preview")
+        self.assertEqual(body["slot"]["value"]["name"], f"{reply}.thinking")
         self.assertIn("rx-muted", body["attrs"]["class"])
         self.assertIn("text-sm", body["attrs"]["class"])
         self.assertIn("rx-thinking-head", head["attrs"]["class"])
@@ -335,11 +335,11 @@ class TestChatPage(unittest.TestCase):
         stored = chat._message_node(Turn("assistant", "hello", state.turns[-1].views), "a-1")
         frame = _find(dump(stored), lambda item: "rx-thinking" in item.get("attrs", {}).get("class", []))
         assert frame is not None
-        self.assertEqual(frame["open"], {"toggle": False})
+        self.assertEqual(frame["attrs"]["open"], {"toggle": False})
         icon, head = frame["head"]["children"]
         self.assertEqual(icon["attrs"]["preset"], "thinking")
-        self.assertEqual(head["source"]["default"], "先想一下")
-        self.assertEqual(frame["children"][0]["source"]["default"], "先想一下")
+        self.assertEqual(head["slot"]["value"]["default"], "先想一下")
+        self.assertEqual(frame["children"][0]["slot"]["value"]["default"], "先想一下")
         self.assertIn("rx-thinking-head", head["attrs"]["class"])
         self.assertIn("rx-thinking-body", frame["children"][0]["attrs"]["class"])
 

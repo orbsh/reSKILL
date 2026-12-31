@@ -347,6 +347,16 @@ def _bind_island_sink(fn: Callable[..., Any], delivery: Any) -> Callable[..., An
     return bound_sink
 
 
+_CHILD_KEYS = ("children", "head", "item", "items", "roles")
+
+
+def _bind_landing(binding: Any, delivery: Any) -> Any:
+    """Rebind one `__landing__` closure in a binding map, keeping the rest."""
+    if isinstance(binding, dict) and callable(binding.get("__landing__")):
+        return {**binding, "__landing__": _bind_island_sink(binding["__landing__"], delivery)}
+    return binding
+
+
 def _bind_island_sinks(node: Any, delivery: Any) -> Any:
     """Wrap every callable sink in a tree returned by a skill island (dicts and built nodes)."""
     if isinstance(node, list):
@@ -357,21 +367,24 @@ def _bind_island_sinks(node: Any, delivery: Any) -> Any:
         out = dict(node)
         sink = out.get("sink")
         if isinstance(sink, dict) and callable(sink.get("__landing__")):
-            out["sink"] = {**sink, "__landing__": _bind_island_sink(sink["__landing__"], delivery)}
-        for key in ("children", "item", "items"):
+            out["sink"] = _bind_landing(sink, delivery)
+        dest = out.get("dest")
+        if isinstance(dest, dict):
+            out["dest"] = {name: _bind_landing(binding, delivery) for name, binding in dest.items()}
+        for key in _CHILD_KEYS:
             value = out.get(key)
             if isinstance(value, (list, tuple, dict)):
                 out[key] = _bind_island_sinks(value, delivery)
         return out
 
-    sink = getattr(node, "sink", None)
     updates: dict[str, Any] = {}
+    sink = getattr(node, "sink", None)
     if isinstance(sink, dict) and callable(sink.get("__landing__")):
-        updates["sink"] = {
-            **sink,
-            "__landing__": _bind_island_sink(sink["__landing__"], delivery),
-        }
-    for key in ("children", "item", "items"):
+        updates["sink"] = _bind_landing(sink, delivery)
+    dest = getattr(node, "dest", None)
+    if isinstance(dest, dict):
+        updates["dest"] = {name: _bind_landing(binding, delivery) for name, binding in dest.items()}
+    for key in _CHILD_KEYS:
         value = getattr(node, key, None)
         if isinstance(value, (list, tuple, dict)):
             updates[key] = _bind_island_sinks(value, delivery)

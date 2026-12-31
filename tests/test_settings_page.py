@@ -25,8 +25,8 @@ class TheFieldKinds(unittest.TestCase):
     def test_a_colour_is_a_stated_picker(self):
         node = self.control("accent", "color", "0.7 0.12 200")
         self.assertEqual(node["type"], "picker")
-        self.assertEqual(node["kind"], {"type": "color"})
-        self.assertEqual(node["source"]["default"], "0.7 0.12 200")
+        self.assertEqual(node["attrs"]["kind"], {"type": "color"})
+        self.assertEqual(node["slot"]["value"]["default"], "0.7 0.12 200")
         self.assertEqual(node["tag"], "accent")
 
     def test_a_keyword_is_a_folded_picker(self):
@@ -37,32 +37,32 @@ class TheFieldKinds(unittest.TestCase):
     def test_a_font_is_a_text_field(self):
         node = self.control("font-family", "font", "system-ui")
         self.assertEqual(node["type"], "input")
-        self.assertEqual(node["kind"], InputKind.text)
+        self.assertEqual(node["attrs"]["kind"], InputKind.text)
 
     def test_an_easing_is_a_text_field(self):
         node = self.control("motion-easing", "easing", "ease")
         self.assertEqual(node["type"], "input")
-        self.assertEqual(node["kind"], InputKind.text)
+        self.assertEqual(node["attrs"]["kind"], InputKind.text)
 
     def test_a_duration_is_a_number_field(self):
         node = self.control("motion-duration", "duration", "180")
         self.assertEqual(node["type"], "input")
-        self.assertEqual(node["kind"], InputKind.number)
+        self.assertEqual(node["attrs"]["kind"], InputKind.number)
 
     def test_a_frame_fade_duration_is_a_number_field(self):
         node = self.control("frame-fade-duration", "duration", "600")
         self.assertEqual(node["type"], "input")
-        self.assertEqual(node["kind"], InputKind.number)
+        self.assertEqual(node["attrs"]["kind"], InputKind.number)
 
     def test_a_frame_fade_easing_is_a_text_field(self):
         node = self.control("frame-fade-easing", "easing", "ease")
         self.assertEqual(node["type"], "input")
-        self.assertEqual(node["kind"], InputKind.text)
+        self.assertEqual(node["attrs"]["kind"], InputKind.text)
 
     def test_a_length_is_a_number_field(self):
         node = self.control("round", "length", "6px")
         self.assertEqual(node["type"], "input")
-        self.assertEqual(node["kind"], InputKind.number)
+        self.assertEqual(node["attrs"]["kind"], InputKind.number)
 
     def test_a_colour_preview_uses_classes_not_inline_style(self):
         row = field("accent", "color", "0.7 0.12 200").model_dump(exclude_none=True, by_alias=True)

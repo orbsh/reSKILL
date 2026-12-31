@@ -36,9 +36,11 @@ def _walk(node, predicate):
 
 def _texts(node) -> list[str]:
     out: list[str] = []
-    found = _walk(node, lambda item: isinstance(item.get("source"), dict))
+    found = _walk(node, lambda item: isinstance((item.get("slot") or {}).get("value"), dict) if isinstance(item.get("slot"), dict) else isinstance(item.get("source"), dict))
     if isinstance(found, dict):
-        out.append(str(found["source"].get("default", "")))
+        binding = (found.get("slot") or {}).get("value") if isinstance(found.get("slot"), dict) else found.get("source")
+        if isinstance(binding, dict):
+            out.append(str(binding.get("default", "")))
     return out
 
 

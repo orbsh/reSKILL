@@ -371,11 +371,17 @@ class ChatSkillRuntime:
         def bind(node: Any) -> Any:
             nonlocal bound
             if isinstance(node, dict):
-                if "sink" in node:
+                if isinstance(node.get("sink"), dict) or "sink" in node:
                     node["sink"] = {"__landing__": submitted, "__auth__": False}
+                    bound = True
+                dest = node.get("dest")
+                if isinstance(dest, dict) and "value" in dest:
+                    dest["value"] = {"__landing__": submitted, "__auth__": False}
                     bound = True
                 for child in node.get("children") or []:
                     bind(child)
+                if isinstance(node.get("head"), dict):
+                    bind(node["head"])
             elif isinstance(node, list):
                 for child in node:
                     bind(child)

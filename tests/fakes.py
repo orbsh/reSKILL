@@ -63,9 +63,11 @@ def all_texts(nodes: Any) -> list[str]:
             return
         if not isinstance(node, dict):
             return
-        source = node.get("source")
-        if isinstance(source, dict) and isinstance(source.get("default"), str):
-            out.append(source["default"])
+        binding = node.get("source")
+        if not isinstance(binding, dict):
+            binding = (node.get("slot") or {}).get("value") if isinstance(node.get("slot"), dict) else None
+        if isinstance(binding, dict) and isinstance(binding.get("default"), str):
+            out.append(binding["default"])
         walk(node.get("children") or [])
 
     walk(nodes)

@@ -324,7 +324,7 @@ class UISkill(Skill):
     @entry
     def greet(self, name: str = "world") -> dict:
         """Send a greeting and return the name."""
-        self.ctx.send_ui({"type": "text", "source": {"default": f"hi {name}"}})
+        self.ctx.send_ui({"type": "text", "slot": {"value": {"default": f"hi {name}"}}})
         return {"name": name}
 '''
             )

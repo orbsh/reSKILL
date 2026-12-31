@@ -584,9 +584,9 @@ class TestChannelPage(unittest.TestCase):
         drawn = [node for frame in device.frames for op in frame if isinstance(op, dict) for node in nodes(op.get("data"))]
         picker = next(node for node in drawn if node.get("id") == "channel-list")
         self.assertEqual(picker["type"], "picker")
-        self.assertEqual(picker["options"]["slot"], "__islands__.chat.channel.channels")
-        self.assertTrue(picker.get("items"), "history rows use the Picker items template")
-        template = picker["items"][0]
+        self.assertEqual(picker["slot"]["options"]["name"], "__islands__.chat.channel.channels")
+        self.assertTrue(picker.get("roles"), "history rows use the Picker items template")
+        template = picker["roles"][0]
         self.assertIn("channel-row-shell", template["attrs"]["class"])
         hole = template["children"][0]
         self.assertEqual(hole["type"], "picker")
@@ -598,7 +598,7 @@ class TestChannelPage(unittest.TestCase):
         self.assertNotIn(f"channel-button-{first.session_id}", all_ids(row))
         title = next(child for child in row["children"] if "channel-title" in child.get("attrs", {}).get("class", []))
         self.assertEqual(title["type"], "text")
-        self.assertEqual(title["source"]["default"], "新对话")
+        self.assertEqual(title["slot"]["value"]["default"], "新对话")
         menu = next(
             child
             for child in row["children"]
@@ -606,7 +606,7 @@ class TestChannelPage(unittest.TestCase):
         )
         self.assertEqual(menu["attrs"]["place"], "anchor")
         self.assertEqual(menu["attrs"]["direction"], {"h": "right", "v": "bottom"})
-        self.assertEqual(menu["open"], {"toggle": False})
+        self.assertEqual(menu["attrs"]["open"], {"toggle": False})
         self.assertTrue(menu["attrs"]["dismiss"])
         self.assertEqual(menu["id"], f"channel-menu-{first.session_id}")
         self.assertEqual(menu["head"]["type"], "loom")

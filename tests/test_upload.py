@@ -289,7 +289,7 @@ class TestComposerHooks(unittest.TestCase):
         node = _find_class(dumped, "rx-composer-content")
         self.assertIsNotNone(node)
         children = node["children"]
-        self.assertEqual(children[0]["source"]["default"], "PREFIX")
+        self.assertEqual(children[0]["slot"]["value"]["default"], "PREFIX")
         self.assertEqual(children[1]["type"], "input")
         self.assertNotIn("tag", children[1])
         field = _find_class(dumped, "rx-composer-field")

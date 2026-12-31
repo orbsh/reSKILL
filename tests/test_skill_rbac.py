@@ -264,7 +264,7 @@ class TestAdminPage(unittest.TestCase):
         )
         role = self._node(page, "skill-rbac-role-dev")
         self.assertIsNotNone(role, "each role is a disclosure frame")
-        self.assertEqual(role.get("open"), {"toggle": False})
+        self.assertEqual(role["attrs"]["open"], {"toggle": False})
         tree = self._node(page, "skill-rbac-tree-dev")
         self.assertIsNotNone(tree)
         self.assertEqual(tree["type"], "tiles")
