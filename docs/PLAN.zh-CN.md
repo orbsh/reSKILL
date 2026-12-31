@@ -358,3 +358,4 @@ assistant 消息面上的两个内置扩展；均已落地。
 - [x] 扩展与页面：`Source`/`Sink` 的 import 从 `reflux.sdk.types` 改到 `reflux.sdk`（`settings`、`channel`、`skill_rbac`、`rank`、`jobs`）；jobs 页面那处手写 text 节点改 `slot.value`；扩展加载与页面路由恢复。
 - [x] 技能 island / `wait_ui`：`_bind_island_sinks` 与 `_waiting_view` 在 `dest` map（协议 43 后的 wire 形状）里绑定闭包，不再找已退役的 `sink` 字段；测试覆盖技能拥有的表单节点绑定。
 - [x] 测试辅助与断言改读 `slot`/`dest` map 与 `attrs.open`（fakes `all_texts`、chat/channel/layout/settings/rank/upload/skill runtime/rbac 测试）；reSKILL 全量单测 316 例通过。
+- [x] CSS/浏览器门：渲染器行属性从 `data-selector` 改为 `data-role`；`reskill.css`（说话人样式和空窗口水印判断）与 `tools/gate_upload.py` 的选择器同步改成 `data-role`。

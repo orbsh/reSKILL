@@ -215,16 +215,16 @@ def main() -> int:
                         sent = wait_for(
                             lambda: bool(
                                 cdp.eval(
-                                    "!![...document.querySelectorAll('#messages > [data-selector=\"user\"] img')]"
+                                    "!![...document.querySelectorAll('#messages > [data-role=\"user\"] img')]"
                                     ".find(i => i.getAttribute('src') && i.getAttribute('src').startsWith('http://cdn.example/uploads/'))"
                                 )
                             )
                         )
                         images = cdp.eval(
-                            "[...document.querySelectorAll('#messages > [data-selector=\"user\"] img')].map(i => i.getAttribute('src'))"
+                            "[...document.querySelectorAll('#messages > [data-role=\"user\"] img')].map(i => i.getAttribute('src'))"
                         ) or []
                         rows = cdp.eval(
-                            "[...document.querySelectorAll('#messages > [data-selector=\"user\"]')].map(e => e.innerText)"
+                            "[...document.querySelectorAll('#messages > [data-role=\"user\"]')].map(e => e.innerText)"
                         ) or []
                         checks.append(
                             (
@@ -265,14 +265,14 @@ def main() -> int:
                         linked = wait_for(
                             lambda: bool(
                                 cdp.eval(
-                                    "!![...document.querySelectorAll('#messages > [data-selector=\"user\"] a')]"
+                                    "!![...document.querySelectorAll('#messages > [data-role=\"user\"] a')]"
                                     ".find(a => (a.getAttribute('href') || '').startsWith('http://cdn.example/uploads/')"
                                     " && (a.getAttribute('href') || '').endsWith('-report.pdf'))"
                                 )
                             )
                         )
                         hrefs = cdp.eval(
-                            "[...document.querySelectorAll('#messages > [data-selector=\"user\"] a')].map(a => a.getAttribute('href'))"
+                            "[...document.querySelectorAll('#messages > [data-role=\"user\"] a')].map(a => a.getAttribute('href'))"
                         ) or []
                         checks.append(
                             (
@@ -294,10 +294,10 @@ def main() -> int:
                         type_and_send(cdp, "第二句")
                         sent2 = wait_for(
                             lambda: "第二句"
-                            in str(cdp.eval("[...document.querySelectorAll('#messages > [data-selector=\"user\"]')].map(e => e.innerText).join('\\n') || ''"))
+                            in str(cdp.eval("[...document.querySelectorAll('#messages > [data-role=\"user\"]')].map(e => e.innerText).join('\\n') || ''"))
                         )
                         rows = cdp.eval(
-                            "[...document.querySelectorAll('#messages > [data-selector=\"user\"]')].map(e => e.innerText)"
+                            "[...document.querySelectorAll('#messages > [data-role=\"user\"]')].map(e => e.innerText)"
                         ) or []
                         checks.append(
                             (

@@ -429,17 +429,17 @@
         color: var(--error);
     }
 
-    /* The message list is a `tiles`; its rows carry `selector` user / assistant and fluxen
-       exposes that selector as `data-selector` on the row element. Speaker styling lives here
-       on the selector, not in per-message server variants or template shells. */
-    #messages > [data-selector="user"] {
+    /* The message list is a `tiles`; its rows carry `role` user / assistant and fluxen
+       exposes that role as `data-role` on the row element. Speaker styling lives here
+       on the role, not in per-message server variants or template shells. */
+    #messages > [data-role="user"] {
         align-self: flex-end;
         flex: 0 0 auto;
         background-color: color-mix(in oklab, var(--primary) 10%, var(--bg));
         color: var(--primary);
     }
 
-    #messages > [data-selector="assistant"] {
+    #messages > [data-role="assistant"] {
         display: flex;
         flex-direction: column;
         align-items: flex-start;
@@ -450,7 +450,7 @@
         min-width: 0;
     }
 
-    #messages > [data-selector="assistant"] > .rx-message-assistant {
+    #messages > [data-role="assistant"] > .rx-message-assistant {
         /* The model's answer is the palest warm sheet: lighter than the user's tinted bubble,
            with only a trace of cream chroma; dark mode keeps a warm near-surface tone. */
         background-color: light-dark(oklch(0.985 0.012 92), oklch(0.21 0.008 92));
@@ -1334,7 +1334,7 @@
         padding: 10px 10px 68px;
     }
 
-    .rx-job-chat-window > #messages:not(:has([data-selector]))::after {
+    .rx-job-chat-window > #messages:not(:has([data-role]))::after {
         content: "还没有消息，输入一句话开始任务对话";
         position: absolute;
         inset: 0;

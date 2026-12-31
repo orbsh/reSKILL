@@ -358,3 +358,4 @@ Design: ADR 0016. File uploads are an extension that hands the model an object l
 - [x] Extensions and pages: `Source`/`Sink` imports moved from `reflux.sdk.types` to `reflux.sdk` (`settings`, `channel`, `skill_rbac`, `rank`, `jobs`); the jobs page's raw text node uses `slot.value`; extension loading and page routes are restored.
 - [x] Skill islands / `wait_ui`: `_bind_island_sinks` and `_waiting_view` bind closures in `dest` maps (the wire shape after protocol 43) instead of the retired `sink` field; tests cover skill-owned form binding.
 - [x] Test helpers and assertions read `slot`/`dest` maps and `attrs.open` (fakes `all_texts`, chat/channel/layout/settings/rank/upload/skill runtime/rbac tests); full reSKILL unit suite 316 tests pass.
+- [x] CSS/browser gates: the renderer row attribute moved `data-selector` → `data-role`; `reskill.css` (speaker styles and the empty-window watermark check) and `tools/gate_upload.py` selectors updated to `data-role`.
