@@ -289,7 +289,7 @@ def apply_check(ctx: Context, role_id: str, payload: Any) -> bool:
     """
     if not is_admin(ctx.user):
         return False
-    if not isinstance(payload, dict) or payload.get("op") not in (None, "check"):
+    if not isinstance(payload, dict) or "op" in payload:
         return False
     path = str(payload.get("path") or "").strip("/")
     state = str(payload.get("state") or "")

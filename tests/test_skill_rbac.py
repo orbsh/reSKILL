@@ -440,6 +440,12 @@ class TestAdminPage(unittest.TestCase):
             {"id": "skills/backend", "label": "backend", "skill": "backend/api"},
         ]
         with mock.patch.object(page_module, "_catalog_tree", return_value=rows):
+            self.assertFalse(
+                page_module.apply_check(
+                    ctx, "dev", {"op": "check", "path": "skills/frontend", "state": "T"}
+                ),
+                "the retired op field is refused",
+            )
             applied = page_module.apply_check(
                 ctx, "dev", {"path": "skills/frontend", "state": "T"}
             )
@@ -469,12 +475,12 @@ class TestAdminPage(unittest.TestCase):
         ctx = app.context(device)
         names = ["frontend/react", "frontend/vue", "backend"]
         with mock.patch.object(page_module, "_catalog_names", return_value=names):
-            self.assertTrue(page_module.apply_check(ctx, "dev", {"op": "check", "path": "frontend", "state": "T"}))
+            self.assertTrue(page_module.apply_check(ctx, "dev", {"path": "frontend", "state": "T"}))
             self.assertEqual(set(source.snapshot().roles["dev"].allow), {"frontend/react", "frontend/vue"})
-            self.assertTrue(page_module.apply_check(ctx, "dev", {"op": "check", "path": "frontend", "state": "F"}))
+            self.assertTrue(page_module.apply_check(ctx, "dev", {"path": "frontend", "state": "F"}))
             self.assertEqual(set(source.snapshot().roles["dev"].allow), set())
             self.assertFalse(
-                page_module.apply_check(ctx, "dev", {"op": "check", "path": "backend", "state": "F"}),
+                page_module.apply_check(ctx, "dev", {"path": "backend", "state": "F"}),
                 "removing an ungranted skill changes nothing",
             )
 
