@@ -16,7 +16,14 @@ from types import SimpleNamespace
 from reskill.core.context import AgentContext
 from reskill.core.ext.skill import SkillNotFound, SkillSpec
 from reskill.extensions.skill_rbac import state as rbac_state
-from reskill.extensions.skill_rbac.page import NOTE_SLOT, PAGE, STATE_SLOT, create_role
+from reskill.extensions.skill_rbac.page import (
+    NOTE_SLOT,
+    PAGE,
+    STATE_SLOT,
+    create_role,
+    delete_role,
+    update_role,
+)
 from reskill.extensions.skills_tree.provider import SkillsTreeProvider
 from reskill.skills.access import visible_names
 from reskill.skills.rbac import Group, MemoryRoleSource
@@ -174,12 +181,32 @@ class TestAdminPage(unittest.TestCase):
         assert page is not None
         return app, device, page
 
-    def test_admin_sees_the_edit_forms(self) -> None:
+    def test_admin_sees_the_two_tabs_and_the_role_create_form(self) -> None:
         _, _, page = self._draw("alice")
         texts = all_texts(page)
         self.assertIn("技能权限（RBAC）", texts)
-        self.assertIn("创建角色", texts)
         self.assertNotIn("只读", texts)
+        self.assertIn("角色", texts)
+        self.assertIn("用户", texts)
+        self.assertIn("创建", texts)
+        popover = self._node(page, "rbac-role-create-popover")
+        self.assertIsNotNone(popover)
+        self.assertEqual(popover["attrs"]["place"], "anchor")
+        self.assertEqual(popover["attrs"]["open"], {"toggle": False})
+        form = self._node(page, "rbac-role-create-form")
+        self.assertIsNotNone(form)
+        self.assertEqual(form["type"], "loom")
+        self.assertTrue(form["attrs"]["stack"])
+        name_field = self._node(page, "rbac-role-create-name")
+        desc_field = self._node(page, "rbac-role-create-description")
+        self.assertEqual(name_field["attrs"]["head_pos"], {"h": "left", "v": "top"})
+        self.assertEqual(desc_field["attrs"]["head_pos"], {"h": "left", "v": "top"})
+        self.assertEqual(name_field["head"]["slot"]["value"]["default"], "角色名")
+        self.assertEqual(desc_field["head"]["slot"]["value"]["default"], "描述")
+        self.assertEqual(
+            name_field["children"][0]["slot"]["placeholder"]["default"], "例如：管理员"
+        )
+        self.assertIn("可选", desc_field["children"][0]["slot"]["placeholder"]["default"])
 
     def test_other_users_get_a_read_only_page(self) -> None:
         _, _, page = self._draw("bob")
@@ -207,6 +234,99 @@ class TestAdminPage(unittest.TestCase):
             if op.get("action") == "set" and op.get("slot") == NOTE_SLOT
         ]
         self.assertTrue(any("管理员权限" in str(note) for note in notes))
+
+    def test_create_role_stores_optional_description_and_update_delete_work(self) -> None:
+        app, device, _ = self._draw("alice")
+        source = _source({"a"}, user="alice", role="dev")
+
+        async def provider():
+            return source
+
+        app.hooks.add("rbac.source", provider, ext="test", exclusive=True)
+        run_sync(rbac_state.source(app.hooks))
+        ctx = app.context(device)
+        run_sync(create_role(ctx, {"data": {"name": "qa", "description": "测试角色"}}))
+        self.assertIn("qa", source.snapshot().roles)
+        self.assertEqual(source.snapshot().roles["qa"].description, "测试角色")
+        run_sync(create_role(ctx, {"data": {"name": "empty"}}))
+        self.assertEqual(source.snapshot().roles["empty"].description, "")
+        run_sync(update_role(ctx, {"data": {"role_id": "qa", "name": "质量", "description": "改了"}}))
+        self.assertEqual(source.snapshot().roles["qa"].name, "质量")
+        self.assertEqual(source.snapshot().roles["qa"].allow, frozenset())
+        run_sync(delete_role(ctx, {"data": {"role_id": "qa"}}))
+        self.assertNotIn("qa", source.snapshot().roles)
+
+    def test_users_tab_draws_the_org_tree_with_removable_role_chips_and_add_menu(self) -> None:
+        app, device, _ = self._draw("alice")
+        source = _source({"a"}, user="alice", role="dev")
+        source.create_role("ops", "运维")
+        source.add_group(Group(id="root", name="总部"))
+        source.add_group(Group(id="team", parent="root", name="研发"))
+        source.assign_group_role("team", "dev")
+
+        async def provider():
+            return source
+
+        app.hooks.add("rbac.source", provider, ext="test", exclusive=True)
+        run_sync(rbac_state.source(app.hooks))
+        device.data["rbac_tab"] = "users"
+
+        async def draw() -> None:
+            app.hooks._loop = asyncio.get_running_loop()
+            await app._draw(device)
+
+        run_sync(draw())
+        page = None
+        for frame in device.frames:
+            for op in frame:
+                if op.get("action") == "set" and op.get("slot") == "routes":
+                    page = op["data"]
+        assert page is not None
+        tree = self._node(page, "rbac-org-tree")
+        self.assertIsNotNone(tree)
+        self.assertTrue(tree["attrs"]["tree"])
+        entries = {entry["path"]: entry for entry in self._tree_entries(tree)}
+        self.assertEqual(len(entries), 2)
+        texts = all_texts(page)
+        self.assertIn("总部", texts)
+        self.assertIn("研发", texts)
+        self.assertIn("dev", texts)
+        loom = self._node(page, "rbac-group-roles-2")
+        self.assertIsNotNone(loom)
+        self.assertEqual(loom["type"], "loom")
+        self.assertTrue(loom["attrs"]["box"])
+        chips = [child for child in loom["children"] if child.get("type") == "chips"]
+        self.assertEqual(len(chips), 1)
+        self.assertEqual(chips[0]["attrs"]["role"], "removable")
+        self.assertEqual(chips[0]["slot"]["value"]["default"], "dev")
+        self.assertIn("remove", loom["dest"])
+        remove_name = loom["dest"]["remove"]["name"]
+        run_sync(app.dests.dispatch(device, {"dest": remove_name, "data": {"index": 0}}))
+        self.assertNotIn("dev", source._group_roles.get("team", set()))
+
+        # The root row's add menu offers the remaining roles and clicking one assigns it.
+        option = self._node(page, "rbac-group-add-option-1-0")
+        self.assertIsNotNone(option)
+        add_name = option["dest"]["value"]["name"]
+        run_sync(app.dests.dispatch(device, {"dest": add_name, "data": {}}))
+        self.assertIn("dev", source._group_roles.get("root", set()))
+
+    def _tree_entries(self, tree: dict[str, Any]) -> list[dict[str, Any]]:
+        found: list[dict[str, Any]] = []
+
+        def walk(node: Any) -> None:
+            if isinstance(node, list):
+                for item in node:
+                    walk(item)
+                return
+            if not isinstance(node, dict):
+                return
+            if node.get("type") == "entry" and isinstance(node.get("id"), str):
+                found.append({"path": node["id"], "node": node})
+            walk(node.get("children") or [])
+
+        walk(tree)
+        return found
 
     def _node(self, page: Any, node_id: str) -> dict[str, Any] | None:
         found: list[dict[str, Any]] = []
@@ -257,15 +377,31 @@ class TestAdminPage(unittest.TestCase):
         assert page is not None
         return app, device, page, source
 
-    def test_each_role_is_a_disclosure_with_the_skill_tree_checked_for_its_grants(self) -> None:
-        _, _, page, _ = self._page_with_catalog(
+    def test_a_role_is_a_list_row_and_editing_opens_its_skill_tree(self) -> None:
+        app, device, page, _ = self._page_with_catalog(
             grants={"frontend/react"},
             catalog=["frontend/react", "frontend/vue", "backend"],
         )
-        role = self._node(page, "skill-rbac-role-dev")
-        self.assertIsNotNone(role, "each role is a disclosure frame")
-        self.assertEqual(role["attrs"]["open"], {"toggle": False})
-        tree = self._node(page, "skill-rbac-tree-dev")
+        row = self._node(page, "rbac-role-dev")
+        self.assertIsNotNone(row, "each role is a list row")
+        self.assertNotIn("open", row.get("attrs") or {})
+        self.assertIsNone(self._node(page, "rbac-role-editor"))
+        device.data["rbac_edit_role"] = "dev"
+
+        async def redraw() -> None:
+            app.hooks._loop = asyncio.get_running_loop()
+            await app._draw(device)
+
+        run_sync(redraw())
+        page = None
+        for frame in device.frames:
+            for op in frame:
+                if op.get("action") == "set" and op.get("slot") == "routes":
+                    page = op["data"]
+        assert page is not None
+        editor = self._node(page, "rbac-role-editor")
+        self.assertIsNotNone(editor)
+        tree = self._node(page, "rbac-role-tree-dev")
         self.assertIsNotNone(tree)
         self.assertEqual(tree["type"], "tiles")
         self.assertTrue(tree["attrs"]["tree"])
@@ -280,8 +416,8 @@ class TestAdminPage(unittest.TestCase):
 
     def test_the_catalog_tree_is_not_shown_to_non_admins(self) -> None:
         _, _, page = self._draw("bob")
-        self.assertIsNone(self._node(page, "skill-rbac-tree-dev"))
-        self.assertIsNone(self._node(page, "skill-rbac-skills"))
+        self.assertIsNone(self._node(page, "rbac-role-tree-dev"))
+        self.assertIsNone(self._node(page, "rbac-role-editor"))
 
     def test_checking_a_directory_node_grants_and_revokes_every_skill_under_it(self) -> None:
         from unittest import mock

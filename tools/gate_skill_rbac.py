@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""Skill RBAC gate — `/skill-rbac` tabs, compact role form, grant editor and org chips in Chromium.
+
+    python3 tools/gate_skill_rbac.py
+
+Exit code 0 = gate passed.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "src"))
+sys.path.insert(0, str(REPO))
+
+from reflux.testing.cdp import console_errors, open_page, report  # noqa: E402
+
+from reskill.app import build_app  # noqa: E402
+from reskill.core.config import settings as core_settings  # noqa: E402
+from reskill.extensions.rbac_sql.store import RbacSqliteStore  # noqa: E402
+from reskill.skills.rbac import Group  # noqa: E402
+
+PAGE = "/skill-rbac"
+NOISE = "viewBox: Unexpected end of attribute"
+
+
+def wait_for(predicate, timeout: float = 8.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        value = predicate()
+        if value:
+            return value
+        time.sleep(0.05)
+    return predicate()
+
+
+def type_into(cdp, selector: str, value: str) -> None:
+    cdp.eval(
+        "(() => { const el = document.querySelector(" + repr(selector) + ");"
+        " if (!el) return false; el.focus(); el.value = " + repr(value) + ";"
+        " el.dispatchEvent(new Event('input', {bubbles: true}));"
+        " el.dispatchEvent(new Event('change', {bubbles: true})); return true; })()"
+    )
+
+
+def click_text(cdp, scope: str, text: str) -> bool:
+    return bool(
+        cdp.eval(
+            "(() => { const root = document.querySelector(" + repr(scope) + ");"
+            " if (!root) return false; const hit = [...root.querySelectorAll('button')]"
+            ".find(b => (b.innerText || '').trim() === " + repr(text) + ");"
+            " if (!hit) return false; hit.click(); return true; })()"
+        )
+    )
+
+
+def main() -> int:
+    checks: list[tuple[str, bool, str]] = []
+    home = os.getcwd()
+    with tempfile.TemporaryDirectory() as where:
+        os.chdir(where)
+        try:
+            skills = Path(where) / "skills"
+            (skills / "frontend" / "react").mkdir(parents=True)
+            (skills / "frontend" / "react" / "SKILL.md").write_text(
+                "---\ndescription: React hooks\n---\n# react\n", encoding="utf-8"
+            )
+            repo = str((Path(where) / ".reskill" / "rbac.sqlite3").resolve())
+            core_settings.auth.mode = "dev"
+            settings = core_settings.model_copy(deep=True)
+            settings.extensions.enabled = ["auth", "layout", "skills_tree", "skill_rbac", "rbac_sql"]
+            settings.extension = dict(settings.extension or {})
+            settings.extension["auth"] = {"mode": "dev"}
+            settings.extension["skill_rbac"] = {"admin_users": ["local-user"], "ttl": 0.0}
+            settings.extension["rbac_sql"] = {"path": repo}
+            settings.extension["skills_tree"] = {
+                "paths": [str(skills)],
+                "index_path": str(Path(where) / "skills-index.sqlite3"),
+            }
+            app = build_app(settings=settings)
+            store = RbacSqliteStore(repo)
+            store.ensure_schema()
+            store.create_role("dev", "开发角色")
+            store.set_role_skills("dev", {"frontend/react"})
+            store.create_role("ops", "运维")
+            store.add_group(Group(id="root", name="总部"))
+            store.add_group(Group(id="team", parent="root", name="研发"))
+            store.assign_group_role("team", "dev")
+
+            with open_page(app=app, path=PAGE, settle=0.8) as (cdp, _base):
+                drawn = wait_for(lambda: "开发角色" in (cdp.eval("document.body.innerText") or ""))
+                text = cdp.eval("document.body.innerText") or ""
+                checks.append(
+                    (
+                        "the /skill-rbac page draws the role list with two tabs",
+                        bool(drawn) and "角色" in text and "用户" in text and "开发角色" in text,
+                        text[:120],
+                    )
+                )
+
+                # + opens the anchored popover containing one loom with two compact field shells.
+                cdp.click_js("document.querySelector('#rbac-role-create-popover .trigger button')")
+                opened = wait_for(
+                    lambda: cdp.eval(
+                        "!!document.querySelector('#rbac-role-create-popover .body')"
+                        " && getComputedStyle(document.querySelector('#rbac-role-create-popover .body')).display !== 'none'"
+                    )
+                )
+                fields = cdp.eval(
+                    "(() => { const fields = [...document.querySelectorAll('#rbac-role-create-form .rx-rbac-field')];"
+                    " return fields.map(f => { const head = f.querySelector(':scope > .frame-head');"
+                    " const input = f.querySelector('input');"
+                    " if (!head || !input) return null;"
+                    " const fr = f.getBoundingClientRect(), hr = head.getBoundingClientRect();"
+                    " return {label: (head.innerText || '').trim(), placeholder: input.getAttribute('placeholder') || '',"
+                    " pos: getComputedStyle(head).position, delta: Math.abs((hr.top + hr.bottom) / 2 - fr.top),"
+                    " bg: getComputedStyle(head).backgroundColor}; }); })()"
+                ) or []
+                checks.append(
+                    (
+                        "+ opens one loom with two field shells whose labels sit on the border",
+                        bool(opened)
+                        and len(fields) == 2
+                        and [f["label"] for f in fields] == ["角色名", "描述"]
+                        and all(f["pos"] == "absolute" and f["delta"] <= 2.0 for f in fields)
+                        and [f["placeholder"] for f in fields] == ["例如：管理员", "可选，例如：可以查看全部技能"],
+                        str(fields),
+                    )
+                )
+
+                type_into(cdp, "#rbac-role-create-name input", "qa")
+                type_into(cdp, "#rbac-role-create-description input", "质量保障")
+                click_text(cdp, "#rbac-role-create-form", "创建")
+                created = wait_for(lambda: "质量保障" in (cdp.eval("document.body.innerText") or ""))
+                snap = store.snapshot()
+                checks.append(
+                    (
+                        "creating a role stores its optional description",
+                        bool(created) and "qa" in snap.roles and snap.roles["qa"].description == "质量保障",
+                        str({k: (r.name, r.description) for k, r in snap.roles.items()}),
+                    )
+                )
+
+                # Edit opens the grant editor with the same compact fields and the skill tree.
+                click_text(cdp, "#rbac-role-qa", "编辑")
+                editing = wait_for(
+                    lambda: bool(cdp.eval("!!document.getElementById('rbac-role-editor')"))
+                )
+                editor = cdp.eval(
+                    "(() => { const ed = document.getElementById('rbac-role-editor');"
+                    " if (!ed) return null; return {fields: ed.querySelectorAll('.rx-rbac-field').length,"
+                    " tree: !!ed.querySelector('#rbac-role-tree-qa'), rows: ed.querySelectorAll('.tree-row').length}; })()"
+                ) or {}
+                checks.append(
+                    (
+                        "editing a role opens the compact fields and its skill-grant tree",
+                        bool(editing) and editor.get("fields") == 2
+                        and bool(editor.get("tree")) and int(editor.get("rows", 0)) >= 1,
+                        str(editor),
+                    )
+                )
+
+                # Delete asks in the row, then removes the row.
+                click_text(cdp, "#rbac-role-qa", "删除")
+                confirming = wait_for(lambda: "删除角色？" in (cdp.eval("document.body.innerText") or ""))
+                cdp.click_js("document.querySelector('#rbac-role-qa button')")
+                deleted = wait_for(
+                    lambda: bool(cdp.eval("!document.querySelector('#rbac-role-qa')"))
+                )
+                checks.append(
+                    (
+                        "deleting a role confirms in the row and removes it",
+                        bool(confirming and deleted) and "qa" not in store.snapshot().roles,
+                        "",
+                    )
+                )
+
+                # Users tab: org tree, removable role chips in a shaped loom, trailing + chooser.
+                click_text(cdp, "#rbac-tabs", "用户")
+                users = wait_for(lambda: "研发" in (cdp.eval("document.body.innerText") or ""))
+                org = cdp.eval(
+                    "(() => { const tree = document.getElementById('rbac-org-tree');"
+                    " if (!tree) return null; const chip = tree.querySelector('.rx-rbac-role-chip .chip');"
+                    " const loom = tree.querySelector('.rx-rbac-role-loom');"
+                    " const remove = tree.querySelector('.rx-rbac-role-loom .loom-remove');"
+                    " return {rows: tree.querySelectorAll('.tree-row').length,"
+                    " text: tree.innerText, chip: chip ? chip.innerText.trim() : null,"
+                    " box: loom ? getComputedStyle(loom).borderTopWidth : null,"
+                    " remove: !!remove}; })()"
+                ) or {}
+                checks.append(
+                    (
+                        "the users tab draws the org tree with removable role chips in a shaped loom",
+                        bool(users) and int(org.get("rows", 0)) >= 2
+                        and "总部" in str(org.get("text")) and "研发" in str(org.get("text"))
+                        and org.get("chip") == "dev" and org.get("box") not in (None, "0px")
+                        and bool(org.get("remove")),
+                        str(org),
+                    )
+                )
+
+                # Click the chip's ×; the role leaves the group.
+                cdp.click_js("document.querySelector('#rbac-org-tree .rx-rbac-role-loom .loom-remove')")
+                removed = wait_for(
+                    lambda: store.snapshot().group_roles.get("team", frozenset()) == frozenset()
+                )
+                checks.append(("clicking a chip × revokes the group role", bool(removed), ""))
+
+                # Open the root row's + chooser and pick dev.
+                cdp.eval(
+                    "(() => { const rows = [...document.querySelectorAll('#rbac-org-tree .tree-row')];"
+                    " const root = rows.find(r => (r.innerText || '').includes('总部'));"
+                    " const plus = root && root.querySelector('.rx-rbac-plus'); if (plus) plus.click(); })()"
+                )
+                menu_open = wait_for(
+                    lambda: cdp.eval(
+                        "!!document.querySelector('#rbac-org-tree .rx-rbac-role-menu')"
+                    )
+                )
+                picked = cdp.eval(
+                    "(() => { const opt = [...document.querySelectorAll('#rbac-org-tree .rx-rbac-role-option')]"
+                    ".find(b => (b.innerText || '').trim() === 'dev'); if (!opt) return false; opt.click(); return true; })()"
+                )
+                added = wait_for(
+                    lambda: "dev" in store.snapshot().group_roles.get("root", frozenset())
+                )
+                checks.append(
+                    (
+                        "the org row + opens a role chooser and assigns the chosen role",
+                        bool(menu_open and picked and added),
+                        str(store.snapshot().group_roles),
+                    )
+                )
+
+                errors = [e for e in console_errors(cdp) if NOISE not in e]
+                checks.append(("no console errors", not errors, str(errors[:3])))
+        finally:
+            os.chdir(home)
+    return report(checks, gate="skill_rbac")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

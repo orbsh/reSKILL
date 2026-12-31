@@ -2,7 +2,7 @@
 
 English | [简体中文](skill-rbac.zh-CN.md)
 
-Status: landed — policy, SQLite source and the admin page (roles as disclosures over the skill tree with a checkbox per row); the read-only `/skills` pages were removed. Scope: `src/reskill/extensions/skill_rbac/`, `src/reskill/extensions/rbac_sql/`, `src/reskill/masks.py`, `src/reskill/skills/rbac.py`, and the `skill.filter` / `rbac.source` hooks.
+Status: landed — policy, SQLite source and the tabbed admin page (role list with create/edit/delete and a skill-grant tree; organization tree with removable role chips); the read-only `/skills` pages were removed. Scope: `src/reskill/extensions/skill_rbac/`, `src/reskill/extensions/rbac_sql/`, `src/reskill/masks.py`, `src/reskill/skills/rbac.py`, and the `skill.filter` / `rbac.source` hooks.
 
 The template `skill_filter` extension proved the seam: every provider surface projects through one request-time filter. This plan replaces its allowlist with a role model, moves the data into SQL, and keeps the seam unchanged.
 
@@ -25,7 +25,7 @@ The template `skill_filter` extension proved the seam: every provider surface pr
 ## 3. Storage (rbac_sql)
 
 ```sql
-CREATE TABLE role   (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE);
+CREATE TABLE role   (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '');
 CREATE TABLE grant_ (role_id TEXT NOT NULL, skill TEXT NOT NULL, PRIMARY KEY (role_id, skill));
 CREATE TABLE grp    (id TEXT PRIMARY KEY, parent TEXT, name TEXT NOT NULL);
 CREATE TABLE member (group_id TEXT NOT NULL, user_id TEXT NOT NULL, PRIMARY KEY (group_id, user_id));
@@ -67,8 +67,9 @@ Unchanged from `docs/skill-permissions.md` §4: prompt rendering, `discover_skil
 
 ## 7. Admin surface
 
-- The page is `/skill-rbac`. Editing is gated by `[extension.skill_rbac] admin_users = [...]` today; a `skill:rbac-admin` permission is the follow-up, and the page must never let a user grant themselves a role.
-- Admins edit grants through the skill tree: each role is a disclosure frame (`open: {toggle: false}`) whose body is the deployment's dense skill `tree` with a checkbox in front of every row. The rows come from `skill.catalog` dispatched with `context=None` (providers answer a context-less call with the unfiltered catalog; no filter, no personal overlay), nested by name path (`a/b`) — `skills_tree` nests by prefix, a flat provider draws one level. A row's checkbox is a projection into the row node's wire shape (`check` pointer to a `payload` child's bool); checking a directory node grants or revokes every skill under that prefix (`T` grants, `F` revokes). Creating a role and assigning/unassigning a role to a user stay as small forms; non-admins do not get the tree.
+- The page is `/skill-rbac` and has two tabs, `角色` (roles) and `用户` (users). Editing is gated by `[extension.skill_rbac] admin_users = [...]` today; a `skill:rbac-admin` permission is the follow-up, and the page must never let a user grant themselves a role.
+- The `角色` tab is a role list with a trailing `+`. The `+` opens an anchored popover holding one compact loom with two field shells: `角色名` (required) and `描述` (optional, placeholder hint); a field shell is a plain frame with `head_pos: {h: left, v: top}`, so the label sits on the border while the input's placeholder carries the hint. Each list row can be edited or deleted (delete asks for confirmation in the row); editing opens a role editor with the same two compact fields and the deployment's skill-grant tree. Tree rows come from `skill.catalog` dispatched with `context=None` (providers answer a context-less call with the unfiltered catalog; no filter, no personal overlay), nested by name path (`a/b`) — `skills_tree` nests by prefix, a flat provider draws one level. A row's checkbox is a projection into the row node's wire shape (`check` pointer to a `payload` child's bool); checking a directory node grants or revokes every skill under that prefix (`T` grants, `F` revokes). Role descriptions are stored on `role.description` (an `ALTER TABLE` upgrade adds the column to older SQLite databases).
+- The `用户` tab draws the organization forest (the groups returned by the source, with `parent` nesting) as a fluxen `tree`. Each group row shows its granted roles as removable `chips` children of a shaped `loom` (`attrs.box`), the `×` emitting the loom's `dest.remove` with `{index}` and the trailing `+` opening an anchored chooser of roles not yet granted; choosing a role calls `assign_group_role`. Direct per-user assignments are intentionally not in this page yet.
 - The page shows the source version, the loaded role count, and the source's health, so a config mistake is visible without reading logs.
 
 ## 8. Non-goals

@@ -1,10 +1,14 @@
-"""The `/skill-rbac` admin page.
+"""The `/skill-rbac` admin page: role list and organization tree tabs.
 
-Editing is gated by `[extension.skill_rbac] admin_users`: the page is not self-service, and no form
-on it can grant the caller a role. Each role is a disclosure whose body is the deployment's skill
-tree; a checkbox is the projection of one skill's grant on that role, and checking a directory node
-grants or revokes every skill under it. Creating roles and assigning a role to a user stay as the
-small forms beside the tree.
+The page has two tabs. The role tab is a list with a trailing `+` that opens a compact two-field
+form (name required, description optional); each row can be edited or deleted, and editing a role
+opens its skill-grant tree below the list. The user tab draws the organization forest as a tree;
+each organization row carries its granted roles as removable chips inside a shaped loom, with a
+`+` control opening the role chooser. Direct per-user assignments are intentionally not part of
+this page yet.
+
+Editing is gated by `[extension.skill_rbac] admin_users`: the page is not self-service, and no
+form on it can grant the caller a role.
 """
 
 from __future__ import annotations
@@ -16,17 +20,30 @@ from reflux.sdk import h
 from reflux.sdk import Source
 from reflux.sdk.types import Accrete
 
+from reskill.icons import icon
+
 from .state import POLICY, is_admin, source
 
 PAGE = "/skill-rbac"
 NOTE_SLOT = "skill_rbac.note"
 STATE_SLOT = "skill_rbac.state"
 
+_DEFAULT_TAB = "roles"
+_TABS = (("roles", "角色"), ("users", "用户"))
+
 # The row's checkbox is a projection into the row node's wire shape (ADR 0063): the first child of
 # a row entry is a data-only `payload` node carrying the bool, so the tree reads and draws it.
 CHECK_POINTER = "$.children.0.value"
 
-__all__ = ["PAGE", "apply_check", "assign", "create_role", "page", "refresh", "unassign"]
+__all__ = [
+    "PAGE",
+    "apply_check",
+    "create_role",
+    "delete_role",
+    "page",
+    "refresh",
+    "update_role",
+]
 
 
 def _note(ctx: Context, text: str) -> None:
@@ -62,48 +79,33 @@ def _summary() -> str:
     return " · ".join(parts)
 
 
-def _roles_text() -> str:
-    snapshot = POLICY.refresh()
-    if snapshot is None:
-        return "尚无角色（或数据源不可用）"
-    lines: list[str] = []
-    for role in sorted(snapshot.roles.values(), key=lambda item: item.id):
-        allow = ", ".join(sorted(role.allow)) or "—"
-        lines.append(f"{role.id}：{allow}")
-    group_roles = ", ".join(sorted(snapshot.group_roles)) or "—"
-    lines.append(f"组角色：{group_roles}")
-    for warning in snapshot.warnings[:5]:
-        lines.append(f"警告：{warning}")
-    return "\n".join(lines)
+async def _ready_source(ctx: Context) -> Any | None:
+    found = POLICY.source
+    if found is None:
+        found = await source(ctx.app.hooks)
+    return found
 
 
-def _form(ctx: Context, action: str, label: str, fields: list[tuple[str, str]]) -> Accrete:
-    inputs = [
-        h.input(tag=tag, id=f"rbac-{action}-{tag}", placeholder=placeholder) for tag, placeholder in fields
-    ]
-    return h.loom(
-        *inputs,
-        h.button(label),
-        sink=ctx.slot / "skill_rbac" / action,
-        submit=["enter", "button"],
-        reset="clear",
-        id=f"rbac-{action}",
-    )
-
-
-async def create_role(ctx: Context, frame: dict[str, Any]) -> None:
+async def _create_role(ctx: Context, data: dict[str, str]) -> None:
     if not _guard(ctx):
         return
-    name = _data(frame).get("role")
+    name = data.get("name") or data.get("role") or ""
+    description = data.get("description", "")
     if not name:
         _note(ctx, "请输入角色名")
         return
-    src = await source(ctx.app.hooks)
+    src = await _ready_source(ctx)
     if src is None:
         _note(ctx, "数据源未加载")
         return
+    snapshot = POLICY.refresh(force=True)
+    if snapshot is not None and any(
+        role.id == name or role.name == name for role in snapshot.roles.values()
+    ):
+        _note(ctx, f"角色已存在：{name}")
+        return
     try:
-        src.create_role(name)
+        src.create_role(name, description)
     except Exception as exc:  # noqa: BLE001 - the page reports, it does not crash the turn
         _note(ctx, f"创建失败：{exc}")
         return
@@ -112,15 +114,19 @@ async def create_role(ctx: Context, frame: dict[str, Any]) -> None:
     ctx.go(PAGE)
 
 
-async def assign(ctx: Context, frame: dict[str, Any]) -> None:
+async def create_role(ctx: Context, frame: dict[str, Any]) -> None:
+    await _create_role(ctx, _data(frame))
+
+
+async def _update_role(ctx: Context, role_id: str, data: dict[str, str]) -> None:
     if not _guard(ctx):
         return
-    data = _data(frame)
-    user_id, role_id = data.get("user", ""), data.get("role", "")
-    if not user_id or not role_id:
-        _note(ctx, "需要用户名和角色名")
+    name = data.get("name") or data.get("role") or ""
+    description = data.get("description", "")
+    if not name:
+        _note(ctx, "请输入角色名")
         return
-    src = await source(ctx.app.hooks)
+    src = await _ready_source(ctx)
     if src is None:
         _note(ctx, "数据源未加载")
         return
@@ -128,28 +134,44 @@ async def assign(ctx: Context, frame: dict[str, Any]) -> None:
     if snapshot is None or role_id not in snapshot.roles:
         _note(ctx, f"角色不存在：{role_id}")
         return
-    src.assign_user_role(user_id, role_id)
+    try:
+        src.update_role(role_id, name=name, description=description)
+    except Exception as exc:  # noqa: BLE001
+        _note(ctx, f"保存失败：{exc}")
+        return
     POLICY.refresh(force=True)
-    _note(ctx, f"已指派 {user_id} → {role_id}")
+    _note(ctx, f"已保存角色 {name}")
     ctx.go(PAGE)
 
 
-async def unassign(ctx: Context, frame: dict[str, Any]) -> None:
+async def update_role(ctx: Context, frame: dict[str, Any]) -> None:
+    data = _data(frame)
+    await _update_role(ctx, data.get("role_id", ""), data)
+
+
+async def _delete_role(ctx: Context, role_id: str) -> None:
     if not _guard(ctx):
         return
-    data = _data(frame)
-    user_id, role_id = data.get("user", ""), data.get("role", "")
-    if not user_id or not role_id:
-        _note(ctx, "需要用户名和角色名")
-        return
-    src = await source(ctx.app.hooks)
+    src = await _ready_source(ctx)
     if src is None:
         _note(ctx, "数据源未加载")
         return
-    src.revoke_user_role(user_id, role_id)
+    try:
+        src.delete_role(role_id)
+    except Exception as exc:  # noqa: BLE001
+        _note(ctx, f"删除失败：{exc}")
+        return
+    if ctx.data.get("rbac_edit_role") == role_id:
+        ctx.data.pop("rbac_edit_role", None)
+    if ctx.data.get("rbac_delete_role") == role_id:
+        ctx.data.pop("rbac_delete_role", None)
     POLICY.refresh(force=True)
-    _note(ctx, f"已撤销 {user_id} → {role_id}")
+    _note(ctx, f"已删除角色 {role_id}")
     ctx.go(PAGE)
+
+
+async def delete_role(ctx: Context, frame: dict[str, Any]) -> None:
+    await _delete_role(ctx, _data(frame).get("role_id", ""))
 
 
 async def refresh(ctx: Context, frame: dict[str, Any]) -> None:
@@ -250,77 +272,473 @@ def apply_check(ctx: Context, role_id: str, payload: Any) -> bool:
     return True
 
 
-def _role_block(ctx: Context, role: Any, names: list[str]) -> Accrete:
-    rows = _tree_rows(names, set(role.allow))
-
-    def on_check(value: Any, rid: str = role.id) -> None:
-        if apply_check(ctx, rid, value):
-            ctx.go(PAGE)
-
-    label = role.name or role.id
-    head = h.frame(
-        h.text(label, classes=["rx-skill-rbac-role-title"]),
-        h.text(f"{len(role.allow)} 个技能", variant="muted", classes=["text-sm"]),
-        horizontal=True,
-        classes=["rx-skill-rbac-role-head"],
+def _compact_field(
+    label: str,
+    placeholder: str,
+    tag: str,
+    *,
+    value: Any = None,
+    id: str | None = None,
+) -> Accrete:
+    """A field shell whose label sits on the border and whose hint is the input placeholder."""
+    return h.frame(
+        h.input(
+            tag=tag,
+            placeholder=placeholder,
+            source=Source(default=value) if value is not None else None,
+            id=f"{id}-input" if id else None,
+        ),
+        head=h.text(label, variant="muted", classes=["text-sm", "rx-rbac-field-label"]),
+        head_pos={"h": "left", "v": "top"},
+        classes=["rx-rbac-field"],
+        id=id,
     )
-    body: Accrete = (
-        h.tiles(
-            *rows,
-            tree=True,
-            check=CHECK_POINTER,
-            guides=True,
-            indent="0.7rem",
-            classes=["rx-skill-rbac-tree"],
-            sink=on_check,
-            id=f"skill-rbac-tree-{role.id}",
-        )
-        if rows
-        else h.text("没有技能（没有启用的 skill provider）", variant="muted")
-    )
+
+
+def _popover(trigger: Accrete, body: Accrete, *, id: str) -> Accrete:
+    """An anchored local popover; dismiss closes it and a page turn rebuilds it closed."""
     return h.frame(
         body,
-        head=head,
+        head=trigger,
+        place="anchor",
+        direction={"h": "right", "v": "bottom"},
+        dismiss=True,
         open={"toggle": False},
-        classes=["rx-skill-rbac-role", "is-card"],
-        id=f"skill-rbac-role-{role.id}",
+        classes=["rx-rbac-popover"],
+        id=id,
     )
+
+
+def _plus_trigger(id: str) -> Accrete:
+    """A + button needs a surrounding loom with `submit: [button]` to draw at all."""
+    return h.loom(
+        h.button(children=[icon("plus")], classes=["rx-rbac-plus"]),
+        sink=lambda _value: None,
+        submit=["button"],
+        id=id,
+    )
+
+
+def _role_label(role: Any) -> str:
+    return str(getattr(role, "name", "") or getattr(role, "id", ""))
+
+
+def _groups(source_obj: Any) -> list[Any]:
+    groups = getattr(source_obj, "groups", None)
+    if callable(groups):
+        try:
+            return list(groups())
+        except Exception:  # noqa: BLE001 - a broken source shows an empty tree, not a crashed page
+            return []
+    return []
+
+
+def _group_children(groups: list[Any]) -> dict[str | None, list[Any]]:
+    known = {group.id for group in groups}
+    children: dict[str | None, list[Any]] = {}
+    for group in groups:
+        parent = group.parent if group.parent in known and group.parent != group.id else None
+        children.setdefault(parent, []).append(group)
+    for items in children.values():
+        items.sort(key=lambda group: ((group.name or group.id).lower(), group.id))
+    return children
 
 
 def page(ctx: Context, match: Any) -> Accrete:
     who = ctx.user or "匿名"
     admin = is_admin(ctx.user)
+
+    async def refresh_action() -> None:
+        await refresh(ctx, {})
+
+    POLICY.refresh()
     body: list[Accrete] = [
-        h.text("技能权限（RBAC）", variant="heading-1"),
-        h.text(f"用户：{who}　{'管理员' if admin else '只读'}", variant="muted"),
-        h.text(source=Source(slot=STATE_SLOT), id=STATE_SLOT),
-        h.text(_roles_text(), variant="muted"),
-    ]
-    if admin:
-        names = _catalog_names(ctx)
-        snapshot = POLICY.refresh()
-        roles = [] if snapshot is None else sorted(snapshot.roles.values(), key=lambda item: item.id)
-        body.append(h.text("角色", variant="heading-2"))
-        body.append(
-            h.frame(
-                _form(ctx, "create", "创建角色", [("role", "角色名")]),
-                _form(ctx, "assign", "指派角色", [("user", "用户名"), ("role", "角色名")]),
-                _form(ctx, "unassign", "撤销指派", [("user", "用户名"), ("role", "角色名")]),
-                grid={"grid-template-columns": "1fr 1fr", "gap": "12px"},
-                id="rbac-forms",
-            )
-        )
-        body.extend(_role_block(ctx, role, names) for role in roles)
-        if not roles:
-            body.append(h.text("尚无角色", variant="muted"))
-        body.append(
+        h.frame(
+            h.text("技能权限（RBAC）", variant="heading-1"),
             h.loom(
-                h.button("重载"),
-                sink=ctx.slot / "skill_rbac" / "refresh",
+                h.button("重载", classes=["rx-rbac-action"]),
+                sink=lambda _value: refresh_action(),
                 submit=["button"],
                 id="rbac-refresh",
+            ),
+            horizontal=True,
+            classes=["rx-rbac-head"],
+        ),
+        h.text(f"用户：{who}　{'管理员' if admin else '只读'}", variant="muted"),
+        h.text(source=Source(slot=STATE_SLOT), id=STATE_SLOT),
+    ]
+    ctx.slot(STATE_SLOT).set(h.text(_summary()))
+    if not admin:
+        body.append(h.text(source=Source(slot=NOTE_SLOT), id=NOTE_SLOT))
+        return h.frame(*body, classes=["rx-rbac-page"], id="skill-rbac-page")
+
+    tab = ctx.data.get("rbac_tab")
+    if tab not in {key for key, _ in _TABS}:
+        tab = _DEFAULT_TAB
+
+    def select_tab(key: str) -> None:
+        if ctx.data.get("rbac_tab") != key:
+            ctx.data["rbac_tab"] = key
+            ctx.data.pop("rbac_delete_role", None)
+            ctx.go(PAGE)
+
+    def tab_button(key: str, label: str) -> Accrete:
+        active = key == tab
+        return h.loom(
+            h.button(label, classes=["rx-rbac-tab", *(["is-active"] if active else [])]),
+            sink=lambda _value, target=key: select_tab(target),
+            submit=["button"],
+            id=f"rbac-tab-{key}",
+        )
+
+    body.append(
+        h.frame(
+            *(tab_button(key, label) for key, label in _TABS),
+            horizontal=True,
+            classes=["rx-rbac-tabs"],
+            id="rbac-tabs",
+        )
+    )
+
+    if tab == "roles":
+        body.extend(_roles_tab(ctx))
+    else:
+        body.extend(_users_tab(ctx))
+    body.append(h.text(source=Source(slot=NOTE_SLOT), id=NOTE_SLOT))
+    return h.frame(*body, variant="scroll-page", classes=["rx-rbac-page"], id="skill-rbac-page")
+
+
+def _role_form(
+    ctx: Context,
+    *,
+    values: dict[str, str] | None = None,
+    role_id: str | None = None,
+) -> Accrete:
+    values = values or {}
+    editing = role_id is not None
+    prefix = f"rbac-role-edit-{role_id}" if editing else "rbac-role-create"
+
+    async def submit(value: Any, rid: str | None = role_id) -> None:
+        data = value if isinstance(value, dict) else {}
+        payload = {
+            "name": str(data.get("name") or "").strip(),
+            "description": str(data.get("description") or "").strip(),
+        }
+        if rid is None:
+            await _create_role(ctx, payload)
+        else:
+            await _update_role(ctx, rid, payload)
+
+    return h.loom(
+        _compact_field(
+            "角色名",
+            "例如：管理员",
+            "name",
+            value=values.get("name"),
+            id=f"{prefix}-name",
+        ),
+        _compact_field(
+            "描述",
+            "可选，例如：可以查看全部技能",
+            "description",
+            value=values.get("description"),
+            id=f"{prefix}-description",
+        ),
+        h.button("保存" if editing else "创建", classes=["rx-rbac-submit"]),
+        sink=submit,
+        submit=["enter", "button"],
+        reset="keep" if editing else "clear",
+        stack=True,
+        classes=["rx-rbac-role-form"],
+        id="rbac-role-edit-form" if editing else "rbac-role-create-form",
+    )
+
+
+def _roles_tab(ctx: Context) -> list[Accrete]:
+    snapshot = POLICY.refresh()
+    roles = [] if snapshot is None else sorted(snapshot.roles.values(), key=lambda item: item.id)
+    names = _catalog_names(ctx)
+    edit_id = ctx.data.get("rbac_edit_role")
+    pending_delete = ctx.data.get("rbac_delete_role")
+    body: list[Accrete] = []
+
+    def begin_edit(role_id: str) -> None:
+        if ctx.data.get("rbac_edit_role") == role_id:
+            ctx.data.pop("rbac_edit_role", None)
+        else:
+            ctx.data["rbac_edit_role"] = role_id
+        ctx.data.pop("rbac_delete_role", None)
+        ctx.go(PAGE)
+
+    def begin_delete(role_id: str) -> None:
+        ctx.data["rbac_delete_role"] = role_id
+        ctx.go(PAGE)
+
+    def cancel_delete() -> None:
+        ctx.data.pop("rbac_delete_role", None)
+        ctx.go(PAGE)
+
+    async def confirm_delete(role_id: str) -> None:
+        await _delete_role(ctx, role_id)
+
+    def close_editor() -> None:
+        ctx.data.pop("rbac_edit_role", None)
+        ctx.go(PAGE)
+
+    create_popover = _popover(
+        _plus_trigger("rbac-role-create-plus"),
+        _role_form(ctx),
+        id="rbac-role-create-popover",
+    )
+    body.append(
+        h.frame(
+            h.text("角色", variant="heading-2"),
+            create_popover,
+            horizontal=True,
+            classes=["rx-rbac-section-head"],
+        )
+    )
+
+    rows: list[Accrete] = []
+    for role in roles:
+        label = _role_label(role)
+        subtitle = role.description or f"{len(role.allow)} 个技能"
+        if pending_delete == role.id:
+            actions = h.frame(
+                h.text("删除角色？", variant="muted", classes=["text-sm"]),
+                h.loom(
+                    h.button(children=[icon("check")], classes=["rx-rbac-icon-button"]),
+                    sink=lambda _value, rid=role.id: confirm_delete(rid),
+                    submit=["button"],
+                    id=f"rbac-role-delete-confirm-{role.id}",
+                ),
+                h.loom(
+                    h.button(children=[icon("close")], classes=["rx-rbac-icon-button"]),
+                    sink=lambda _value: cancel_delete(),
+                    submit=["button"],
+                    id=f"rbac-role-delete-cancel-{role.id}",
+                ),
+                horizontal=True,
+                classes=["rx-rbac-row-actions"],
+            )
+        else:
+            actions = h.frame(
+                h.loom(
+                    h.button("编辑", classes=["rx-rbac-row-action"]),
+                    sink=lambda _value, rid=role.id: begin_edit(rid),
+                    submit=["button"],
+                    id=f"rbac-role-edit-{role.id}",
+                ),
+                h.loom(
+                    h.button("删除", classes=["rx-rbac-row-action", "danger"]),
+                    sink=lambda _value, rid=role.id: begin_delete(rid),
+                    submit=["button"],
+                    id=f"rbac-role-delete-{role.id}",
+                ),
+                horizontal=True,
+                classes=["rx-rbac-row-actions"],
+            )
+        rows.append(
+            h.frame(
+                h.frame(
+                    h.text(label, classes=["rx-rbac-role-name"]),
+                    h.text(subtitle, variant="muted", classes=["text-sm", "rx-rbac-role-desc"]),
+                    classes=["rx-rbac-role-info"],
+                ),
+                actions,
+                horizontal=True,
+                classes=["rx-rbac-role-row", *(["is-selected"] if edit_id == role.id else [])],
+                id=f"rbac-role-{role.id}",
             )
         )
-    body.append(h.text(source=Source(slot=NOTE_SLOT), id=NOTE_SLOT))
-    ctx.slot(STATE_SLOT).set(h.text(_summary()))
-    return h.frame(*body, id="skill-rbac-page", grid={"grid-template-rows": "auto", "gap": "12px"})
+    if rows:
+        body.append(h.frame(*rows, classes=["rx-rbac-role-list"], id="rbac-role-list"))
+    else:
+        body.append(h.text("尚无角色", variant="muted"))
+
+    if edit_id is not None:
+        role = next((item for item in roles if item.id == edit_id), None)
+        if role is not None:
+            tree_rows = _tree_rows(names, set(role.allow))
+
+            def on_check(value: Any, rid: str = role.id) -> None:
+                if apply_check(ctx, rid, value):
+                    ctx.go(PAGE)
+
+            tree: Accrete = (
+                h.tiles(
+                    *tree_rows,
+                    tree=True,
+                    check=CHECK_POINTER,
+                    guides=True,
+                    indent="0.7rem",
+                    classes=["rx-skill-rbac-tree"],
+                    sink=on_check,
+                    id=f"rbac-role-tree-{role.id}",
+                )
+                if tree_rows
+                else h.text("没有技能（没有启用的 skill provider）", variant="muted")
+            )
+            body.append(
+                h.frame(
+                    h.frame(
+                        h.text(f"编辑角色：{_role_label(role)}", variant="heading-3"),
+                        h.loom(
+                            h.button("关闭", classes=["rx-rbac-row-action"]),
+                            sink=lambda _value: close_editor(),
+                            submit=["button"],
+                            id="rbac-role-editor-close",
+                        ),
+                        horizontal=True,
+                        classes=["rx-rbac-editor-head"],
+                    ),
+                    _role_form(
+                        ctx,
+                        values={"name": role.name or role.id, "description": role.description},
+                        role_id=role.id,
+                    ),
+                    h.text("技能授权", variant="heading-3"),
+                    tree,
+                    classes=["is-card", "rx-rbac-editor"],
+                    id="rbac-role-editor",
+                )
+            )
+    return body
+
+
+def _users_tab(ctx: Context) -> list[Accrete]:
+    snapshot = POLICY.refresh()
+    src = POLICY.source
+    if src is None or snapshot is None:
+        return [h.text("数据源未加载（等待 rbac.source 扩展）", variant="muted")]
+    groups = _groups(src)
+    if not groups:
+        return [h.text("尚无组织", variant="muted")]
+
+    roles_by_id = snapshot.roles
+    group_roles = snapshot.group_roles
+    root_children = _group_children(groups)
+    entries: list[Accrete] = []
+    counter = 0
+
+    def role_label(role_id: str) -> str:
+        role = roles_by_id.get(role_id)
+        if role is None:
+            return role_id
+        return role.name or role.id
+
+    def build_row(group: Any, parent_path: str) -> None:
+        nonlocal counter
+        counter += 1
+        token = str(counter)
+        row_path = f"{parent_path}/{token}" if parent_path else token
+
+        assigned_ids = sorted(
+            group_roles.get(group.id, frozenset()),
+            key=lambda rid: (role_label(rid).lower(), rid),
+        )
+        available = sorted(
+            (role for role in roles_by_id.values() if role.id not in set(assigned_ids)),
+            key=lambda role: (role_label(role.id).lower(), role.id),
+        )
+
+        async def remove_role(
+            value: Any, gid: str = group.id, ids: tuple[str, ...] = tuple(assigned_ids)
+        ) -> None:
+            if not _guard(ctx):
+                return
+            data = value if isinstance(value, dict) else {}
+            try:
+                index = int(data.get("index"))
+            except (TypeError, ValueError):
+                return
+            if index < 0 or index >= len(ids):
+                return
+            role_id = ids[index]
+            found = await _ready_source(ctx)
+            if found is None:
+                _note(ctx, "数据源未加载")
+                return
+            try:
+                found.revoke_group_role(gid, role_id)
+            except Exception as exc:  # noqa: BLE001
+                _note(ctx, f"撤销失败：{exc}")
+                return
+            POLICY.refresh(force=True)
+            _note(ctx, f"已为组织 {gid} 撤销角色 {role_label(role_id)}")
+            ctx.go(PAGE)
+
+        async def add_role(role_id: str, gid: str = group.id) -> None:
+            if not _guard(ctx):
+                return
+            found = await _ready_source(ctx)
+            if found is None:
+                _note(ctx, "数据源未加载")
+                return
+            try:
+                found.assign_group_role(gid, role_id)
+            except Exception as exc:  # noqa: BLE001
+                _note(ctx, f"添加失败：{exc}")
+                return
+            POLICY.refresh(force=True)
+            _note(ctx, f"已为组织 {gid} 添加角色 {role_label(role_id)}")
+            ctx.go(PAGE)
+
+        chips: list[Accrete] = [
+            h.chips(role_label(rid), role="removable", classes=["rx-rbac-role-chip"])
+            for rid in assigned_ids
+        ]
+        role_buttons: list[Accrete] = []
+        for index, role in enumerate(available):
+            role_buttons.append(
+                h.loom(
+                    h.button(role_label(role.id), classes=["rx-rbac-role-option"]),
+                    sink=lambda _value, rid=role.id: add_role(rid),
+                    submit=["button"],
+                    id=f"rbac-group-add-option-{token}-{index}",
+                )
+            )
+        if role_buttons:
+            menu_body: Accrete = h.frame(*role_buttons, classes=["rx-rbac-role-menu"])
+        else:
+            menu_body = h.text("没有可添加的角色", variant="muted", classes=["text-sm"])
+        menu = _popover(
+            _plus_trigger(f"rbac-group-add-plus-{token}"),
+            menu_body,
+            id=f"rbac-group-add-{token}",
+        )
+        shape = {
+            "type": "loom",
+            "id": f"rbac-group-roles-{token}",
+            "attrs": {"box": True, "class": ["rx-rbac-role-loom"]},
+            "children": [*chips, menu],
+            "dest": {"remove": {"__landing__": remove_role, "__auth__": False}},
+        }
+        entries.append(
+            h.entry(
+                h.frame(
+                    h.text(group.name or group.id, classes=["rx-rbac-org-name"]),
+                    shape,
+                    horizontal=True,
+                    classes=["rx-rbac-org-row"],
+                ),
+                id=row_path,
+                classes=["rx-rbac-org-entry"],
+            )
+        )
+        for child in root_children.get(group.id, ()):
+            build_row(child, row_path)
+
+    for root in root_children.get(None, ()):
+        build_row(root, "")
+    return [
+        h.text("组织", variant="heading-2"),
+        h.tiles(
+            *entries,
+            tree=True,
+            guides=True,
+            indent="1.1rem",
+            classes=["rx-rbac-org-tree"],
+            id="rbac-org-tree",
+        ),
+    ]

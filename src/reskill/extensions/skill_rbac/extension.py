@@ -22,11 +22,11 @@ from reflux.sdk.types import Accrete
 from . import state as state_module
 from .page import (
     PAGE,
-    assign,
     create_role,
+    delete_role,
     page,
     refresh,
-    unassign,
+    update_role,
 )
 from .state import ADMINS, POLICY, source
 
@@ -97,8 +97,8 @@ def register(api) -> None:
 
     api.page(PAGE, title="技能权限", auth=True)(page)
     api.uplink("skill_rbac.create", auth=True)(create_role)
-    api.uplink("skill_rbac.assign", auth=True)(assign)
-    api.uplink("skill_rbac.unassign", auth=True)(unassign)
+    api.uplink("skill_rbac.update", auth=True)(update_role)
+    api.uplink("skill_rbac.delete", auth=True)(delete_role)
     api.uplink("skill_rbac.refresh", auth=True)(refresh)
     api.region("nav", key="skill-rbac")(_nav)
 

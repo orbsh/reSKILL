@@ -42,6 +42,7 @@ class Role:
     id: str
     name: str = ""
     allow: frozenset[str] = frozenset()
+    description: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,7 +155,13 @@ class RoleSource(Protocol):
     def user_roles(self, user_id: str) -> UserAssignment:
         ...
 
-    def create_role(self, name: str) -> str:
+    def create_role(self, name: str, description: str = "") -> str:
+        ...
+
+    def update_role(self, role_id: str, *, name: str | None = None, description: str | None = None) -> None:
+        ...
+
+    def delete_role(self, role_id: str) -> None:
         ...
 
     def set_role_skills(self, role_id: str, skills: Collection[str]) -> None:
@@ -164,6 +171,12 @@ class RoleSource(Protocol):
         ...
 
     def revoke_user_role(self, user_id: str, role_id: str) -> None:
+        ...
+
+    def assign_group_role(self, group_id: str, role_id: str) -> None:
+        ...
+
+    def revoke_group_role(self, group_id: str, role_id: str) -> None:
         ...
 
 
@@ -338,13 +351,35 @@ class MemoryRoleSource:
                 groups=frozenset(groups),
             )
 
-    def create_role(self, name: str) -> str:
+    def create_role(self, name: str, description: str = "") -> str:
         with self._lock:
             role_id = name
             if role_id not in self._roles:
-                self._roles[role_id] = Role(id=role_id, name=name)
+                self._roles[role_id] = Role(id=role_id, name=name, description=description)
                 self._bump()
             return role_id
+
+    def update_role(self, role_id: str, *, name: str | None = None, description: str | None = None) -> None:
+        with self._lock:
+            role = self._roles.get(role_id)
+            if role is None:
+                raise KeyError(f"unknown role: {role_id!r}")
+            self._roles[role_id] = Role(
+                id=role.id,
+                name=role.name if name is None else name,
+                allow=role.allow,
+                description=role.description if description is None else description,
+            )
+            self._bump()
+
+    def delete_role(self, role_id: str) -> None:
+        with self._lock:
+            self._roles.pop(role_id, None)
+            for roles in self._users.values():
+                roles.discard(role_id)
+            for roles in self._group_roles.values():
+                roles.discard(role_id)
+            self._bump()
 
     def set_role_skills(self, role_id: str, skills: Collection[str]) -> None:
         with self._lock:
@@ -355,6 +390,7 @@ class MemoryRoleSource:
                 id=role.id,
                 name=role.name,
                 allow=frozenset(str(skill) for skill in skills),
+                description=role.description,
             )
             self._bump()
 
@@ -380,7 +416,16 @@ class MemoryRoleSource:
             self._group_roles.setdefault(group_id, set()).add(role_id)
             self._bump()
 
+    def revoke_group_role(self, group_id: str, role_id: str) -> None:
+        with self._lock:
+            self._group_roles.get(group_id, set()).discard(role_id)
+            self._bump()
+
     def add_member(self, group_id: str, user_id: str) -> None:
         with self._lock:
             self._members.setdefault(group_id, set()).add(user_id)
             self._bump()
+
+    def groups(self) -> list[Group]:
+        with self._lock:
+            return list(self._groups.values())

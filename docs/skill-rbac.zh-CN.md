@@ -2,7 +2,7 @@
 
 [English](skill-rbac.md) | 简体中文
 
-状态：已落地——策略、SQLite 源，以及管理页（每个角色是折叠框，框体是技能树，每行前有复选框）；只读的 `/skills` 页面已删除。范围：`src/reskill/extensions/skill_rbac/`、`src/reskill/extensions/rbac_sql/`、`src/reskill/masks.py`、`src/reskill/skills/rbac.py`，以及 `skill.filter` / `rbac.source` 两个 hook。
+状态：已落地——策略、SQLite 源，以及分 tab 的管理页（角色列表含创建/编辑/删除与技能授权树；组织树含可删的角色 chips）；只读的 `/skills` 页面已删除。范围：`src/reskill/extensions/skill_rbac/`、`src/reskill/extensions/rbac_sql/`、`src/reskill/masks.py`、`src/reskill/skills/rbac.py`，以及 `skill.filter` / `rbac.source` 两个 hook。
 
 模板扩展 `skill_filter` 已经证明了缝的位置：provider 的每个出口都经过一次请求内的过滤。本方案把它的白名单换成角色模型，把数据搬进 SQL，缝本身不动。
 
@@ -25,7 +25,7 @@
 ## 3. 存储（rbac_sql）
 
 ```sql
-CREATE TABLE role   (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE);
+CREATE TABLE role   (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '');
 CREATE TABLE grant_ (role_id TEXT NOT NULL, skill TEXT NOT NULL, PRIMARY KEY (role_id, skill));
 CREATE TABLE grp    (id TEXT PRIMARY KEY, parent TEXT, name TEXT NOT NULL);
 CREATE TABLE member (group_id TEXT NOT NULL, user_id TEXT NOT NULL, PRIMARY KEY (group_id, user_id));
@@ -67,8 +67,9 @@ provider ──skill.filter──▶ skill_rbac ──rbac.source──▶ rbac_
 
 ## 7. 管理面
 
-- 页面是 `/skill-rbac`。当前用 `[extension.skill_rbac] admin_users = [...]` 限管理员；后续换成 `skill:rbac-admin` 权限，页面绝不能允许用户给自己加角色。
-- 管理员通过技能树勾选授权：每个角色是一个折叠框（`open: {toggle: false}`），框体是本部署的紧凑 `tree` 形技能树，每行前面有复选框。行来自以 `context=None` 派发的 `skill.catalog`（provider 对无请求的调用返回未过滤的全量目录；不过滤、不叠个人技能），按名字路径（`a/b`）嵌套——`skills_tree` 按前缀分层，平铺 provider 只有一层。行上的复选框是行节点线上形状的投影（`check` 指针指向一个 `payload` 子节点的布尔值）；勾选目录节点就是勾选该前缀下的全部技能（`T` 授予、`F` 撤销）。建角色、给用户指派/撤销角色保留为小表单；非管理员看不到这棵树。
+- 页面是 `/skill-rbac`，分两个 tab：`角色` 与 `用户`。当前用 `[extension.skill_rbac] admin_users = [...]` 限管理员；后续换成 `skill:rbac-admin` 权限，页面绝不能允许用户给自己加角色。
+- `角色` tab 是角色列表，列表尾部有 `+`。`+` 弹出一个锚定 popover，里面是一个紧凑 loom 包着两个字段壳：`角色名`（必填）和 `描述`（可选，占位符提示）；字段壳是普通 frame 加 `head_pos: {h: left, v: top}`，标签压在边框上，说明放在输入框 placeholder。每行可以编辑或删除（删除先在行内确认）；编辑打开角色编辑器，含同样两个紧凑字段和本部署的技能授权树。树的行来自以 `context=None` 派发的 `skill.catalog`（provider 对无请求的调用返回未过滤的全量目录；不过滤、不叠个人技能），按名字路径（`a/b`）嵌套——`skills_tree` 按前缀分层，平铺 provider 只有一层。行上的复选框是行节点线上形状的投影（`check` 指针指向一个 `payload` 子节点的布尔值）；勾选目录节点就是勾选该前缀下的全部技能（`T` 授予、`F` 撤销）。角色描述存在 `role.description` 上（旧 SQLite 数据库由 `ALTER TABLE` 补列）。
+- `用户` tab 把组织森林（源返回的 `groups`，按 `parent` 嵌套）画成 fluxen `tree`。每个组织行把已授予的角色显示为有形 `loom`（`attrs.box`）内的可删 `chips` 子节点，`×` 发 loom 的 `dest.remove`（`{index}`），末尾 `+` 弹出锚定的角色选择菜单（列出尚未授予的角色）；选择角色走 `assign_group_role`。针对个人的直接指派这一版故意不做。
 - 页面显示源版本、已加载角色数和源的健康状态，配置错了不用翻日志。
 
 ## 8. 非目标

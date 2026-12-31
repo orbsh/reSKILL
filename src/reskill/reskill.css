@@ -1558,10 +1558,208 @@
         display: flex;
     }
 
-    /* Skill permissions: each role is a disclosure whose body is the dense skill tree. Rows carry
-       a checkbox (the grant projection); the tree draws the nesting and the guides. */
-    .rx-skill-rbac-role .tree {
-        gap: 0;
+    /* Skill permissions: role list with a compact anchored create form, and an organization tree
+       whose group rows carry removable role chips inside a shaped loom. */
+    .rx-rbac-page {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .rx-rbac-head {
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+
+    .rx-rbac-action {
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius, 10px);
+        padding: 4px 12px;
+        background: var(--bg);
+    }
+
+    .rx-rbac-tabs {
+        display: flex;
+        gap: 4px;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .rx-rbac-tab {
+        border: 0;
+        border-bottom: 2px solid transparent;
+        border-radius: 0;
+        padding: 6px 14px;
+        background: transparent;
+        color: var(--muted-fg);
+        cursor: pointer;
+    }
+
+    .rx-rbac-tab.is-active {
+        color: var(--primary);
+        border-bottom-color: var(--primary);
+        font-weight: 600;
+    }
+
+    .rx-rbac-section-head {
+        align-items: center;
+        gap: 8px;
+    }
+
+    .rx-rbac-popover {
+        margin-left: auto;
+    }
+
+    .rx-rbac-popover > .body {
+        min-width: 17rem;
+        padding: 0.9rem;
+        background: var(--bg);
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius, 10px);
+        box-shadow: 0 6px 24px color-mix(in oklab, var(--fg) 14%, transparent);
+    }
+
+    .rx-rbac-plus,
+    .rx-rbac-icon-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border: 1px solid var(--border-color);
+        border-radius: 50%;
+        background: var(--bg);
+        color: var(--muted-fg);
+        cursor: pointer;
+    }
+
+    .rx-rbac-plus:hover,
+    .rx-rbac-icon-button:hover {
+        color: var(--fg);
+        background: var(--wash);
+    }
+
+    .rx-rbac-role-form {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+        padding-top: 10px;
+    }
+
+    .rx-rbac-field {
+        position: relative;
+        padding: 0.9rem 0.7rem 0.55rem;
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius, 10px);
+        background: var(--bg);
+    }
+
+    .rx-rbac-field:focus-within {
+        border-color: var(--primary);
+    }
+
+    .rx-rbac-field > .frame-head {
+        left: 0.65rem;
+        padding: 0 0.25rem;
+        background: var(--bg);
+        color: var(--muted-fg);
+        line-height: 1;
+    }
+
+    .rx-rbac-field input,
+    .rx-rbac-field .input-box {
+        width: 100%;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        outline: none;
+        box-shadow: none;
+    }
+
+    .rx-rbac-field .input-box:focus-within {
+        border: 0;
+    }
+
+    .rx-rbac-submit {
+        align-self: flex-end;
+        padding: 5px 14px;
+    }
+
+    .rx-rbac-role-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .rx-rbac-role-row {
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 10px;
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius, 10px);
+        background: var(--bg);
+    }
+
+    .rx-rbac-role-row.is-selected {
+        border-color: var(--primary);
+    }
+
+    .rx-rbac-role-info {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+    }
+
+    .rx-rbac-role-name {
+        font-weight: 600;
+    }
+
+    .rx-rbac-role-desc {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .rx-rbac-row-actions {
+        align-items: center;
+        gap: 6px;
+        flex: 0 0 auto;
+    }
+
+    .rx-rbac-row-action {
+        border: 1px solid transparent;
+        border-radius: var(--radius, 8px);
+        padding: 3px 8px;
+        background: transparent;
+        color: var(--muted-fg);
+        cursor: pointer;
+    }
+
+    .rx-rbac-row-action:hover {
+        background: var(--wash);
+        color: var(--fg);
+    }
+
+    .rx-rbac-row-action.danger:hover {
+        color: var(--error, #b42318);
+    }
+
+    .rx-rbac-editor {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 14px;
+    }
+
+    .rx-rbac-editor-head {
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
     }
 
     .rx-skill-rbac-tree .tree-row {
@@ -1574,12 +1772,72 @@
         line-height: 1.5;
     }
 
-    .rx-skill-rbac-role-head {
-        align-items: baseline;
-        gap: 6px;
+    .rx-rbac-org-tree .tree-row {
+        padding-block: 3px;
+        align-items: center;
     }
 
-    .rx-skill-rbac-role-title {
-        font-weight: 600;
+    .rx-rbac-org-row {
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+    }
+
+    .rx-rbac-org-name {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .rx-rbac-role-loom {
+        flex: 0 1 auto;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 6px;
+    }
+
+    .rx-rbac-role-loom .loom-removable {
+        display: inline-flex;
+        align-items: center;
+    }
+
+    .rx-rbac-role-loom .loom-remove {
+        right: -4px;
+        top: -6px;
+        width: 16px;
+        height: 16px;
+        padding: 0;
+        border-radius: 50%;
+        background: var(--bg);
+        color: var(--muted-fg);
+        line-height: 1;
+    }
+
+    .rx-rbac-role-chip .chip {
+        font-size: var(--size-sm);
+    }
+
+    .rx-rbac-role-menu {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        max-height: 14rem;
+        overflow-y: auto;
+    }
+
+    .rx-rbac-role-option {
+        justify-content: flex-start;
+        width: 100%;
+        border: 0;
+        border-radius: var(--radius, 8px);
+        padding: 5px 10px;
+        background: transparent;
+        color: var(--fg);
+        text-align: left;
+        cursor: pointer;
+    }
+
+    .rx-rbac-role-option:hover {
+        background: var(--wash);
     }
 }

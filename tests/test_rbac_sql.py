@@ -51,6 +51,38 @@ class TestSqliteSource(unittest.TestCase):
         policy.attach(self.store)
         self.assertEqual(policy.permissions("boss"), frozenset({"a", "b"}))
 
+    def test_role_description_update_delete_and_group_role_revoke(self) -> None:
+        role = self.store.create_role("dev", "开发角色")
+        self.assertEqual(self.store.snapshot().roles["dev"].description, "开发角色")
+        self.store.update_role(role, name="研发", description="改过的描述")
+        snap = self.store.snapshot()
+        self.assertEqual(snap.roles[role].name, "研发")
+        self.assertEqual(snap.roles[role].description, "改过的描述")
+        self.store.add_group(Group(id="g", name="组"))
+        self.store.assign_group_role("g", role)
+        self.assertEqual(self.store.snapshot().group_roles["g"], frozenset({role}))
+        self.store.revoke_group_role("g", role)
+        self.assertNotIn(role, self.store.snapshot().group_roles.get("g", frozenset()))
+        self.store.assign_user_role("alice", role)
+        self.store.set_role_skills(role, {"a"})
+        self.store.delete_role(role)
+        snap = self.store.snapshot()
+        self.assertNotIn(role, snap.roles)
+        self.assertNotIn(role, self.store.user_roles("alice").roles)
+
+    def test_old_role_table_gains_the_description_column(self) -> None:
+        import sqlite3
+
+        path = Path(self._tmp.name) / "old.sqlite3"
+        with sqlite3.connect(path) as conn:
+            conn.executescript(
+                "CREATE TABLE role (id TEXT PRIMARY KEY, name TEXT NOT NULL);"
+                "INSERT INTO role (id, name) VALUES ('old', 'Old');"
+            )
+        old = RbacSqliteStore(path)
+        old.ensure_schema()
+        self.assertEqual(old.snapshot().roles["old"].description, "")
+
     def test_unknown_role_write_is_refused(self) -> None:
         with self.assertRaises(KeyError):
             self.store.set_role_skills("ghost", {"a"})

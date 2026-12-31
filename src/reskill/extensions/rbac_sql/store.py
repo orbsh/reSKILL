@@ -20,7 +20,7 @@ __all__ = ["RbacSqliteStore", "SCHEMA"]
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta   (k TEXT PRIMARY KEY, v TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS role   (id TEXT PRIMARY KEY, name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS role   (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS grant_ (role_id TEXT NOT NULL, skill TEXT NOT NULL, PRIMARY KEY (role_id, skill));
 CREATE TABLE IF NOT EXISTS grp    (id TEXT PRIMARY KEY, parent TEXT, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS member (group_id TEXT NOT NULL, user_id TEXT NOT NULL, PRIMARY KEY (group_id, user_id));
@@ -48,6 +48,9 @@ class RbacSqliteStore:
     def ensure_schema(self) -> None:
         with self._connect() as conn:
             conn.executescript(SCHEMA)
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(role)")}
+            if "description" not in columns:
+                conn.execute("ALTER TABLE role ADD COLUMN description TEXT NOT NULL DEFAULT ''")
             row = conn.execute("SELECT v FROM meta WHERE k = 'version'").fetchone()
             if row is None:
                 conn.execute("INSERT INTO meta (k, v) VALUES ('version', '1')")
@@ -67,8 +70,8 @@ class RbacSqliteStore:
         with self._connect() as conn:
             version = self.version()
             roles: dict[str, Role] = {}
-            for row in conn.execute("SELECT id, name FROM role ORDER BY id"):
-                roles[row["id"]] = Role(id=row["id"], name=row["name"])
+            for row in conn.execute("SELECT id, name, description FROM role ORDER BY id"):
+                roles[row["id"]] = Role(id=row["id"], name=row["name"], description=row["description"] or "")
             allow: dict[str, set[str]] = {role_id: set() for role_id in roles}
             for row in conn.execute("SELECT role_id, skill FROM grant_"):
                 allow.setdefault(row["role_id"], set()).add(row["skill"])
@@ -77,6 +80,7 @@ class RbacSqliteStore:
                     id=role_id,
                     name=roles[role_id].name if role_id in roles else "",
                     allow=frozenset(allow.get(role_id, ())),
+                    description=roles[role_id].description if role_id in roles else "",
                 )
                 for role_id in sorted(set(allow) | set(roles))
             ]
@@ -103,13 +107,45 @@ class RbacSqliteStore:
 
     # -- writes -----------------------------------------------------------------------------
 
-    def create_role(self, name: str, role_id: str | None = None) -> str:
+    def create_role(self, name: str, description: str = "", *, role_id: str | None = None) -> str:
         role_id = role_id or name
         with self._connect() as conn:
-            conn.execute("INSERT OR IGNORE INTO role (id, name) VALUES (?, ?)", (role_id, name))
+            conn.execute(
+                "INSERT OR IGNORE INTO role (id, name, description) VALUES (?, ?, ?)",
+                (role_id, name, description),
+            )
             self._bump(conn)
             conn.commit()
         return role_id
+
+    def update_role(
+        self,
+        role_id: str,
+        *,
+        name: str | None = None,
+        description: str | None = None,
+    ) -> None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT name, description FROM role WHERE id = ?", (role_id,)).fetchone()
+            if row is None:
+                raise KeyError(f"unknown role: {role_id!r}")
+            next_name = row["name"] if name is None else name
+            next_description = row["description"] if description is None else description
+            conn.execute(
+                "UPDATE role SET name = ?, description = ? WHERE id = ?",
+                (next_name, next_description, role_id),
+            )
+            self._bump(conn)
+            conn.commit()
+
+    def delete_role(self, role_id: str) -> None:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM grant_ WHERE role_id = ?", (role_id,))
+            conn.execute("DELETE FROM held WHERE role_id = ?", (role_id,))
+            conn.execute("DELETE FROM gheld WHERE role_id = ?", (role_id,))
+            conn.execute("DELETE FROM role WHERE id = ?", (role_id,))
+            self._bump(conn)
+            conn.commit()
 
     def set_role_skills(self, role_id: str, skills: Collection[str]) -> None:
         with self._connect() as conn:
@@ -152,6 +188,12 @@ class RbacSqliteStore:
             conn.execute(
                 "INSERT OR IGNORE INTO gheld (group_id, role_id) VALUES (?, ?)", (group_id, role_id)
             )
+            self._bump(conn)
+            conn.commit()
+
+    def revoke_group_role(self, group_id: str, role_id: str) -> None:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM gheld WHERE group_id = ? AND role_id = ?", (group_id, role_id))
             self._bump(conn)
             conn.commit()
 
