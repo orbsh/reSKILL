@@ -67,7 +67,7 @@ provider ──skill.filter──▶ skill_rbac ──rbac.source──▶ rbac_
 
 ## 7. 管理面
 
-- 页面是 `/skill-rbac`，分两个 tab：`角色` 与 `用户`。当前用 `[extension.skill_rbac] admin_users = [...]` 限管理员；后续换成 `skill:rbac-admin` 权限，页面绝不能允许用户给自己加角色。
+- 页面是 `/skill-rbac`，分两个 tab：`角色` 与 `用户`；tab 渲染成固定的 1em 窄左侧栏，文字垂直、从上向下排；内容区是一个默认滚动 frame（`scroll-page`），内容从上向下排布，不把行内容横向撑开。当前用 `[extension.skill_rbac] admin_users = [...]` 限管理员；后续换成 `skill:rbac-admin` 权限，页面绝不能允许用户给自己加角色。
 - `角色` tab 是角色列表，列表尾部有 `+`。`+` 弹出一个锚定 popover，里面是一个紧凑 loom 包着两个字段壳：`角色名`（必填）和 `描述`（可选，占位符提示）；字段壳是普通 frame 加 `head_pos: {h: left, v: top}`，标签压在边框上，说明放在输入框 placeholder。每行可以编辑或删除（删除先在行内确认）；编辑打开角色编辑器，含同样两个紧凑字段和本部署的技能授权树。树的行来自以 `context=None` 派发的 `skill.catalog`（provider 对无请求的调用返回未过滤的全量目录；不过滤、不叠个人技能），按名字路径（`a/b`）嵌套——`skills_tree` 按前缀分层，平铺 provider 只有一层。行上的复选框是行节点线上形状的投影（`check` 指针指向一个 `payload` 子节点的布尔值）；勾选目录节点就是勾选该前缀下的全部技能（`T` 授予、`F` 撤销）。角色描述存在 `role.description` 上（旧 SQLite 数据库由 `ALTER TABLE` 补列）。
 - `用户` tab 把组织森林（源返回的 `groups`，按 `parent` 嵌套）画成 fluxen `tree`。每个组织行把已授予的角色显示为有形 `loom`（`attrs.box`）内的可删 `chips` 子节点，`×` 发 loom 的 `dest.remove`（`{index}`），末尾 `+` 弹出锚定的角色选择菜单（列出尚未授予的角色）；选择角色走 `assign_group_role`。针对个人的直接指派这一版故意不做。
 - 页面显示源版本、已加载角色数和源的健康状态，配置错了不用翻日志。

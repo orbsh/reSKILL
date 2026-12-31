@@ -103,6 +103,39 @@ def main() -> int:
                     )
                 )
 
+                layout = cdp.eval(
+                    "(() => { const rail = document.getElementById('rbac-tabs');"
+                    " const content = document.getElementById('rbac-content');"
+                    " const tab = rail && rail.querySelector('.rx-rbac-tab');"
+                    " const row = document.querySelector('.rx-rbac-role-row');"
+                    " if (!rail || !content || !tab) return null;"
+                    " const rr = rail.getBoundingClientRect(), cs = getComputedStyle(content);"
+                    " return {railWidth: Math.round(rr.width), railDir: getComputedStyle(rail).flexDirection,"
+                    " railPos: getComputedStyle(rail).position, writing: getComputedStyle(tab).writingMode,"
+                    " contentClass: content.className, contentDir: cs.flexDirection,"
+                    " contentOverflow: cs.overflowY, contentJustify: cs.justifyContent,"
+                    " contentHeight: Math.round(content.getBoundingClientRect().height),"
+                    " viewHeight: window.innerHeight,"
+                    " rowJustify: row ? getComputedStyle(row).justifyContent : null}; })()"
+                ) or {}
+                checks.append(
+                    (
+                        "tabs are a fixed 1em vertical-text left rail and the content is a top-down scroll frame",
+                        int(layout.get("railWidth", 0)) in (15, 16, 17)
+                        and layout.get("railDir") == "column"
+                        and layout.get("railPos") in ("sticky", "fixed")
+                        and layout.get("writing", "").startswith("vertical")
+                        and "scrolly" in str(layout.get("contentClass", ""))
+                        and layout.get("contentDir") == "column"
+                        and layout.get("contentOverflow") in ("auto", "scroll")
+                        and layout.get("contentJustify") in ("flex-start", "flow-start")
+                        and int(layout.get("contentHeight", 0)) > 100
+                        and int(layout.get("contentHeight", 0)) <= int(layout.get("viewHeight", 0)) + 2
+                        and layout.get("rowJustify") in ("flex-start", "flow-start"),
+                        str(layout),
+                    )
+                )
+
                 # + opens the anchored popover containing one loom with two compact field shells.
                 cdp.click_js("document.querySelector('#rbac-role-create-popover .trigger button')")
                 opened = wait_for(

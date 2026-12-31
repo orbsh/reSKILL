@@ -1561,15 +1561,30 @@
     /* Skill permissions: role list with a compact anchored create form, and an organization tree
        whose group rows carry removable role chips inside a shaped loom. */
     .rx-rbac-page {
+        height: 100%;
+        min-height: 0;
+        align-items: stretch;
+    }
+
+    /* The permission content is one scrolling frame, top-down: the page never spreads its
+       sections or rows across the width. */
+    .rx-rbac-content {
         display: flex;
         flex-direction: column;
+        align-items: stretch;
+        justify-content: flex-start;
         gap: 12px;
+        height: 100%;
+        min-width: 0;
+        min-height: 0;
+        padding-left: 0.45em;
+        overflow-y: auto;
     }
 
     .rx-rbac-head {
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
+        align-items: baseline;
+        justify-content: flex-start;
+        gap: 10px;
     }
 
     .rx-rbac-action {
@@ -1579,26 +1594,47 @@
         background: var(--bg);
     }
 
+    /* Internal navigation: a fixed, 1em-wide left rail, stacked top-down, text vertical. */
     .rx-rbac-tabs {
         display: flex;
-        gap: 4px;
-        border-bottom: 1px solid var(--border-color);
+        flex-direction: column;
+        align-items: center;
+        align-self: flex-start;
+        gap: 0.5em;
+        width: 1em;
+        flex: 0 0 1em;
+        box-sizing: border-box;
+        padding: 0;
+        border: 0;
+        border-right: 1px solid var(--border-color);
+        position: sticky;
+        top: 0;
     }
 
     .rx-rbac-tab {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        box-sizing: border-box;
         border: 0;
-        border-bottom: 2px solid transparent;
-        border-radius: 0;
-        padding: 6px 14px;
+        border-radius: 3px;
+        padding: 0.35em 0;
         background: transparent;
         color: var(--muted-fg);
+        font-size: var(--size-sm);
+        line-height: 1.1;
+        letter-spacing: 0.08em;
+        writing-mode: vertical-rl;
+        text-orientation: upright;
+        white-space: nowrap;
         cursor: pointer;
     }
 
     .rx-rbac-tab.is-active {
         color: var(--primary);
-        border-bottom-color: var(--primary);
-        font-weight: 600;
+        background: var(--wash);
+        font-weight: 700;
     }
 
     .rx-rbac-section-head {
@@ -1607,7 +1643,7 @@
     }
 
     .rx-rbac-popover {
-        margin-left: auto;
+        flex: 0 0 auto;
     }
 
     .rx-rbac-popover > .body {
@@ -1696,9 +1732,9 @@
 
     .rx-rbac-role-row {
         align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        padding: 8px 10px;
+        justify-content: flex-start;
+        gap: 10px;
+        padding: 7px 9px;
         border: 1px solid var(--border-color);
         border-radius: var(--radius, 10px);
         background: var(--bg);
@@ -1713,6 +1749,7 @@
         flex-direction: column;
         gap: 2px;
         min-width: 0;
+        flex: 0 1 auto;
     }
 
     .rx-rbac-role-name {
@@ -1758,8 +1795,8 @@
 
     .rx-rbac-editor-head {
         align-items: center;
-        justify-content: space-between;
-        gap: 12px;
+        justify-content: flex-start;
+        gap: 8px;
     }
 
     .rx-skill-rbac-tree .tree-row {
@@ -1779,12 +1816,13 @@
 
     .rx-rbac-org-row {
         align-items: center;
-        gap: 12px;
+        justify-content: flex-start;
+        gap: 8px;
         width: 100%;
     }
 
     .rx-rbac-org-name {
-        flex: 1 1 auto;
+        flex: 0 1 auto;
         min-width: 0;
     }
 

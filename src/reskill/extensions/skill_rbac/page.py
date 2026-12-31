@@ -370,7 +370,16 @@ def page(ctx: Context, match: Any) -> Accrete:
     ctx.slot(STATE_SLOT).set(h.text(_summary()))
     if not admin:
         body.append(h.text(source=Source(slot=NOTE_SLOT), id=NOTE_SLOT))
-        return h.frame(*body, classes=["rx-rbac-page"], id="skill-rbac-page")
+        return h.frame(
+            h.frame(
+                *body,
+                variant="scroll-page",
+                classes=["rx-rbac-content"],
+                id="rbac-content",
+            ),
+            classes=["rx-rbac-page"],
+            id="skill-rbac-page",
+        )
 
     tab = ctx.data.get("rbac_tab")
     if tab not in {key for key, _ in _TABS}:
@@ -391,21 +400,32 @@ def page(ctx: Context, match: Any) -> Accrete:
             id=f"rbac-tab-{key}",
         )
 
-    body.append(
-        h.frame(
-            *(tab_button(key, label) for key, label in _TABS),
-            horizontal=True,
-            classes=["rx-rbac-tabs"],
-            id="rbac-tabs",
-        )
+    rail = h.frame(
+        *(tab_button(key, label) for key, label in _TABS),
+        classes=["rx-rbac-tabs"],
+        id="rbac-tabs",
     )
-
-    if tab == "roles":
-        body.extend(_roles_tab(ctx))
-    else:
-        body.extend(_users_tab(ctx))
-    body.append(h.text(source=Source(slot=NOTE_SLOT), id=NOTE_SLOT))
-    return h.frame(*body, variant="scroll-page", classes=["rx-rbac-page"], id="skill-rbac-page")
+    tab_body = _roles_tab(ctx) if tab == "roles" else _users_tab(ctx)
+    content = h.frame(
+        *body,
+        *tab_body,
+        h.text(source=Source(slot=NOTE_SLOT), id=NOTE_SLOT),
+        variant="scroll-page",
+        classes=["rx-rbac-content"],
+        id="rbac-content",
+    )
+    return h.frame(
+        rail,
+        content,
+        classes=["rx-rbac-page"],
+        grid={
+            "grid-template-columns": "1em minmax(0, 1fr)",
+            "gap": "0.35em",
+            "height": "100%",
+            "min-height": "0",
+        },
+        id="skill-rbac-page",
+    )
 
 
 def _role_form(
