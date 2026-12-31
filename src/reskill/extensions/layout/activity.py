@@ -91,15 +91,15 @@ def activity_region(scope: Any, props: dict[str, Any] | None = None) -> Accrete:
     signals.Computed(lambda: _panel(ctx, rows.value)).bind(scope / "details")
     return h.frame(
         h.tiles(
-            source=scope / "items",
             dir="row",
             classes=["rx-activity-strip"],
             id="activity-strip",
+            slot={'value': scope / "items"},
         ),
         h.frame(
-            source=scope / "details",
             classes=["rx-activity-panel"],
             id="activity-panel",
+            slot={'value': scope / "details"},
         ),
         classes=["rx-activity-root"],
         id="layout-activity",

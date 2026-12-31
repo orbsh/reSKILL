@@ -340,12 +340,12 @@ class ChatSkillRuntime:
                 h.loom(
                     *inputs,
                     h.button(submit),
-                    sink=done,
                     submit=["enter", "button"],
                     id=f"ask-{call_id}-submit",
+                    dest={'value': done},
                 )
             )
-            children.append(h.text(source=note, id=f"ask-{call_id}-note"))
+            children.append(h.text(id=f"ask-{call_id}-note", slot={'value': note}))
             return h.frame(*children, id=f"ask-{call_id}", variant="card")
 
         form.__reflux_island__ = "skill_form"  # type: ignore[attr-defined]
@@ -371,9 +371,6 @@ class ChatSkillRuntime:
         def bind(node: Any) -> Any:
             nonlocal bound
             if isinstance(node, dict):
-                if isinstance(node.get("sink"), dict) or "sink" in node:
-                    node["sink"] = {"__landing__": submitted, "__auth__": False}
-                    bound = True
                 dest = node.get("dest")
                 if isinstance(dest, dict) and "value" in dest:
                     dest["value"] = {"__landing__": submitted, "__auth__": False}
@@ -382,6 +379,8 @@ class ChatSkillRuntime:
                     bind(child)
                 if isinstance(node.get("head"), dict):
                     bind(node["head"])
+                for role in node.get("roles") or []:
+                    bind(role)
             elif isinstance(node, list):
                 for child in node:
                     bind(child)

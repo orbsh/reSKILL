@@ -17,7 +17,6 @@ from typing import Any
 
 from reflux import Context
 from reflux.sdk import h
-from reflux.sdk import Source
 from reflux.sdk.types import Accrete
 
 from reskill.icons import icon
@@ -284,9 +283,8 @@ def _compact_field(
     return h.frame(
         h.input(
             tag=tag,
-            placeholder=placeholder,
-            source=Source(default=value) if value is not None else None,
             id=f"{id}-input" if id else None,
+            slot={'placeholder': placeholder, 'value': {'default': value} if value is not None else None},
         ),
         head=h.text(label, variant="muted", classes=["text-sm", "rx-rbac-field-label"]),
         head_pos={"h": "left", "v": "top"},
@@ -313,9 +311,9 @@ def _plus_trigger(id: str) -> Accrete:
     """A + button needs a surrounding loom with `submit: [button]` to draw at all."""
     return h.loom(
         h.button(children=[icon("plus")], classes=["rx-rbac-plus"]),
-        sink=lambda _value: None,
         submit=["button"],
         id=id,
+        dest={'value': lambda _value: None},
     )
 
 
@@ -356,15 +354,15 @@ def page(ctx: Context, match: Any) -> Accrete:
             classes=["text-sm", "rx-rbac-meta"],
         ),
         h.text(
-            source=Source(slot=STATE_SLOT),
             id=STATE_SLOT,
             variant="muted",
             classes=["text-sm", "rx-rbac-meta"],
+            slot={'value': {'name': STATE_SLOT}},
         ),
     ]
     ctx.slot(STATE_SLOT).set(h.text(_summary(), variant="muted"))
     if not admin:
-        body.append(h.text(source=Source(slot=NOTE_SLOT), id=NOTE_SLOT))
+        body.append(h.text(id=NOTE_SLOT, slot={'value': {'name': NOTE_SLOT}}))
         return h.frame(
             h.frame(
                 *body,
@@ -390,9 +388,9 @@ def page(ctx: Context, match: Any) -> Accrete:
         active = key == tab
         return h.loom(
             h.button(label, classes=["rx-rbac-tab", *(["is-active"] if active else [])]),
-            sink=lambda _value, target=key: select_tab(target),
             submit=["button"],
             id=f"rbac-tab-{key}",
+            dest={'value': lambda _value, target=key: select_tab(target)},
         )
 
     rail = h.frame(
@@ -404,7 +402,7 @@ def page(ctx: Context, match: Any) -> Accrete:
     content = h.frame(
         *body,
         *tab_body,
-        h.text(source=Source(slot=NOTE_SLOT), id=NOTE_SLOT),
+        h.text(id=NOTE_SLOT, slot={'value': {'name': NOTE_SLOT}}),
         variant="scroll-page",
         classes=["rx-rbac-content"],
         id="rbac-content",
@@ -460,12 +458,12 @@ def _role_form(
             id=f"{prefix}-description",
         ),
         h.button("保存" if editing else "创建", classes=["rx-rbac-submit"]),
-        sink=submit,
         submit=["enter", "button"],
         reset="keep" if editing else "clear",
         stack=True,
         classes=["rx-rbac-role-form"],
         id="rbac-role-edit-form" if editing else "rbac-role-create-form",
+        dest={'value': submit},
     )
 
 
@@ -523,15 +521,15 @@ def _roles_tab(ctx: Context) -> list[Accrete]:
                 h.text("删除角色？", variant="muted", classes=["text-sm"]),
                 h.loom(
                     h.button(children=[icon("check")], classes=["rx-rbac-icon-button"]),
-                    sink=lambda _value, rid=role.id: confirm_delete(rid),
                     submit=["button"],
                     id=f"rbac-role-delete-confirm-{role.id}",
+                    dest={'value': lambda _value, rid=role.id: confirm_delete(rid)},
                 ),
                 h.loom(
                     h.button(children=[icon("close")], classes=["rx-rbac-icon-button"]),
-                    sink=lambda _value: cancel_delete(),
                     submit=["button"],
                     id=f"rbac-role-delete-cancel-{role.id}",
+                    dest={'value': lambda _value: cancel_delete()},
                 ),
                 horizontal=True,
                 classes=["rx-rbac-row-actions"],
@@ -540,15 +538,15 @@ def _roles_tab(ctx: Context) -> list[Accrete]:
             actions = h.frame(
                 h.loom(
                     h.button("编辑", classes=["rx-rbac-row-action"]),
-                    sink=lambda _value, rid=role.id: begin_edit(rid),
                     submit=["button"],
                     id=f"rbac-role-edit-{role.id}",
+                    dest={'value': lambda _value, rid=role.id: begin_edit(rid)},
                 ),
                 h.loom(
                     h.button("删除", classes=["rx-rbac-row-action", "danger"]),
-                    sink=lambda _value, rid=role.id: begin_delete(rid),
                     submit=["button"],
                     id=f"rbac-role-delete-{role.id}",
+                    dest={'value': lambda _value, rid=role.id: begin_delete(rid)},
                 ),
                 horizontal=True,
                 classes=["rx-rbac-row-actions"],
@@ -588,8 +586,8 @@ def _roles_tab(ctx: Context) -> list[Accrete]:
                     guides=True,
                     indent="0.7rem",
                     classes=["rx-skill-rbac-tree"],
-                    sink=on_check,
                     id=f"rbac-role-tree-{role.id}",
+                    dest={'value': on_check},
                 )
                 if tree_rows
                 else h.text("没有技能（没有启用的 skill provider）", variant="muted")
@@ -600,9 +598,9 @@ def _roles_tab(ctx: Context) -> list[Accrete]:
                         h.text(f"编辑角色：{_role_label(role)}", classes=["rx-rbac-editor-title"]),
                         h.loom(
                             h.button("关闭", classes=["rx-rbac-row-action"]),
-                            sink=lambda _value: close_editor(),
                             submit=["button"],
                             id="rbac-role-editor-close",
+                            dest={'value': lambda _value: close_editor()},
                         ),
                         horizontal=True,
                         classes=["rx-rbac-editor-head"],
@@ -708,9 +706,9 @@ def _users_tab(ctx: Context) -> list[Accrete]:
             role_buttons.append(
                 h.loom(
                     h.button(role_label(role.id), classes=["rx-rbac-role-option"]),
-                    sink=lambda _value, rid=role.id: add_role(rid),
                     submit=["button"],
                     id=f"rbac-group-add-option-{token}-{index}",
+                    dest={'value': lambda _value, rid=role.id: add_role(rid)},
                 )
             )
         if role_buttons:

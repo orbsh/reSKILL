@@ -161,12 +161,12 @@ def render_view(
             h.loom(
                 *inputs,
                 h.button(view.submit_label),
-                sink=submit,
                 submit=["enter", "button"],
                 id=f"view-{call_id}-submit",
+                dest={'value': submit},
             )
         )
-        children.append(h.text(source=note, id=f"view-{call_id}-note"))
+        children.append(h.text(id=f"view-{call_id}-note", slot={'value': note}))
         return h.frame(*children, id=f"view-{call_id}", variant="card")
 
     form.__reflux_island__ = "skill_view_form"  # type: ignore[attr-defined]

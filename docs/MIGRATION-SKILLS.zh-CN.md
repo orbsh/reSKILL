@@ -139,11 +139,11 @@ def shipping_form(scope, props):
             h.input(tag="receiver", id="shipping-receiver"),
             h.input(tag="phone", id="shipping-phone"),
             h.button("提交"),
-            sink=submit,
+            dest={"value": submit},
             submit=["enter", "button"],
             id="shipping-form",
         ),
-        h.text(source=status, format="text"),
+        h.text(slot={"value": status}, format="text"),
     )
 ```
 
@@ -296,10 +296,10 @@ def skill_form(scope, props):
         *[h.input(tag=field["name"], id=f"skill-{field['name']}") for field in props["fields"]],
         h.loom(
             h.button("提交"),
-            sink=submit,
+            dest={"value": submit},
             submit=["enter", "button"],
         ),
-        h.text(source=status),
+        h.text(slot={"value": status}),
     )
 ```
 
@@ -400,7 +400,7 @@ reSKILL 没有等价的公开 HTTP 端点。确定性操作有两种合法落点
 1. **agent 工具**：用户/agent 通过 `LLMAgent` 调 skill，结果回到当前 turn；
 2. **页面 uplink**：页面按钮或表单发出 slot 事件，handler 内调用 skill provider，结果直接写回当前 island 的槽。
 
-这里不要把“MVVM 绑定”理解成 `sink=` 直接指向 skill。`sink=` 绑定的是页面 handler；handler 再通过应用的扩展点调 provider：`app.hooks.skill.execute[ctx, ...]`（不持有树的代码用 `hooks.dispatch("skill.execute", ...)`）。skill 仍然是扩展提供的子进程调用，不是 reflux 的函数节点，也不进入前端。
+这里不要把“MVVM 绑定”理解成 `dest=` 直接指向 skill。`dest=` 绑定的是页面 handler；handler 再通过应用的扩展点调 provider：`app.hooks.skill.execute[ctx, ...]`（不持有树的代码用 `hooks.dispatch("skill.execute", ...)`）。skill 仍然是扩展提供的子进程调用，不是 reflux 的函数节点，也不进入前端。
 
 示意：
 
@@ -518,10 +518,10 @@ def quantity_form(scope, props):
         h.loom(
             h.input(tag="quantity", id="quantity"),
             h.button("加入购物车"),
-            sink=submit,
+            dest={"value": submit},
             submit=["enter", "button"],
         ),
-        h.text(source=status),
+        h.text(slot={"value": status}),
     )
 ```
 

@@ -12,7 +12,7 @@ reflux 现在的 MVVM 声明写在页面函数顶部：
 @app.page("/counter")
 def counter(ctx, match):
     count = Signal(0).bind(ctx.slot / "counter" / "count")
-    return h.text(source=count)
+    return h.text(slot={"value": count})
 ```
 
 这对整页状态很好，但聊天里的表单不是整页的一部分：一条消息一个表单，可能同时存在多个实例、独立提交、独立错误、独立清理。页面级槽名和页面级声明会让这些实例互相污染，或者要求每个调用点手写唯一前缀。
@@ -38,7 +38,7 @@ def skill_form(scope, props):
     return h.frame(
         h.input(tag="name", id="skill-name"),
         h.button("提交"),
-        sink=lambda value: submit(scope, value),
+        dest={"value": lambda value: submit(scope, value)},
     )
 ```
 

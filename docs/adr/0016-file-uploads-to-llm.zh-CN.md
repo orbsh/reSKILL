@@ -17,7 +17,7 @@ fluxen 渲染器已经拥有文件控件和异步上传协议：`upload` 字段�
 
 1. **输入框新增两个聊天空位。** `api.chat_composer_prefix(fn)`（`fn(ctx, chat) -> nodes`）把节点放进输入框字段盒内部、可编辑洞左侧（字段盒内部前缀）；`chat.py` 在有前缀贡献时用 `rx-composer-content` 帧包住前缀节点与洞（位于 `.rx-composer-field` 内），没有贡献时保持旧的直连洞形状。`api.chat_composer_prompt(fn)`（`fn(ctx, chat, data) -> str | None`）在发送帧到达时贡献额外的用户提示文本：`_prompt_text` 把每个非空片段空一行拼在输入文本之后，`on_send` 与 `on_embedded_send` 共用；抛错的贡献记日志（`chat.contribution.failed`）并跳过。
 
-2. **`upload` 是内置扩展。** 前缀贡献一个 fluxen `upload` 字段（`tag="file"`、`accept` 由配置的格式列表生成、`multiple=True`、children 为 `attach` 回形针 SVG 图标、类 `rx-composer-upload`），放在一个嵌套 change loom 里（`submit=["change"]`、`sink=ctx.slot("upload.attach")`、`id="upload-<会话摘要>"`）。嵌套 loom 自己拥有字段并在上传完成/移除时提交，因为外层输入框 loom 看不到输入模板里的字段。
+2. **`upload` 是内置扩展。** 前缀贡献一个 fluxen `upload` 字段（`tag="file"`、`accept` 由配置的格式列表生成、`multiple=True`、children 为 `attach` 回形针 SVG 图标、类 `rx-composer-upload`），放在一个嵌套 change loom 里（`submit=["change"]`、`dest={"value": ctx.slot("upload.attach")}`、`id="upload-<会话摘要>"`）。嵌套 loom 自己拥有字段并在上传完成/移除时提交，因为外层输入框 loom 看不到输入模板里的字段。
 
 3. **格式和大小限制是配置。** `[extension.upload]` 带 `formats`（小写、不带点的扩展名；默认覆盖图片、PDF、Word、Excel、PowerPoint、CSV、文本和 Markdown）和 `max_bytes`（单文件上限，默认 10 MiB）。上传处理器拒绝扩展名不在 `formats` 内的文件（400，并列出允许的格式）或超过 `max_bytes` 的文件（413）；浏览器 `accept` 提示由同一列表生成。存储的 `Content-Type` 由通过校验的扩展名推导（`mimetypes` 加 Office/Markdown 显式表），不信浏览器声明——名为 `.png`、声明 `text/html` 的文件按 `image/png` 存。
 

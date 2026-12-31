@@ -234,12 +234,12 @@ def register(api) -> None:
                     multiple=True,
                     classes=["rx-composer-upload"],
                     children=[icon("attach")],
-                    source={"default": stored} if stored else None,
+                    slot={'value': {"default": stored} if stored else None},
                 ),
-                sink=ctx.slot(UPLINK),
                 submit=["change"],
                 id=f"{ATTACH_PREFIX}{session}",
                 classes=["nogrow", "rx-composer-upload-loom"],
+                dest={'value': ctx.slot(UPLINK)},
             )
         ]
 

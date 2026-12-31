@@ -242,8 +242,8 @@ def register(api):
             count.value += 1
 
         return h.frame(
-            h.text(source=count),
-            h.button("+1", sink=add),
+            h.text(slot={"value": count}),
+            h.button("+1", dest={"value": add}),
             id="counter",
         )
 

@@ -21,13 +21,13 @@ def register(api) -> None:
         return h.frame(
             h.text("Hello", variant="heading-1"),
             h.loom(
-                h.input(tag="name", placeholder="Your name", id="hello-name"),
+                h.input(tag="name", id="hello-name", slot={'placeholder': "Your name"}),
                 h.button("Greet"),
-                sink=submit,
                 submit=["enter", "button"],
                 id="hello-form",
+                dest={'value': submit},
             ),
-            h.text(source=name.view(lambda value: h.text(str(value))), id="hello-output"),
+            h.text(id="hello-output", slot={'value': name.view(lambda value: h.text(str(value)))}),
             variant="card",
             id="hello-island",
         )

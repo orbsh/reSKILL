@@ -7,7 +7,7 @@ own half first, the producer side last. The renderer mirrors scalar members onto
 as `data-<member>`, and the browser-side table (`www/static/reflux.js`'s `TOKENS`) maps them to
 `:root` custom properties. This page therefore introduces no new frame and no new action:
 
-1. **Write**: one group's outlet is `Sink(dest="__CONFIG__", scope="both", merge=True)`; `both` means
+1. **Write**: one group's outlet is `dest={"value": {"name": "__CONFIG__", "scope": "both", "merge": True}}`; `both` means
    "change locally first and send upstream at the same time" (fluxen ADR 0031 §1). A group has only
    one outlet, so this requirement has no other legal shape.
 2. **Remember**: `extension.py` claims the uplink for `on_config`, which validates against the
@@ -48,7 +48,6 @@ from typing import Any
 
 from reflux import Context
 from reflux.sdk import h
-from reflux.sdk import Sink, Source
 from reflux.sdk.types import Accrete
 
 __all__ = [
@@ -506,7 +505,7 @@ def seed(ctx: Context) -> None:
     ctx.data["config_seeded"] = True
     # The slot holds an **object**: fluxen reads this node's `source.default` (`config_members`), so pass
     # it through a structureless `frame` — the same shape used by the walkthrough page's `payload()`.
-    ctx.slot(CONFIG).set(h.frame(source=Source(default=dict(state().state))))
+    ctx.slot(CONFIG).set(h.frame(slot={'value': {'default': dict(state().state)}}))
 
 
 def field(name: str, kind: str, value: Any) -> Accrete:
@@ -527,8 +526,8 @@ def field(name: str, kind: str, value: Any) -> Accrete:
         control: Accrete = h.picker(
             tag=name,
             kind={"type": "color"},
-            source=Source(default=value),
             id=f"cfg-{name}",
+            slot={'value': {'default': value}},
         )
     elif kind == "keyword":
         # A `select`'s option rows come from its `options` slot (ADR 0050 §three). The value does not
@@ -539,8 +538,8 @@ def field(name: str, kind: str, value: Any) -> Accrete:
             tag=name,
             role="cfg",
             expand=True,
-            options=Source(slot=WORDS_SLOT),
             id=f"cfg-{name}",
+            slot={'options': {'name': WORDS_SLOT}},
         )
     elif kind in ("font", "easing"):
         # A font stack and an easing are each one value, not a vocabulary: a text field, validated once on
@@ -549,9 +548,8 @@ def field(name: str, kind: str, value: Any) -> Accrete:
             tag=name,
             kind="text",
             role="cfg",
-            source=Source(default=value),
-            placeholder=CORE.get(name, ""),
             id=f"cfg-{name}",
+            slot={'value': {'default': value}, 'placeholder': CORE.get(name, "")},
         )
     else:
         control = h.input(
@@ -561,9 +559,8 @@ def field(name: str, kind: str, value: Any) -> Accrete:
             # the validator reads as "unset".
             kind="number",
             role="cfg",
-            source=Source(default=value),
-            placeholder=CORE.get(name, ""),
             id=f"cfg-{name}",
+            slot={'value': {'default': value}, 'placeholder': CORE.get(name, "")},
         )
     preview = (
         h.frame(
@@ -635,8 +632,8 @@ def page(ctx: Context, match) -> Accrete:
                         tag="sketch",
                         kind="bool",
                         role="cfg",
-                        source=Source(default=now["sketch"]),
                         id="cfg-sketch",
+                        slot={'value': {'default': now["sketch"]}},
                     ),
                     grid={"grid-template-columns": "1fr 2fr", "gap": "8px", "align-items": "center"},
                     id="setting-sketch",
@@ -647,8 +644,8 @@ def page(ctx: Context, match) -> Accrete:
                         tag="paper",
                         role="cfg",
                         expand=True,
-                        options=Source(slot=PAPER_SLOT),
                         id="cfg-paper",
+                        slot={'options': {'name': PAPER_SLOT}},
                     ),
                     h.frame(variant="swatch", classes=["rx-swatch-paper"], id="here-paper"),
                     grid={"grid-template-columns": "1fr 3fr 26px", "gap": "8px", "align-items": "center"},
@@ -658,13 +655,13 @@ def page(ctx: Context, match) -> Accrete:
                 grid={"grid-template-rows": f"auto repeat({len(groups)}, auto)", "gap": "14px"},
                 id="config-rows",
             ),
-            sink=Sink(dest=CONFIG, scope="both", merge=True),
             submit=["change"],
             reset="keep",
             id="config-form",
+            dest={'value': {'name': CONFIG, 'scope': "both", 'merge': True}},
         ),
         h.text("白名单之外或值域之外的成员会被丢掉，两处都查：浏览器不是可信的一侧。", variant="muted"),
-        h.text(source=Source(slot="settings.note"), id="settings-note"),
+        h.text(id="settings-note", slot={'value': {'name': "settings.note"}}),
         id="settings-page",
         grid={
             "grid-template-rows": "auto auto auto auto auto",

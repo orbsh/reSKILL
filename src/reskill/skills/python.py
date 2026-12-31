@@ -357,6 +357,13 @@ def _bind_landing(binding: Any, delivery: Any) -> Any:
     return binding
 
 
+def _bind_dest_map(dest: Any, delivery: Any) -> dict[str, Any]:
+    root = dest.root if hasattr(dest, "root") else dest
+    if isinstance(root, dict):
+        return {name: _bind_landing(binding, delivery) for name, binding in root.items()}
+    return root
+
+
 def _bind_island_sinks(node: Any, delivery: Any) -> Any:
     """Wrap every callable sink in a tree returned by a skill island (dicts and built nodes)."""
     if isinstance(node, list):
@@ -365,9 +372,6 @@ def _bind_island_sinks(node: Any, delivery: Any) -> Any:
         return tuple(_bind_island_sinks(item, delivery) for item in node)
     if isinstance(node, dict):
         out = dict(node)
-        sink = out.get("sink")
-        if isinstance(sink, dict) and callable(sink.get("__landing__")):
-            out["sink"] = _bind_landing(sink, delivery)
         dest = out.get("dest")
         if isinstance(dest, dict):
             out["dest"] = {name: _bind_landing(binding, delivery) for name, binding in dest.items()}
@@ -378,12 +382,9 @@ def _bind_island_sinks(node: Any, delivery: Any) -> Any:
         return out
 
     updates: dict[str, Any] = {}
-    sink = getattr(node, "sink", None)
-    if isinstance(sink, dict) and callable(sink.get("__landing__")):
-        updates["sink"] = _bind_landing(sink, delivery)
     dest = getattr(node, "dest", None)
-    if isinstance(dest, dict):
-        updates["dest"] = {name: _bind_landing(binding, delivery) for name, binding in dest.items()}
+    if dest is not None:
+        updates["dest"] = _bind_dest_map(dest, delivery)
     for key in _CHILD_KEYS:
         value = getattr(node, key, None)
         if isinstance(value, (list, tuple, dict)):

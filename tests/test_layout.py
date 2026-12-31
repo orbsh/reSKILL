@@ -12,7 +12,7 @@ from typing import Any
 from unittest import mock
 
 from reflux import AUTH_OPEN_SLOT, TOKEN_SLOT
-from reflux.sdk import Source, h
+from reflux.sdk import h
 
 from reskill.ext import regions
 from reskill.extensions.layout import extension as layout
@@ -128,7 +128,7 @@ class _ShellCtx:
         self.data: dict[str, Any] = {}
 
     def slot(self, name: str) -> Any:
-        return Source(slot=name)
+        return {'name': name}
 
     def island(self, fn: Any, *, key: str | None = None, path: str | None = None) -> Any:
         return h.frame(id=key or getattr(fn, "__name__", "island"))

@@ -162,9 +162,9 @@ def register(api) -> None:
         _sync_picker(ctx, chat)
         return [
             h.picker(
-                options=ctx.slot / "suggest" / "picker",
                 dir="row",
                 classes=["rx-suggest-picker"],
+                slot={'options': ctx.slot / "suggest" / "picker"},
             )
         ]
 

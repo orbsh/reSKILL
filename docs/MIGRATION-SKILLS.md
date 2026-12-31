@@ -139,11 +139,11 @@ def shipping_form(scope, props):
             h.input(tag="receiver", id="shipping-receiver"),
             h.input(tag="phone", id="shipping-phone"),
             h.button("Submit"),
-            sink=submit,
+            dest={"value": submit},
             submit=["enter", "button"],
             id="shipping-form",
         ),
-        h.text(source=status, format="text"),
+        h.text(slot={"value": status}, format="text"),
     )
 ```
 
@@ -296,10 +296,10 @@ def skill_form(scope, props):
         *[h.input(tag=field["name"], id=f"skill-{field['name']}") for field in props["fields"]],
         h.loom(
             h.button("Submit"),
-            sink=submit,
+            dest={"value": submit},
             submit=["enter", "button"],
         ),
-        h.text(source=status),
+        h.text(slot={"value": status}),
     )
 ```
 
@@ -400,7 +400,7 @@ reSKILL has no equivalent public HTTP endpoint. There are two valid places for d
 1. **Agent tool**: the user/agent calls the skill through `LLMAgent`, and the result returns to the current turn.
 2. **Page uplink**: a page button or form emits a slot event; the handler calls the skill provider and writes the result directly into the current island's slot.
 
-Do not read "MVVM binding" as `sink=` pointing directly at a skill. `sink=` binds a page handler, and the handler calls the provider through the app's point: `app.hooks.skill.execute[ctx, ...]` (or `hooks.dispatch("skill.execute", ...)` from code that owns no tree). The skill remains a subprocess call provided by the extension, not a reflux function node, and it does not enter the frontend.
+Do not read "MVVM binding" as `dest=` pointing directly at a skill. `dest=` binds a page handler, and the handler calls the provider through the app's point: `app.hooks.skill.execute[ctx, ...]` (or `hooks.dispatch("skill.execute", ...)` from code that owns no tree). The skill remains a subprocess call provided by the extension, not a reflux function node, and it does not enter the frontend.
 
 Sketch:
 
@@ -518,10 +518,10 @@ def quantity_form(scope, props):
         h.loom(
             h.input(tag="quantity", id="quantity"),
             h.button("Add to cart"),
-            sink=submit,
+            dest={"value": submit},
             submit=["enter", "button"],
         ),
-        h.text(source=status),
+        h.text(slot={"value": status}),
     )
 ```
 

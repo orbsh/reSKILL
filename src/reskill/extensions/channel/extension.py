@@ -23,7 +23,6 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 from reflux import Context, signals
 from reflux.sdk import h
-from reflux.sdk import Source
 from reflux.sdk.types import Accrete
 
 from reskill import chat
@@ -184,15 +183,15 @@ def _row_menu(ctx: Context, channel_id: str) -> Accrete:
     return h.frame(
         h.loom(
             h.button("重命名", classes=["channel-menu-item"]),
-            sink=lambda _value: _begin_edit(ctx, "rename", channel_id),
             submit=["button"],
             id=f"channel-rename-{channel_id}",
+            dest={'value': lambda _value: _begin_edit(ctx, "rename", channel_id)},
         ),
         h.loom(
             h.button("删除", classes=["channel-menu-item", "channel-menu-delete"]),
-            sink=lambda _value: _begin_edit(ctx, "delete", channel_id),
             submit=["button"],
             id=f"channel-delete-{channel_id}",
+            dest={'value': lambda _value: _begin_edit(ctx, "delete", channel_id)},
         ),
         place="anchor",
         direction={"h": "right", "v": "bottom"},
@@ -200,9 +199,9 @@ def _row_menu(ctx: Context, channel_id: str) -> Accrete:
         open={"toggle": False},
         head=h.loom(
             h.button(children=[icon("kebab")], classes=["channel-menu-button"]),
-            sink=lambda _value: None,
             submit=["button"],
             id=f"channel-menu-button-{channel_id}",
+            dest={'value': lambda _value: None},
         ),
         classes=["channel-menu"],
         id=f"channel-menu-{channel_id}",
@@ -222,19 +221,19 @@ def _row(
             h.loom(
                 h.input(
                     tag="title",
-                    source=Source(default=title),
                     id=f"channel-title-{channel_id}",
+                    slot={'value': {'default': title}},
                 ),
                 h.button(children=[icon("check")], classes=["channel-icon"]),
-                sink=lambda value: _save_title(ctx, channel_id, value),
                 submit=["enter", "button"],
                 id=f"channel-save-{channel_id}",
+                dest={'value': lambda value: _save_title(ctx, channel_id, value)},
             ),
             h.loom(
                 h.button(children=[icon("close")], classes=["channel-icon"]),
-                sink=lambda _value: _cancel_edit(ctx),
                 submit=["button"],
                 id=f"channel-undo-{channel_id}",
+                dest={'value': lambda _value: _cancel_edit(ctx)},
             ),
             horizontal=True,
             id=row_id,
@@ -245,15 +244,15 @@ def _row(
             h.text("删除？", variant="muted"),
             h.loom(
                 h.button(children=[icon("check")], classes=["channel-icon"]),
-                sink=lambda _value: _delete_channel(ctx, channel_id),
                 submit=["button"],
                 id=f"channel-confirm-{channel_id}",
+                dest={'value': lambda _value: _delete_channel(ctx, channel_id)},
             ),
             h.loom(
                 h.button(children=[icon("close")], classes=["channel-icon"]),
-                sink=lambda _value: _cancel_edit(ctx),
                 submit=["button"],
                 id=f"channel-undo-{channel_id}",
+                dest={'value': lambda _value: _cancel_edit(ctx)},
             ),
             horizontal=True,
             id=row_id,
@@ -314,8 +313,7 @@ def sidebar(scope: Any, props: dict[str, Any] | None = None) -> Accrete:
     The tree is the same for anonymous and signed-in users: the action button, hint and list are
     slots, and their per-connection seeds (button, hint, rows) are written during the shell draw.
     Reflux buffers those shell writes and emits them as a seed frame after the structure frame, so
-    the cached `pure` structure frame stays identical across users. `h.tiles(source=scope /
-    "channels")` renders the rows; the value lives on the server for this connection (in `ctx.data`).
+    the cached `pure` structure frame stays identical across users. `h.tiles(slot={"value": scope / "channels"})` renders the rows; the value lives on the server for this connection (in `ctx.data`).
     """
     ctx = scope.ctx
     if store is not None and ctx.user:
@@ -357,9 +355,9 @@ def sidebar(scope: Any, props: dict[str, Any] | None = None) -> Accrete:
     if store is not None and ctx.user:
         actions = h.loom(
             h.button(children=[icon("plus")], classes=["channel-icon"]),
-            sink=lambda _value: new_channel(),
             submit=["button"],
             id="channel-new",
+            dest={'value': lambda _value: new_channel()},
         )
         ctx.slot(actions_name).set(ctx.name_landings(actions, path="layout"))
         rows = _entries(ctx, str(ctx.data.get("channel_id") or ""))
@@ -369,18 +367,18 @@ def sidebar(scope: Any, props: dict[str, Any] | None = None) -> Accrete:
         ctx.slot(hint_name).set(h.text("登录后查看历史", variant="muted"))
 
     return h.frame(
-        h.frame(source=scope / "channel-actions", id="channel-actions"),
-        h.text(source=scope / "channel-hint", variant="muted", id="channel-hint"),
+        h.frame(id="channel-actions", slot={'value': scope / "channel-actions"}),
+        h.text(variant="muted", id="channel-hint", slot={'value': scope / "channel-hint"}),
         h.loom(
             h.picker(
                 tag="channel",
-                options=scope / "channels",
                 roles=_channel_items(),
                 id="channel-list",
+                slot={'options': scope / "channels"},
             ),
-            sink=switch_channel,
             submit=["change"],
             id="channel-switch",
+            dest={'value': switch_channel},
         ),
         id="channel-sidebar",
         grid={"grid-template-rows": "auto auto 1fr", "gap": "4px", "height": "100%"},

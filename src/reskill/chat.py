@@ -420,9 +420,9 @@ def _assistant_footer(
         actions.append(
             h.loom(
                 h.button(children=[icon("stop")], classes=["rx-stop-icon"]),
-                sink=sink,
                 submit=["button"],
                 id=f"{row_id}-stop",
+                dest={'value': sink},
             )
         )
     elif stopped:
@@ -500,7 +500,7 @@ def _views(source: Any, *, id: str | None = None) -> Accrete:
     """The rows a message carries (tool statuses, cards): a wrapping row of their own."""
     if isinstance(source, list):
         return h.tiles(*source, id=id, variant="stack", dir="row")
-    return h.tiles(source=source, id=id, variant="stack", dir="row")
+    return h.tiles(id=id, variant="stack", dir="row", slot={'value': source})
 
 
 def _fallback_rows(chat: Chat) -> list[tuple[str, Turn]]:
@@ -544,7 +544,7 @@ def _message_node(
         )
         bubble = h.frame(
             _views(item.views),
-            h.text(source=item.reply, format="md", classes=["reflux-copy-text"]),
+            h.text(format="md", classes=["reflux-copy-text"], slot={'value': item.reply}),
             variant="card",
             classes=["rx-message-assistant"],
         )
@@ -681,19 +681,19 @@ def _thinking_node(source: Any, *, preview: Any = None, id: str | None = None) -
         preview = _last_line(source) if isinstance(source, str) else ""
     return h.frame(
         h.text(
-            source=source,
             format="md",
             variant="muted",
             classes=["text-sm", "rx-thinking-body"],
+            slot={'value': source},
         ),
         head=h.frame(
             h.glyph(preset="thinking", classes=["rx-thinking-icon"]),
             h.text(
-                source=preview,
                 format="plain",
                 variant="muted",
                 live=True,
                 classes=["text-sm", "rx-thinking-head"],
+                slot={'value': preview},
             ),
             horizontal=True,
             classes=["rx-probe-head"],
@@ -718,11 +718,11 @@ def _skill_node(
         head=h.frame(
             h.glyph(preset="workflow", classes=["rx-skill-icon"]),
             h.text(
-                source=preview,
                 format="plain",
                 variant="muted",
                 live=True,
                 classes=["text-sm", "rx-skill-head"],
+                slot={'value': preview},
             ),
             horizontal=True,
             classes=["rx-probe-head"],
@@ -885,7 +885,6 @@ def _composer_form(ctx: Context, chat: Chat) -> Accrete:
                 tag="text",
                 id="composer",
                 multiline=True,
-                placeholder="回答逐块流出，可停止；模型失败显示为一条消息。",
                 children=[
                     # `stack` is fluxen's responsive input-template trait (ADR 0101): one row
                     # with the textarea and the `stack-actions` group wide enough, content above
@@ -903,17 +902,18 @@ def _composer_form(ctx: Context, chat: Chat) -> Accrete:
                         ),
                         classes=["stack", "gap-md", "rx-composer-field"],
                         head=h.frame(
-                            source=ctx.slot(chat.status_slot),
                             id="composer-status",
+                            slot={'value': ctx.slot(chat.status_slot)},
                         ),
                         head_pos={"h": "left", "v": "top"},
                     ),
                 ],
+                slot={'placeholder': "回答逐块流出，可停止；模型失败显示为一条消息。"},
             ),
-            sink=ctx.slot(chat.send_slot),
             submit=["enter", "button"],
             reset="clear",
             id="send",
+            dest={'value': ctx.slot(chat.send_slot)},
         ),
         id="composer-row",
     )
@@ -932,7 +932,7 @@ def conversation_window(ctx: Context, chat: Chat) -> Accrete:
         ctx.data[chat.status_key] = chat.session_id
         ctx.slot(chat.status_slot).set(_status_node(chat.status_text or chat.status()))
     return h.frame(
-        h.tiles(source=ctx.slot(chat.messages_slot), id="messages", variant="chat", overflow="grow"),
+        h.tiles(id="messages", variant="chat", overflow="grow", slot={'value': ctx.slot(chat.messages_slot)}),
         _composer_form(ctx, chat),
         id="chat-main",
         classes=["rx-chat-main", "rx-job-chat-window"],
@@ -950,7 +950,7 @@ def page(ctx: Context, match: Any) -> Accrete:
         ctx.slot(chat.status_slot).set(_status_node(chat.status_text or "就绪"))
     sidebar = settings.channel_view(ctx) if settings.channel_view is not None else None
     main = h.frame(
-        h.tiles(source=slots / "messages", id="messages", variant="chat", overflow="grow"),
+        h.tiles(id="messages", variant="chat", overflow="grow", slot={'value': slots / "messages"}),
         h.island(composer, key="composer"),
         id="chat-main" if sidebar is not None else "chat-page",
         classes=["rx-chat-main"],

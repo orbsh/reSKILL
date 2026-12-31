@@ -11,7 +11,6 @@ from __future__ import annotations
 from typing import Any
 
 from reflux.sdk import h
-from reflux.sdk import Source
 from reflux.sdk.types import Accrete
 
 from reskill.icons import icon
@@ -186,9 +185,9 @@ def build_page(
             """Place a drawer under a transparent scrim; a click outside closes the drawer."""
             scrim = h.loom(
                 h.button(children=[], classes=["rx-task-drawer-scrim"]),
-                sink=lambda _value: drawer_close(),
                 submit=["button"],
                 id="task-drawer-scrim",
+                dest={'value': lambda _value: drawer_close()},
             )
             ctx.slot(DRAWER_SLOT).set(
                 _payload(h.frame(scrim, node, classes=["rx-task-drawer-shell"]))
@@ -202,9 +201,9 @@ def build_page(
                 if job is not None:
                     placeholder = h.loom(
                         h.button(children=[_chat_watermark()], classes=["rx-job-chat-placeholder"]),
-                        sink=lambda _value, target=job: open_chat(target),
                         submit=["button"],
                         id=f"job-chat-placeholder-{job.id}",
+                        dest={'value': lambda _value, target=job: open_chat(target)},
                     )
                     ctx.slot(CHAT_SLOT).set(_payload(placeholder))
                 else:
@@ -266,9 +265,9 @@ def build_page(
 
             close = h.loom(
                 h.button("×", classes=["rx-task-drawer-close"]),
-                sink=lambda _value: drawer_close(),
                 submit=["button"],
                 id="task-drawer-close",
+                dest={'value': lambda _value: drawer_close()},
             )
             panel = h.frame(
                 h.frame(
@@ -283,14 +282,14 @@ def build_page(
                     classes=["text-sm"],
                 ),
                 h.loom(
-                    h.input(tag="title", placeholder="任务标题"),
-                    h.input(tag="prompt", placeholder="任务指令", multiline=True),
+                    h.input(tag="title", slot={'placeholder': "任务标题"}),
+                    h.input(tag="prompt", multiline=True, slot={'placeholder': "任务指令"}),
                     h.button("创建任务"),
-                    sink=create,
                     submit=["enter", "button"],
                     reset="clear",
                     classes=["rx-job-create"],
                     id="job-create",
+                    dest={'value': create},
                 ),
                 classes=["rx-task-drawer"],
                 id="task-detail-panel",
@@ -323,13 +322,13 @@ def build_page(
 
                 actions.append(
                     h.loom(
-                        h.input(tag="member", placeholder="邀请用户到频道"),
+                        h.input(tag="member", slot={'placeholder': "邀请用户到频道"}),
                         h.button("邀请"),
-                        sink=invite,
                         submit=["enter", "button"],
                         reset="clear",
                         classes=["rx-job-invite"],
                         id=f"job-invite-{job.id}",
+                        dest={'value': invite},
                     )
                 )
 
@@ -349,18 +348,18 @@ def build_page(
 
             if job.status == "queued":
                 actions.append(
-                    h.loom(h.button("取消"), sink=cancel, submit=["button"], id=f"job-cancel-{job.id}")
+                    h.loom(h.button("取消"), submit=["button"], id=f"job-cancel-{job.id}", dest={'value': cancel})
                 )
             if job.status in ("failed", "cancelled"):
                 actions.append(
-                    h.loom(h.button("重试"), sink=retry, submit=["button"], id=f"job-retry-{job.id}")
+                    h.loom(h.button("重试"), submit=["button"], id=f"job-retry-{job.id}", dest={'value': retry})
                 )
 
             close = h.loom(
                 h.button("×", classes=["rx-task-drawer-close"]),
-                sink=lambda _value: drawer_close(),
                 submit=["button"],
                 id="task-drawer-close",
+                dest={'value': lambda _value: drawer_close()},
             )
             body_parts: list[Accrete] = [
                 job_detail(job, show_title=False),
@@ -400,7 +399,7 @@ def build_page(
                     classes=["rx-task-drawer-head"],
                 ),
                 h.frame(*body_parts, classes=["rx-task-drawer-body"]),
-                h.frame(source=ctx.slot(CHAT_SLOT), id="task-chat-host", classes=["rx-job-chat-host"]),
+                h.frame(id="task-chat-host", classes=["rx-job-chat-host"], slot={'value': ctx.slot(CHAT_SLOT)}),
                 classes=["rx-task-drawer", f"rx-task-{job.status}", id_color(f"job:{job.id}")],
                 id="task-detail-panel",
             )
@@ -465,9 +464,8 @@ def build_page(
                 placeholder="添加标签",
                 leaf_only=False,
                 clearable=True,
-                source=Source(slot=_value_slot(job.id, tree.id), default=default),
-                options=Source(slot=_menu_slot(job.id, tree.id)),
-                sink=lambda value, jid=job.id, tid=tree.id: tag_sink(value, jid, tid),
+                slot={'value': {'name': _value_slot(job.id, tree.id), 'default': default}, 'options': {'name': _menu_slot(job.id, tree.id)}},
+                dest={'value': lambda value, jid=job.id, tid=tree.id: tag_sink(value, jid, tid)},
             )
 
         def rank_control(job: Job, axis: str, label: str, unit: str, tint: str) -> Accrete:
@@ -486,7 +484,6 @@ def build_page(
             return h.loom(
                 h.picker(
                     tag=axis,
-                    source=Source(default=current if current else None),
                     kind={
                         "type": "number",
                         "min": 1,
@@ -499,11 +496,12 @@ def build_page(
                     dir="row",
                     classes=["rx-task-rank", f"rx-task-rank-{axis}"],
                     id=f"rank-{axis}-{job.id}",
+                    slot={'value': {'default': current if current else None}},
                 ),
-                sink=set_value,
                 submit=["change"],
                 id=f"rank-loom-{axis}-{job.id}",
                 classes=["rx-task-rank-loom"],
+                dest={'value': set_value},
             )
 
         def view_value(key: str, default: str = "all") -> str:
@@ -529,10 +527,10 @@ def build_page(
             return h.picker(
                 tag=name,
                 kind={"type": "text", "candidates": candidates},
-                source=Source(default=current),
                 expand=True,
                 classes=["rx-toolbar-picker", *(variants or [])],
                 id=f"jobs-filter-{name}",
+                slot={'value': {'default': current}},
             )
 
         jobs = store.list_visible(user, limit=500)
@@ -578,9 +576,9 @@ def build_page(
                     _scope_mark(job),
                     h.loom(
                         h.button(title, classes=["rx-task-title"]),
-                        sink=lambda _value, target=job: show_detail(target),
                         submit=["button"],
                         id=f"job-open-{job.id}",
+                        dest={'value': lambda _value, target=job: show_detail(target)},
                     ),
                     h.frame(
                         *[
@@ -621,18 +619,18 @@ def build_page(
         toolbar = h.frame(
             h.loom(
                 h.button(children=[icon("plus")], classes=["rx-toolbar-add"]),
-                sink=lambda _value: show_new(),
                 submit=["button"],
                 id="job-add",
+                dest={'value': lambda _value: show_new()},
             ),
             h.loom(
                 filter_picker("status", ["all", "queued", "running", "scheduled", "done", "failed", "cancelled"], status_filter),
                 filter_picker("scope", ["all", "personal", "team"], scope_filter),
                 filter_picker("sort", ["recent", "importance", "priority", "title"], sort_key),
                 filter_picker("order", ["desc", "asc"], order),
-                sink=apply_view,
                 submit=["change"],
                 id="jobs-filters",
+                dest={'value': apply_view},
             ),
             horizontal=True,
             classes=["rx-jobs-toolbar"],
@@ -653,7 +651,7 @@ def build_page(
 
         return h.frame(
             *sections,
-            h.frame(source=ctx.slot(DRAWER_SLOT), id="task-drawer-host", classes=["rx-task-drawer-host"]),
+            h.frame(id="task-drawer-host", classes=["rx-task-drawer-host"], slot={'value': ctx.slot(DRAWER_SLOT)}),
             classes=["rx-jobs-page"],
             variant="scroll-page",
             id="jobs-page",

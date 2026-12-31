@@ -69,9 +69,9 @@ class TestChatSkillRuntime(unittest.TestCase):
             h.loom(
                 h.input(tag="name"),
                 h.button("OK"),
-                sink=lambda value: None,
                 submit=["button"],
                 id="owned-form",
+                dest={'value': lambda value: None},
             ),
             id="owned-frame",
         )
@@ -244,7 +244,7 @@ class CartSkill(Skill):
         return h.frame(
             h.loom(
                 h.button("加入购物车"),
-                sink=click,
+                dest={"value": click},
                 submit="button",
                 id="add-cart",
             ),

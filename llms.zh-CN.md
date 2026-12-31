@@ -172,8 +172,8 @@ class GreetingSkill(Skill):
 
         return h.frame(
             h.loom(h.input(tag="name", id="greeting-name"), h.button("Greet"),
-                   sink=submit, submit=["enter", "button"], id="greeting-form"),
-            h.text(source=note, id="greeting-note"), id="greeting-island",
+                   dest={"value": submit}, submit=["enter", "button"], id="greeting-form"),
+            h.text(slot={"value": note}, id="greeting-note"), id="greeting-island",
         )
 ```
 
@@ -222,8 +222,8 @@ def register(api) -> None:
         return h.frame(
             h.text("Hello", variant="heading-1"),
             h.loom(h.input(tag="name", placeholder="Your name", id="hello-name"),
-                   h.button("Greet"), sink=submit, submit=["enter", "button"], id="hello-form"),
-            h.text(source=name.view(lambda value: h.text(str(value))), id="hello-output"),
+                   h.button("Greet"), dest={"value": submit}, submit=["enter", "button"], id="hello-form"),
+            h.text(slot={"value": name.view(lambda value: h.text(str(value)))}, id="hello-output"),
             variant="card", id="hello-island",
         )
 
@@ -311,7 +311,7 @@ reSKILL 的点与 reflux 的同一棵树（`src/reskill/hooks.py`，类 `AppHook
 - `send_ui`/`wait_ui` 需要活跃聊天回合（CLI/直接调 provider、classic/CGI、回合外的历史卡片回调都没有）。在 loop 线程上 `wait_ui` 会抛错；需要表单就暴露同步方法（没有异步表单孪生；见 `docs/wait-ui.zh-CN.md`）。
 - 返回值只给 LLM；`send_ui` 之后返回点名发了什么的确认，不是载荷。发过 UI 后的空/None 结果会变成空的工具内容，工具循环仍会继续下一次模型调用。
 - 页面处理器必须是 `def` 不是 `async def`（`Match.resolve` 同步调用）；需要 await 的处理器用阻塞桥（`visible_names_blocking`），桥必须带 `propagate=(Exception,)`。
-- `ctx.slot` 是页面级的；island 内用 `scope.signal(...)`。直写之前页面树里必须已有同名的 `source=` 引用；没有 view 的槽只收节点；列表槽用 `append` 起手，清除靠记录行 id 再 `remove`（不能 `set([])`）。
+- `ctx.slot` 是页面级的；island 内用 `scope.signal(...)`。直写之前页面树里必须已有同名的 `slot={"value": ...}` 引用；没有 view 的槽只收节点；列表槽用 `append` 起手，清除靠记录行 id 再 `remove`（不能 `set([])`）。
 - `h.island` 只在页面绘制期间有效；处理器里用 `ctx.island(...)`。island 组件是同步的，必须返回节点。
 - 带 key 的行是增/移/删，绝不原地改写（编辑标志也要进 key）；`ctx.go(...)` 重绘页面而不是 layout island——还要刷新区域的 signal。
 - 目录表和索引在启动时构建：改技能后要重启，除非启用 `filewatch`；扩展代码永远要重启。热重载失败保留旧版本。

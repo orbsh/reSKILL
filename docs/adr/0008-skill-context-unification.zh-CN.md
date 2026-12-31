@@ -51,7 +51,7 @@ class SkillExecution:
 3. 把 `CURRENT_EXECUTION` 设为 `SkillExecution(metadata=metadata, delivery=delivery, runtime=None)`；
 4. 按 reflux 的 `maybe` 约定调用原 sink，所以同步 sink 仍然在工作线程跑，异步 sink 会被 await。
 
-技能作者写的 island 代码不变（仍写 `sink=add_to_cart`）；没有 token 进入 `props`，没有带凭据的节点被持久化，也没有技能级的样板代码。上下文每次点击都从当前连接重新构造，所以刷新后从历史恢复的卡片使用的是当前连接的用户和凭据，登出后 `ctx.user` / `ctx.access_token` 也跟着变。
+技能作者写的 island 代码不变（仍写 `dest={"value": add_to_cart}`）；没有 token 进入 `props`，没有带凭据的节点被持久化，也没有技能级的样板代码。上下文每次点击都从当前连接重新构造，所以刷新后从历史恢复的卡片使用的是当前连接的用户和凭据，登出后 `ctx.user` / `ctx.access_token` 也跟着变。
 
 ### 4. 一个 metadata 生产者
 

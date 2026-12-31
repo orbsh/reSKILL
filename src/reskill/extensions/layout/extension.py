@@ -88,8 +88,8 @@ def _region(ctx: Context, area: str) -> Accrete:
     nodes = [_component(ctx, region) for region in _claimed(ctx) if region.area == area]
     return h.tiles(
         *nodes,
-        source=ctx.slot(f"layout.{area}"),
         id=f"layout-{area}",
+        slot={'value': ctx.slot(f"layout.{area}")},
     )
 
 
@@ -141,9 +141,9 @@ async def shell(ctx: Context) -> Accrete:
     center = h.frame(
         *centre_parts,
         h.frame(
-            source=ctx.slot(ROUTES_SLOT),
             id=ROUTES_SLOT,
             grid={"grid-template-rows": "minmax(0, 1fr)", "height": "100%", "min-height": "0"},
+            slot={'value': ctx.slot(ROUTES_SLOT)},
         ),
         id="layout-center",
         grid={"grid-template-rows": centre_rows, "gap": "6px", "height": "100%", "min-height": "0"},
@@ -176,13 +176,13 @@ async def shell(ctx: Context) -> Accrete:
     # `auth` holds the surface only: the credential marker has its own slot (`TOKEN_SLOT`), and
     # reading it in a `display: contents` frame keeps it out of the shell's grid entirely.
     auth = h.frame(
-        h.frame(source=ctx.slot(AUTH_SLOT), id="layout-auth"),
+        h.frame(id="layout-auth", slot={'value': ctx.slot(AUTH_SLOT)}),
         id="layout-auth-layer",
         place="viewport",
-        open=ctx.slot(AUTH_OPEN_SLOT),
         dismiss=CONFIG.login_dismiss,
+        slot={'open': ctx.slot(AUTH_OPEN_SLOT)},
     )
-    token = h.frame(source=ctx.slot(TOKEN_SLOT), id="layout-token", variant="contents")
+    token = h.frame(id="layout-token", variant="contents", slot={'value': ctx.slot(TOKEN_SLOT)})
     children = [header, body, auth, token]
     if overlay is not None:
         children.append(overlay)

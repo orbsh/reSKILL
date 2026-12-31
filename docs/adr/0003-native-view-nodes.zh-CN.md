@@ -18,7 +18,7 @@ SkillForge 的聊天历史里，assistant 文本和结构化块是分开的：
 ## 2. 决定
 
 - 新消息的 UI 只存 reflux 节点（accrete JSON）。
-- 文本和 markdown 用 `h.text(source=..., format="md")`，不再走 text block。
+- 文本和 markdown 用 `h.text(slot={"value": ...}, format="md")`，不再走 text block。
 - 表格、图表、图片、表单分别用 `tiles`/`frame`、`canvas`、`image`、island + `loom` 表达。
 - 技能返回给 LLM 的数据；UI 由进程内 Python 技能通过 `ctx.send_ui(...)` / `ctx.wait_ui(...)` 发送，不作为返回值里的 `views` 变体。
 - 旧 block 只做一次性迁移，不双写、不维护双格式。

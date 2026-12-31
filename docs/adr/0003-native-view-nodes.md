@@ -18,7 +18,7 @@ This structure is a remnant of FastAPI plus a third-party frontend. reSKILL page
 ## 2. Decision
 
 - New messages store UI only as reflux nodes (accrete JSON).
-- Text and Markdown use `h.text(source=..., format="md")` instead of a text block.
+- Text and Markdown use `h.text(slot={"value": ...}, format="md")` instead of a text block.
 - Tables, charts, images, and forms are expressed with `tiles`/`frame`, `canvas`, `image`, and island + `loom`, respectively.
 - Skill output returns data for the LLM; UI is sent by an in-process Python skill through `ctx.send_ui(...)` / `ctx.wait_ui(...)`, not as a `views` variant in the return.
 - Old blocks are migrated once; do not dual-write or maintain two formats.

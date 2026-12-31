@@ -12,7 +12,7 @@ reflux currently declares MVVM at the top of the page function:
 @app.page("/counter")
 def counter(ctx, match):
     count = Signal(0).bind(ctx.slot / "counter" / "count")
-    return h.text(source=count)
+    return h.text(slot={"value": count})
 ```
 
 This works well for whole-page state, but a form inside chat is not part of the whole page: one message may have one form, multiple instances may coexist, and each needs independent submission, errors, and cleanup. Page-level slot names and declarations cause these instances to contaminate each other, or force every call site to hand-write a unique prefix.
@@ -38,7 +38,7 @@ def skill_form(scope, props):
     return h.frame(
         h.input(tag="name", id="skill-name"),
         h.button("Submit"),
-        sink=lambda value: submit(scope, value),
+        dest={"value": lambda value: submit(scope, value)},
     )
 ```
 

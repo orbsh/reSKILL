@@ -234,9 +234,9 @@ def login_view(ctx: Context, state_name: str) -> Accrete:
         h.loom(
             h.input(tag="token", kind="password", id="auth-token"),
             h.button("继续"),
-            sink=ctx.slot(LOGIN),
             submit=["enter", "button"],
             id="auth-form",
+            dest={'value': ctx.slot(LOGIN)},
         ),
         variant="auth-card",
     )

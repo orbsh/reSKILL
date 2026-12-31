@@ -172,8 +172,8 @@ class GreetingSkill(Skill):
 
         return h.frame(
             h.loom(h.input(tag="name", id="greeting-name"), h.button("Greet"),
-                   sink=submit, submit=["enter", "button"], id="greeting-form"),
-            h.text(source=note, id="greeting-note"), id="greeting-island",
+                   dest={"value": submit}, submit=["enter", "button"], id="greeting-form"),
+            h.text(slot={"value": note}, id="greeting-note"), id="greeting-island",
         )
 ```
 
@@ -222,8 +222,8 @@ def register(api) -> None:
         return h.frame(
             h.text("Hello", variant="heading-1"),
             h.loom(h.input(tag="name", placeholder="Your name", id="hello-name"),
-                   h.button("Greet"), sink=submit, submit=["enter", "button"], id="hello-form"),
-            h.text(source=name.view(lambda value: h.text(str(value))), id="hello-output"),
+                   h.button("Greet"), dest={"value": submit}, submit=["enter", "button"], id="hello-form"),
+            h.text(slot={"value": name.view(lambda value: h.text(str(value)))}, id="hello-output"),
             variant="card", id="hello-island",
         )
 
@@ -311,7 +311,7 @@ The seam is `skill.filter` (an additive hook; the policy is an extension). The b
 - `send_ui`/`wait_ui` need a live chat turn (CLI/direct provider call, classic/CGI, history-card callback outside a turn has none). On a loop thread `wait_ui` raises; expose a synchronous method for forms (no async form twin; see `docs/wait-ui.md`).
 - Return value is LLM data only; after `send_ui`, return an acknowledgement naming what was sent, not the payload. An empty/None result after UI becomes empty tool content and the tool loop still continues to the next model call.
 - A page handler must be `def`, not `async def` (Match.resolve calls it synchronously); a handler that needs an awaitable uses the blocking bridge (`visible_names_blocking`), and the bridge must carry `propagate=(Exception,)`.
-- `ctx.slot` is page-level; inside an island use `scope.signal(...)`. A slot needs a `source=` reference in the page tree before a direct write has a target; a slot with no view accepts nodes only; a list slot seeds with `append` and clears via tracking row ids + `remove` (no empty-list `set`).
+- `ctx.slot` is page-level; inside an island use `scope.signal(...)`. A slot needs a `slot={"value": ...}` reference in the page tree before a direct write has a target; a slot with no view accepts nodes only; a list slot seeds with `append` and clears via tracking row ids + `remove` (no empty-list `set`).
 - `h.island` is only valid during a page draw; from a handler use `ctx.island(...)`. Island components are synchronous and return a node.
 - A keyed row is add/move/remove, never rewritten in place (put edit flags in the key); `ctx.go(...)` redraws the page, not a layout island — also refresh the region's signal.
 - The catalog and index are built at startup: restart after editing skills unless `filewatch` is enabled; extension code always needs a restart. A failed hot reload keeps the previous skill version.

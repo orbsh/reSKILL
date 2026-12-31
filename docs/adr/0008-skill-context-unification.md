@@ -51,7 +51,7 @@ The `@island` decorator (`_mark_island`) wraps every callable sink that the isla
 3. sets `CURRENT_EXECUTION` to `SkillExecution(metadata=metadata, delivery=delivery, runtime=None)`;
 4. invokes the original sink through reflux's `maybe` convention, so a sync sink still runs off the loop and an async sink is awaited.
 
-The skill author writes the same island code (`sink=add_to_cart`); no token travels in `props`, no node is persisted with credentials, and no skill-level boilerplate is introduced. The context is rebuilt per click from the current connection, so a card restored from history after a refresh uses that connection's current user and credential, and logging out changes `ctx.user` / `ctx.access_token`.
+The skill author writes the same island code (`dest={"value": add_to_cart}`); no token travels in `props`, no node is persisted with credentials, and no skill-level boilerplate is introduced. The context is rebuilt per click from the current connection, so a card restored from history after a refresh uses that connection's current user and credential, and logging out changes `ctx.user` / `ctx.access_token`.
 
 ### 4. One metadata producer
 

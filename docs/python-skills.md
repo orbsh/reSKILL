@@ -272,11 +272,11 @@ class GreetingSkill(Skill):
             h.loom(
                 h.input(tag="name", id="greeting-name"),
                 h.button("Greet"),
-                sink=submit,
+                dest={"value": submit},
                 submit=["enter", "button"],
                 id="greeting-form",
             ),
-            h.text(source=note, id="greeting-note"),
+            h.text(slot={"value": note}, id="greeting-note"),
             id="greeting-island",
         )
 ```
@@ -326,11 +326,11 @@ results.patch("label", "done")    # patch a field inside the node already there
 results.remove(row_id)            # remove a list row by id
 ```
 
-`sink=ctx.slot / "chat" / "send"` is only an address for an uplink; it does not write data. A handler writes with `set`, `append`, `patch`, or `remove`.
+`dest={"value": ctx.slot / "chat" / "send"}` is only an address for an uplink; it does not write data. A handler writes with `set`, `append`, `patch`, or `remove`.
 
 A slot holds nodes. For a slot that holds a value, declare the value-to-node mapping first with `slot.view(lambda value: h.text(value))` or use a `Signal` bound to that slot; then `set(value)` and `append(value)` go through the view. A slot with no view accepts nodes only.
 
-A direct write does not create a widget: the page tree must already reference the same slot with `source=...`, or the client has nothing to update. `ctx.slot` is page-level; inside an island use `scope.signal("name", value)` so the write stays under the island's instance namespace.
+A direct write does not create a widget: the page tree must already reference the same slot with `slot={"value": ...}`, or the client has nothing to update. `ctx.slot` is page-level; inside an island use `scope.signal("name", value)` so the write stays under the island's instance namespace.
 
 ### Registration is two-stage
 

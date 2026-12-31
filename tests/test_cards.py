@@ -73,9 +73,9 @@ class TestCards(unittest.TestCase):
                 h.text(props["card"]["name"]),
                 h.loom(
                     h.button("加入购物车"),
-                    sink=add,
                     submit="button",
                     id="add-cart",
+                    dest={'value': add},
                 ),
             )
 

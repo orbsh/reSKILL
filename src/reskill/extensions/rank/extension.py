@@ -15,7 +15,6 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 from reflux.sdk import h
-from reflux.sdk import Source
 
 from reskill.icons import icon
 from reskill.rank import RANK_META_KEY, Feedback, FeedbackKey, RankStore, feedback_from_meta
@@ -127,13 +126,13 @@ def register(api) -> None:
                 [
                     h.loom(
                         h.button(children=[icon("thumb_up")], classes=up_classes),
-                        sink=vote_handler("up"),
                         submit=["button"],
+                        dest={'value': vote_handler("up")},
                     ),
                     h.loom(
                         h.button(children=[icon("thumb_down")], classes=down_classes),
-                        sink=vote_handler("down"),
                         submit=["button"],
+                        dest={'value': vote_handler("down")},
                     ),
                 ]
             )
@@ -142,14 +141,13 @@ def register(api) -> None:
                     h.loom(
                         h.input(
                             tag="comment",
-                            placeholder="写下反馈…",
-                            source=Source(default=comment),
                             classes=["rx-rank-input"],
+                            slot={'placeholder': "写下反馈…", 'value': {'default': comment}},
                         ),
                         h.button("提交"),
-                        sink=save_comment,
                         submit=["enter", "button"],
                         reset="clear",
+                        dest={'value': save_comment},
                     )
                 )
                 controls.append(
@@ -158,8 +156,8 @@ def register(api) -> None:
                             children=[icon("close")],
                             classes=["rx-rank-btn", "rx-rank-cancel"],
                         ),
-                        sink=cancel_editor,
                         submit=["button"],
+                        dest={'value': cancel_editor},
                     )
                 )
             else:
@@ -169,8 +167,8 @@ def register(api) -> None:
                             children=[icon("comment")],
                             classes=["rx-rank-btn", "rx-rank-comment-btn"],
                         ),
-                        sink=open_editor,
                         submit=["button"],
+                        dest={'value': open_editor},
                     )
                 )
             node = h.frame(*controls, horizontal=True, classes=["rx-rank"])
@@ -178,7 +176,7 @@ def register(api) -> None:
 
         slot.view(render)
         state = scope.signal("state", (initial.vote, initial.comment, False))
-        return h.frame(source=state, classes=["rx-rank-holder"])
+        return h.frame(classes=["rx-rank-holder"], slot={'value': state})
 
     def footer(ctx: Any, message: Any) -> list[Any]:
         if getattr(message, "role", "") != "assistant":

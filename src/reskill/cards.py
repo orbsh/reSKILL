@@ -56,8 +56,8 @@ def chart_node(card: dict[str, Any]) -> Any:
     """The g2chart addon with the card's spec as its data (`addon` has no `id` field on the wire)."""
     return h.addon(
         url=CHART_URL,
-        data=card.get("spec") or {},
         options={"height": str(card.get("height") or "260px")},
+        slot={'data': card.get("spec") or {}},
     )
 
 
