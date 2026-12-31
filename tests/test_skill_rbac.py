@@ -184,7 +184,8 @@ class TestAdminPage(unittest.TestCase):
     def test_admin_sees_the_two_tabs_and_the_role_create_form(self) -> None:
         _, _, page = self._draw("alice")
         texts = all_texts(page)
-        self.assertIn("技能权限（RBAC）", texts)
+        self.assertNotIn("技能权限（RBAC）", texts)
+        self.assertNotIn("重载", texts)
         self.assertNotIn("只读", texts)
         self.assertIn("角色", texts)
         self.assertIn("用户", texts)
@@ -211,7 +212,7 @@ class TestAdminPage(unittest.TestCase):
     def test_other_users_get_a_read_only_page(self) -> None:
         _, _, page = self._draw("bob")
         texts = all_texts(page)
-        self.assertIn("技能权限（RBAC）", texts)
+        self.assertNotIn("技能权限（RBAC）", texts)
         self.assertFalse(any("创建角色" in text for text in texts))
         self.assertTrue(any("只读" in text for text in texts))
 

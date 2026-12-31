@@ -97,8 +97,13 @@ def main() -> int:
                 text = cdp.eval("document.body.innerText") or ""
                 checks.append(
                     (
-                        "the /skill-rbac page draws the role list with two tabs",
-                        bool(drawn) and "角色" in text and "用户" in text and "开发角色" in text,
+                        "the /skill-rbac page draws the role list with two tabs and no big title",
+                        bool(drawn)
+                        and "角色" in text
+                        and "用户" in text
+                        and "开发角色" in text
+                        and "技能权限（RBAC）" not in text
+                        and "重载" not in text,
                         text[:120],
                     )
                 )
@@ -116,7 +121,10 @@ def main() -> int:
                     " contentOverflow: cs.overflowY, contentJustify: cs.justifyContent,"
                     " contentHeight: Math.round(content.getBoundingClientRect().height),"
                     " viewHeight: window.innerHeight,"
-                    " rowJustify: row ? getComputedStyle(row).justifyContent : null}; })()"
+                    " rowJustify: row ? getComputedStyle(row).justifyContent : null,"
+                    " rowHeight: row ? Math.round(row.getBoundingClientRect().height) : null,"
+                    " fieldsInline: (() => { const info = row && row.querySelector('.rx-rbac-role-info');"
+                    " return info ? getComputedStyle(info).flexDirection : null; })()}; })()"
                 ) or {}
                 checks.append(
                     (
@@ -131,7 +139,9 @@ def main() -> int:
                         and layout.get("contentJustify") in ("flex-start", "flow-start")
                         and int(layout.get("contentHeight", 0)) > 100
                         and int(layout.get("contentHeight", 0)) <= int(layout.get("viewHeight", 0)) + 2
-                        and layout.get("rowJustify") in ("flex-start", "flow-start"),
+                        and layout.get("rowJustify") in ("flex-start", "flow-start")
+                        and 0 < int(layout.get("rowHeight", 0) or 0) <= 36
+                        and layout.get("fieldsInline") == "row",
                         str(layout),
                     )
                 )

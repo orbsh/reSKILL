@@ -348,26 +348,21 @@ def page(ctx: Context, match: Any) -> Accrete:
     who = ctx.user or "匿名"
     admin = is_admin(ctx.user)
 
-    async def refresh_action() -> None:
-        await refresh(ctx, {})
-
     POLICY.refresh()
     body: list[Accrete] = [
-        h.frame(
-            h.text("技能权限（RBAC）", variant="heading-1"),
-            h.loom(
-                h.button("重载", classes=["rx-rbac-action"]),
-                sink=lambda _value: refresh_action(),
-                submit=["button"],
-                id="rbac-refresh",
-            ),
-            horizontal=True,
-            classes=["rx-rbac-head"],
+        h.text(
+            f"用户：{who}　{'管理员' if admin else '只读'}",
+            variant="muted",
+            classes=["text-sm", "rx-rbac-meta"],
         ),
-        h.text(f"用户：{who}　{'管理员' if admin else '只读'}", variant="muted"),
-        h.text(source=Source(slot=STATE_SLOT), id=STATE_SLOT),
+        h.text(
+            source=Source(slot=STATE_SLOT),
+            id=STATE_SLOT,
+            variant="muted",
+            classes=["text-sm", "rx-rbac-meta"],
+        ),
     ]
-    ctx.slot(STATE_SLOT).set(h.text(_summary()))
+    ctx.slot(STATE_SLOT).set(h.text(_summary(), variant="muted"))
     if not admin:
         body.append(h.text(source=Source(slot=NOTE_SLOT), id=NOTE_SLOT))
         return h.frame(
@@ -512,7 +507,7 @@ def _roles_tab(ctx: Context) -> list[Accrete]:
     )
     body.append(
         h.frame(
-            h.text("角色", variant="heading-2"),
+            h.text("角色", classes=["rx-rbac-section-title"]),
             create_popover,
             horizontal=True,
             classes=["rx-rbac-section-head"],
@@ -602,7 +597,7 @@ def _roles_tab(ctx: Context) -> list[Accrete]:
             body.append(
                 h.frame(
                     h.frame(
-                        h.text(f"编辑角色：{_role_label(role)}", variant="heading-3"),
+                        h.text(f"编辑角色：{_role_label(role)}", classes=["rx-rbac-editor-title"]),
                         h.loom(
                             h.button("关闭", classes=["rx-rbac-row-action"]),
                             sink=lambda _value: close_editor(),
@@ -617,7 +612,7 @@ def _roles_tab(ctx: Context) -> list[Accrete]:
                         values={"name": role.name or role.id, "description": role.description},
                         role_id=role.id,
                     ),
-                    h.text("技能授权", variant="heading-3"),
+                    h.text("技能授权", variant="muted", classes=["text-sm", "rx-rbac-label"]),
                     tree,
                     classes=["is-card", "rx-rbac-editor"],
                     id="rbac-role-editor",
@@ -752,7 +747,7 @@ def _users_tab(ctx: Context) -> list[Accrete]:
     for root in root_children.get(None, ()):
         build_row(root, "")
     return [
-        h.text("组织", variant="heading-2"),
+        h.text("组织", classes=["rx-rbac-section-title"]),
         h.tiles(
             *entries,
             tree=True,
