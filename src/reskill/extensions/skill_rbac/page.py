@@ -1,11 +1,12 @@
-"""The `/skill-rbac` admin page: role list and organization tree tabs.
+"""The `/skill-rbac` admin page: user tree and role list tabs (the user tab is first and default).
 
-The page has two tabs. The role tab is a list with a trailing `+` that opens a compact two-field
-form (name required, description optional); each row can be edited or deleted, and editing a role
-opens its skill-grant tree below the list. The user tab draws the organization forest as a tree;
-each organization row carries its granted roles as removable chips inside a compact chips shell
-loom (`classes=["chips", "round"]`), with a `+` control opening the role chooser. Direct per-user assignments are intentionally not part of
-this page yet.
+The page has two tabs, with the user tab first and as the default. The user tab draws the
+organization forest as a tree; each organization row carries its granted roles as removable
+chips inside a compact chips shell loom (`classes=["chips", "round"]`), with a `+` picker
+opening the role chooser. The role tab is a role list with a trailing `+` that opens a compact
+two-field form (name required, description optional); each row can be edited or deleted, and
+editing a role opens its skill-grant tree below the list. Direct per-user assignments are
+intentionally not part of this page yet.
 
 Editing is gated by `[extension.skill_rbac] admin_users`: the page is not self-service, and no
 form on it can grant the caller a role.
@@ -27,8 +28,8 @@ PAGE = "/skill-rbac"
 NOTE_SLOT = "skill_rbac.note"
 STATE_SLOT = "skill_rbac.state"
 
-_DEFAULT_TAB = "roles"
-_TABS = (("roles", "角色"), ("users", "用户"))
+_DEFAULT_TAB = "users"
+_TABS = (("users", "用户"), ("roles", "角色"))
 
 # The row's checkbox is a projection into the row node's wire shape (ADR 0063): the first child of
 # a row entry is a data-only `payload` node carrying the bool, so the tree reads and draws it.

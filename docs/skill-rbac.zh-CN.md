@@ -67,7 +67,7 @@ provider ──skill.filter──▶ skill_rbac ──rbac.source──▶ rbac_
 
 ## 7. 管理面
 
-- 页面是 `/skill-rbac`，分两个 tab：`角色` 与 `用户`；tab 渲染成固定的 1em 窄左侧栏，文字垂直、从上向下排；内容区是一个默认滚动 frame（`scroll-page`），内容从上向下排布，不把行内容横向撑开。当前用 `[extension.skill_rbac] admin_users = [...]` 限管理员；后续换成 `skill:rbac-admin` 权限，页面绝不能允许用户给自己加角色。
+- 页面是 `/skill-rbac`，分两个 tab：`用户`（排第一且默认）与 `角色`；tab 渲染成固定的 1em 窄左侧栏，文字垂直、从上向下排；内容区是一个默认滚动 frame（`scroll-page`），内容从上向下排布，不把行内容横向撑开。当前用 `[extension.skill_rbac] admin_users = [...]` 限管理员；后续换成 `skill:rbac-admin` 权限，页面绝不能允许用户给自己加角色。
 - `角色` tab 是角色列表，列表尾部有 `+`。`+` 弹出一个锚定 popover，里面是一个紧凑 loom 包着两个字段壳：`角色名`（必填）和 `描述`（可选，占位符提示）；字段壳是普通 frame 加 `head_pos: {h: left, v: top}`，标签压在边框上，说明放在输入框 placeholder。每行的标题直接切换编辑器——点标题展开、再点关闭——每行只有一个删除操作（删除先在行内确认）；展开后含同样两个紧凑字段和本部署的技能授权树。树的行在 provider 提供 `skill.tree` 时取其目录树（`skills_tree` 返回含分组目录的目录树），否则回退到以 `context=None` 派发的 `skill.catalog` 名字按路径（`a/b`）嵌套。行上的复选框是行节点线上形状的投影（`check` 指针指向一个 `payload` 子节点的布尔值）；勾选目录节点就是勾选该目录下的全部技能（`T` 授予、`F` 撤销）。树的勾选载荷是 `{path, state}`。角色描述存在 `role.description` 上（旧 SQLite 数据库由 `ALTER TABLE` 补列）。
 - `用户` tab 把组织森林（源返回的 `groups`，按 `parent` 嵌套）画成 fluxen `tree`。每个组织行把已授予的角色显示为紧凑 `loom` chips 壳（`classes=["chips", "round"]`；每个可删 chip 是内层胶囊）内的可删 `chips` 子节点，`×` 发 loom 的 `dest.remove`（`{index}`），末尾 `+` 是一个折叠 fluxen `picker`（`expand: true`），默认 `children` 行是尚未授予的角色（每行是带每行唯一 id 的文本节点；`tag="role"` 经内层 `submit=["change"]` loom 提交到 `assign_group_role`；picker 原生菜单提供扁平 `div.picker-row` 行、悬浮/选中态，以及给路径多级子菜单用的 `.picker-caret`）（列出尚未授予的角色）；选择角色走 `assign_group_role`。针对个人的直接指派这一版故意不做。
 - 页面显示源版本、已加载角色数和源的健康状态，配置错了不用翻日志。

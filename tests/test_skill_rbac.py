@@ -168,10 +168,12 @@ class TestAdminPage(unittest.TestCase):
     def tearDown(self) -> None:
         rbac_state.reset_state()
 
-    def _draw(self, user: str, *, admin: bool = True):
+    def _draw(self, user: str, *, admin: bool = True, tab: str | None = "roles"):
         app = _register_extension(admin_users=["alice"] if admin else [])
         device = FakeDevice(path=PAGE, app=app)
         device.data["user"] = user
+        if tab is not None:
+            device.data["rbac_tab"] = tab
         run_sync(app._draw(device))
         page = None
         for frame in device.frames:
@@ -208,6 +210,22 @@ class TestAdminPage(unittest.TestCase):
             name_field["children"][0]["slot"]["placeholder"]["default"], "例如：管理员"
         )
         self.assertIn("可选", desc_field["children"][0]["slot"]["placeholder"]["default"])
+
+    def test_the_users_tab_is_first_and_is_the_default(self) -> None:
+        _, _, page = self._draw("alice", tab=None)
+        tabs = self._node(page, "rbac-tabs")
+        self.assertIsNotNone(tabs)
+        buttons = [child for child in tabs["children"] if child.get("type") == "loom"]
+        labels = []
+        active = []
+        for item in buttons:
+            button = next(c for c in item["children"] if c.get("type") == "button")
+            label = button["slot"]["value"]["default"]
+            labels.append(label)
+            if "is-active" in (button.get("attrs") or {}).get("class", []):
+                active.append(label)
+        self.assertEqual(labels, ["用户", "角色"])
+        self.assertEqual(active, ["用户"])
 
     def test_other_users_get_a_read_only_page(self) -> None:
         _, _, page = self._draw("bob")
@@ -374,6 +392,7 @@ class TestAdminPage(unittest.TestCase):
         run_sync(rbac_state.source(app.hooks))
         device = FakeDevice(path=PAGE, app=app)
         device.data["user"] = "alice"
+        device.data["rbac_tab"] = "roles"
 
         async def draw() -> None:
             # The page handler runs off the loop and asks the blocking bridge; the bridge needs

@@ -93,11 +93,31 @@ def main() -> int:
             store.assign_group_role("team", "dev")
 
             with open_page(app=app, path=PAGE, settle=0.8) as (cdp, _base):
+                users_drawn = wait_for(lambda: "研发" in (cdp.eval("document.body.innerText") or ""))
+                text = cdp.eval("document.body.innerText") or ""
+                active = cdp.eval(
+                    "(() => { const el = document.querySelector('#rbac-tabs .rx-rbac-tab.is-active');"
+                    " return el ? (el.innerText || '').trim() : null; })()"
+                )
+                checks.append(
+                    (
+                        "the users tab is first and is the default tab",
+                        bool(users_drawn)
+                        and active == "用户"
+                        and "用户" in text
+                        and "角色" in text
+                        and "开发角色" not in text
+                        and "技能权限（RBAC）" not in text
+                        and "重载" not in text,
+                        str({"active": active, "text": text[:100]}),
+                    )
+                )
+                click_text(cdp, "#rbac-tabs", "角色")
                 drawn = wait_for(lambda: "开发角色" in (cdp.eval("document.body.innerText") or ""))
                 text = cdp.eval("document.body.innerText") or ""
                 checks.append(
                     (
-                        "the /skill-rbac page draws the role list with two tabs and no big title",
+                        "the role tab draws the role list with two tabs and no big title",
                         bool(drawn)
                         and "角色" in text
                         and "用户" in text
