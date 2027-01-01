@@ -77,7 +77,13 @@ a shaped loom box. The composer also has three constraints that are not ordinary
    is absolute above the box; `.rx-composer-shell` is pointer-transparent and the field box keeps
    `pointer-events: auto`; the existing `#messages` bottom padding and floating-overlay geometry are
    unchanged. `.rx-composer-layout`, `.rx-composer-content` and the inner `.input-box` are
-   `position: static` so the picker's containing block is the loom.
+   `position: static` so the picker's containing block is the loom. When the stack switches to a
+   column (under 24rem or `data-multiline="true"`), the content row also switches to a column and
+   prefix/upload contributions move above the input field (`order: -1`). The composer textarea
+   (including a bare textarea without `input.children`) carries the same reset (no border/padding,
+   `field-sizing: content`, inherited `--line-height`) so multiline detection works and the visible
+   box stays the loom. The radius follows `--input-round` once fluxen's unlayered `component.css`
+   tail is wrapped back in `@layer components` (fluxen ADR 0119).
 
 ## Why not
 

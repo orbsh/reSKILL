@@ -317,11 +317,58 @@
         border: 0;
     }
 
-    #composer-row .rx-composer-content > textarea,
-    #composer-row .rx-composer-content .input-box > textarea.input-inner {
+    #composer-row .rx-composer-content textarea {
         flex: 1 1 auto;
         width: 0;
         min-width: 0;
+        padding: 0;
+        border: 0;
+        outline: none;
+        background-color: transparent;
+        box-shadow: none;
+        font: inherit;
+        line-height: var(--line-height);
+        field-sizing: content;
+        resize: none;
+    }
+
+    /* When the stack switches to a column (narrow field box under the 24rem breakpoint or a
+       wrapped multiline textarea), the prefix/upload area moves above the input field instead of
+       staying to its left. */
+    @container input-box (max-width: 24rem) {
+        #composer-row .rx-composer-content {
+            flex-direction: column;
+            align-items: stretch;
+        }
+
+        #composer-row .rx-composer-content .rough-host > textarea,
+        #composer-row .rx-composer-content .input-box {
+            flex: 0 0 auto;
+            width: auto;
+            align-self: stretch;
+        }
+
+        #composer-row .rx-composer-upload-loom {
+            align-self: flex-start;
+            order: -1;
+        }
+    }
+
+    #composer-row .rx-composer-layout:has(textarea[data-multiline="true"]) .rx-composer-content {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    #composer-row .rx-composer-layout:has(textarea[data-multiline="true"]) .rx-composer-content .rough-host > textarea,
+    #composer-row .rx-composer-layout:has(textarea[data-multiline="true"]) .rx-composer-content .input-box {
+        flex: 0 0 auto;
+        width: auto;
+        align-self: stretch;
+    }
+
+    #composer-row .rx-composer-layout:has(textarea[data-multiline="true"]) .rx-composer-upload-loom {
+        align-self: flex-start;
+        order: -1;
     }
 
     /* The upload button is a fluxen `upload` field inside a nested change loom: only the choose

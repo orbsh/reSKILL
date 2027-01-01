@@ -174,6 +174,52 @@ def main() -> int:
                                 f"button={button} area={area} send={send}",
                             )
                         )
+                        narrow = cdp.eval(
+                            "(() => { const row = document.querySelector('#composer-row');"
+                            " const b = row && row.querySelector('.rx-composer-upload .upload-choose');"
+                            " const t = row && row.querySelector('textarea');"
+                            " if (!row || !b || !t) return null;"
+                            " row.style.width = '300px'; row.style.maxWidth = '300px';"
+                            " const br = b.getBoundingClientRect(), tr = t.getBoundingClientRect();"
+                            " const above = br.bottom <= tr.top + 1;"
+                            " row.style.width = ''; row.style.maxWidth = '';"
+                            " return {above}; })()"
+                        ) or {}
+                        checks.append(
+                            (
+                                "the upload button moves above the textarea when the stack narrows",
+                                narrow.get("above") is True,
+                                str(narrow),
+                            )
+                        )
+                        cdp.eval(
+                            "(() => { const t = document.querySelector('#composer-row textarea');"
+                            " t.value = '很长的输入内容'.repeat(24);"
+                            " t.dispatchEvent(new Event('input', {bubbles: true})); })()"
+                        )
+                        time.sleep(0.2)
+                        wrapped = cdp.eval(
+                            "(() => { const row = document.querySelector('#composer-row');"
+                            " const b = row && row.querySelector('.rx-composer-upload .upload-choose');"
+                            " const t = row && row.querySelector('textarea');"
+                            " const l = row && row.querySelector('.rx-composer-layout');"
+                            " if (!row || !b || !t || !l) return null;"
+                            " const br = b.getBoundingClientRect(), tr = t.getBoundingClientRect();"
+                            " const out = {above: br.bottom <= tr.top + 1,"
+                            " multi: t.getAttribute('data-multiline'),"
+                            " dir: getComputedStyle(l).flexDirection};"
+                            " t.value = ''; t.dispatchEvent(new Event('input', {bubbles: true}));"
+                            " return out; })()"
+                        ) or {}
+                        checks.append(
+                            (
+                                "a wrapped multiline stack also moves the upload area above the field",
+                                wrapped.get("above") is True
+                                and wrapped.get("multi") == "true"
+                                and wrapped.get("dir") == "column",
+                                str(wrapped),
+                            )
+                        )
                         checks.append(
                             (
                                 "the input accepts the configured formats",

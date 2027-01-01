@@ -721,11 +721,15 @@ def main() -> int:
                     "(() => { const f = document.querySelector('#composer-row .rx-composer-field');"
                     " const l = f && f.querySelector(':scope > .rx-composer-layout');"
                     " const a = l && l.querySelector(':scope > .stack-actions');"
-                    " if (!f || !l || !a) return null;"
+                    " const main = document.getElementById('main');"
+                    " if (!f || !l || !a || !main) return null;"
                     " const fs = getComputedStyle(f), ls = getComputedStyle(l);"
+                    " main.style.setProperty('--input-round', '27px');"
+                    " const tokenRadius = getComputedStyle(f).borderTopLeftRadius;"
+                    " main.style.removeProperty('--input-round');"
                     " return {loom: f.classList.contains('loom'), boxed: f.classList.contains('boxed'),"
                     " stack: l.classList.contains('stack'), dir: ls.flexDirection,"
-                    " border: fs.borderTopWidth, actions: !!a}; })()"
+                    " border: fs.borderTopWidth, actions: !!a, tokenRadius}; })()"
                 ) or {}
                 checks.append(
                     (
@@ -737,6 +741,13 @@ def main() -> int:
                         and shape.get("border") == "1px"
                         and shape.get("actions") is True,
                         str(shape),
+                    )
+                )
+                checks.append(
+                    (
+                        "the composer box radius follows the configured round token",
+                        shape.get("tokenRadius") == "27px",
+                        str({"tokenRadius": shape.get("tokenRadius")}),
                     )
                 )
                 narrow = cdp.eval(

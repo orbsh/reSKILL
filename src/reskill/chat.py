@@ -54,7 +54,7 @@ __all__ = [
     "state",
 ]
 
-TEXT_VALUE = "/source/default"
+TEXT_VALUE = "/slot/value/default"  # node slot map path: slot.value.default (ADR 0117)
 MAX_CHARS = 4096
 WINDOW = 12
 

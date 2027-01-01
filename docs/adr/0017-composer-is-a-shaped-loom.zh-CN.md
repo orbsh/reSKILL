@@ -41,7 +41,7 @@ fluxen ADR 0115 把 `loom` 做成有形的容器（`box`、统一内边距、sta
 
 4. **状态标记由透明外壳 frame 承载。** 有形的 loom 没有 `head`，所以用 `frame.rx-composer-shell` 只包住 loom，带 `head=frame(id="composer-status", ...)` 和 `head_pos: {h: left, v: top}`。外壳没有内边距和间距，顶边等于 loom 顶边；标记仍跨在字段盒边缘，绝对定位的候选行避开它。不需要改 fluxen wire 或 head。
 
-5. **CSS 归属移到 loom。** `#composer-row .loom.rx-composer-field` 画盒；`.rx-composer-content` 及其内部 `.input-box` 是透明横排 flex 行；`.rx-suggest-picker` 绝对定位在盒上方；`.rx-composer-shell` 指针透明，字段盒保持 `pointer-events: auto`；原有 `#messages` 底部内边距和悬浮布局几何不变。`.rx-composer-layout`、`.rx-composer-content` 和内部 `.input-box` 设为 `position: static`，让 picker 的包含块是 loom。
+5. **CSS 归属移到 loom。** `#composer-row .loom.rx-composer-field` 画盒；`.rx-composer-content` 及其内部 `.input-box` 是透明横排 flex 行；`.rx-suggest-picker` 绝对定位在盒上方；`.rx-composer-shell` 指针透明，字段盒保持 `pointer-events: auto`；原有 `#messages` 底部内边距和悬浮布局几何不变。`.rx-composer-layout`、`.rx-composer-content` 和内部 `.input-box` 设为 `position: static`，让 picker 的包含块是 loom。stack 切到列方向（低于 24rem 或 `data-multiline="true"`）时，内容行也切为列，前缀/上传贡献移到输入字段上方（`order: -1`）。composer 的 textarea（包括没有 `input.children` 的裸 textarea）带同样的重置（无边框/内边距、`field-sizing: content`、继承 `--line-height`），多行检测才能工作且可见盒仍是 loom。fluxen 把未入层的 `component.css` 拖尾收回 `@layer components` 后，圆角跟随 `--input-round`（fluxen ADR 0119）。
 
 ## 为什么不
 
