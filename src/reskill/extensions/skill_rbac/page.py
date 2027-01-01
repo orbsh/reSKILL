@@ -642,7 +642,6 @@ def _roles_tab(ctx: Context) -> list[Accrete]:
                     *tree_rows,
                     tree=True,
                     check=CHECK_POINTER,
-                    guides=True,
                     indent="0.7rem",
                     classes=["rx-skill-rbac-tree"],
                     id=f"rbac-role-tree-{role.id}",
@@ -809,7 +808,6 @@ def _users_tab(ctx: Context) -> list[Accrete]:
         h.tiles(
             *entries,
             tree=True,
-            guides=True,
             indent="1.1rem",
             classes=["rx-rbac-org-tree"],
             id="rbac-org-tree",

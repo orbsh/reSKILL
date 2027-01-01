@@ -70,6 +70,10 @@ def main() -> int:
             (skills / "frontend" / "react" / "SKILL.md").write_text(
                 "---\ndescription: React hooks\n---\n# react\n", encoding="utf-8"
             )
+            (skills / "frontend" / "vue").mkdir(parents=True)
+            (skills / "frontend" / "vue" / "SKILL.md").write_text(
+                "---\ndescription: Vue components\n---\n# vue\n", encoding="utf-8"
+            )
             repo = str((Path(where) / ".reskill" / "rbac.sqlite3").resolve())
             core_settings.auth.mode = "dev"
             settings = core_settings.model_copy(deep=True)
@@ -233,10 +237,38 @@ def main() -> int:
                 ) or []
                 checks.append(
                     (
-                        "the grant tree uses provider directory rows (skills / frontend / react)",
-                        [row.get("path") for row in hierarchy] == ["skills", "skills/frontend", "skills/frontend/react"]
-                        and [row.get("level") for row in hierarchy] == ["1", "2", "3"],
+                        "the grant tree uses provider directory rows (skills / frontend / react, vue)",
+                        [row.get("path") for row in hierarchy]
+                        == [
+                            "skills",
+                            "skills/frontend",
+                            "skills/frontend/react",
+                            "skills/frontend/vue",
+                        ]
+                        and [row.get("level") for row in hierarchy] == ["1", "2", "3", "3"],
                         str(hierarchy),
+                    )
+                )
+                tree_look = cdp.eval(
+                    "(() => { const tree = document.querySelector('#rbac-role-tree-qa');"
+                    " const indent = tree.querySelector('.tree-indent');"
+                    " const twisty = tree.querySelector('button.tree-twisty');"
+                    " const mark = twisty && twisty.querySelector('svg.tree-twisty-mark');"
+                    " return {guides: tree.querySelectorAll('.tree-indent.tree-guides').length,"
+                    " indentBg: indent ? getComputedStyle(indent).backgroundImage : null,"
+                    " twistySvg: !!mark, twistyText: twisty ? (twisty.innerText || '').trim() : null,"
+                    " expanded: twisty ? twisty.getAttribute('aria-expanded') : null,"
+                    " fill: mark ? getComputedStyle(mark).fill : null}; })()"
+                ) or {}
+                checks.append(
+                    (
+                        "the tree drops guide lines and uses the rounded grey triangle twisty",
+                        tree_look.get("guides") == 0
+                        and tree_look.get("indentBg") == "none"
+                        and bool(tree_look.get("twistySvg"))
+                        and tree_look.get("twistyText") == ""
+                        and tree_look.get("expanded") == "true",
+                        str(tree_look),
                     )
                 )
                 cdp.eval(
@@ -246,11 +278,24 @@ def main() -> int:
                 checked_saved = wait_for(
                     lambda: "frontend/react" in set(store.snapshot().roles["qa"].allow)
                 )
+                partial = cdp.eval(
+                    "(() => { const box = document.querySelector('#rbac-role-tree-qa .tree-row[data-tree-path=\"skills/frontend\"] input.tree-check');"
+                    " if (!box) return null; const s = getComputedStyle(box, '::before');"
+                    " return {indeterminate: box.indeterminate, checked: box.checked,"
+                    " w: s.width, h: s.height, clip: s.clipPath}; })()"
+                ) or {}
+                dash = (
+                    partial.get("indeterminate") is True
+                    and partial.get("checked") is False
+                    and partial.get("clip") == "none"
+                    and float((partial.get("w") or "0px").replace("px", ""))
+                    > float((partial.get("h") or "0px").replace("px", "")) * 2
+                )
                 checks.append(
                     (
-                        "checking a grant tree leaf saves immediately (dest.check lands)",
-                        bool(checked_saved),
-                        str(sorted(store.snapshot().roles["qa"].allow)),
+                        "checking a grant tree leaf saves immediately and leaves a dash on the partial parent",
+                        bool(checked_saved) and bool(dash),
+                        str({"saved": sorted(store.snapshot().roles["qa"].allow), "parent": partial}),
                     )
                 )
 
