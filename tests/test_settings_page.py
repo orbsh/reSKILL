@@ -31,9 +31,11 @@ class TheFieldKinds(unittest.TestCase):
         self.assertEqual(node["tag"], "accent")
 
     def test_a_keyword_is_a_folded_picker(self):
-        node = self.control("border-style", "keyword", "solid")
+        node = self.control("border-style", "keyword", "")
         self.assertEqual(node["type"], "picker")
         self.assertTrue(node["attrs"]["expand"])
+        self.assertEqual(node["slot"]["value"]["default"], "")
+        self.assertEqual(node["slot"]["placeholder"]["default"], "solid")
 
     def test_a_font_is_a_text_field(self):
         node = self.control("font-family", "font", "system-ui")

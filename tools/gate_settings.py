@@ -124,6 +124,88 @@ def main() -> int:
                     )
                 )
 
+                keyword = cdp.eval(
+                    "(() => { const root = document.querySelector('#setting-border-style .picker');"
+                    " if (!root) return null; const trigger = root.querySelector('.picker-trigger');"
+                    " const mark = root.querySelector('.picker-state-mark');"
+                    " return {state: root.getAttribute('data-state'), picker: root.hasAttribute('data-picker'),"
+                    " trigger: (trigger ? trigger.innerText : '').trim(),"
+                    " cls: trigger ? trigger.className : '',"
+                    " ghost: !!root.querySelector('.picker-ghost'),"
+                    " mark: mark ? getComputedStyle(mark).display : null,"
+                    " native: !!root.querySelector('select')}; })()"
+                ) or {}
+                checks.append(
+                    (
+                        "the folded keyword picker shows its default as a muted ghost picker",
+                        keyword.get("state") == "unset"
+                        and keyword.get("picker") is True
+                        and keyword.get("trigger", "").startswith("solid")
+                        and "is-unset" in keyword.get("cls", "")
+                        and keyword.get("ghost") is True
+                        and keyword.get("mark") == "none"
+                        and keyword.get("native") is False,
+                        str(keyword),
+                    )
+                )
+                cdp.click_js("document.querySelector('#setting-border-style .picker-trigger')")
+                keyword_menu = wait_for(
+                    lambda: bool(cdp.eval("document.querySelectorAll('#setting-border-style .picker-row').length"))
+                )
+                keyword_rows = cdp.eval(
+                    "(() => { const rows = [...document.querySelectorAll('#setting-border-style .picker-row')];"
+                    " return {count: rows.length, tags: rows.map(r => r.tagName), menu: !!document.querySelector('#setting-border-style .picker-menu')}; })()"
+                ) or {}
+                checks.append(
+                    (
+                        "the keyword menu is the current flat picker-row menu",
+                        bool(keyword_menu) and keyword_rows.get("count") == len(settings_page.KEYWORDS)
+                        and all(tag == "DIV" for tag in keyword_rows.get("tags", []))
+                        and keyword_rows.get("menu") is True,
+                        str(keyword_rows),
+                    )
+                )
+                cdp.eval(
+                    "(() => { const row = [...document.querySelectorAll('#setting-border-style .picker-row')]"
+                    ".find(r => (r.innerText || '').trim() === 'dashed'); if (row) row.click(); })()"
+                )
+                keyword_custom = wait_for(
+                    lambda: cdp.eval(
+                        "document.querySelector('#setting-border-style .picker')?.getAttribute('data-state') === 'custom'"
+                    )
+                )
+                keyword_mark = cdp.eval(
+                    "(() => { const mark = document.querySelector('#setting-border-style .picker-state-mark');"
+                    " return mark ? getComputedStyle(mark).display : null; })()"
+                )
+                checks.append(
+                    (
+                        "choosing a keyword shows the custom state and dot",
+                        bool(keyword_custom) and keyword_mark not in (None, "none", ""),
+                        f"custom={keyword_custom} mark={keyword_mark}",
+                    )
+                )
+                cdp.click_js("document.querySelector('#setting-border-style .picker-trigger')")
+                wait_for(
+                    lambda: bool(cdp.eval("document.querySelectorAll('#setting-border-style .picker-row').length"))
+                )
+                cdp.eval(
+                    "(() => { const row = [...document.querySelectorAll('#setting-border-style .picker-row')]"
+                    ".find(r => (r.innerText || '').trim() === 'solid'); if (row) row.click(); })()"
+                )
+                keyword_default = wait_for(
+                    lambda: cdp.eval(
+                        "document.querySelector('#setting-border-style .picker')?.getAttribute('data-state') === 'default'"
+                    )
+                )
+                checks.append(
+                    (
+                        "choosing the default keyword shows the explicit default state",
+                        bool(keyword_default),
+                        f"default={keyword_default}",
+                    )
+                )
+
                 # A colour is a `picker` kind (ADR 0052): a face, and behind it three numbers. Clicking is
                 # how a person opens it; a real mouse event, not a synthetic `.click()` on the node.
                 # The row is addressed by its token: the first colour is `primary`, while the check below
@@ -243,8 +325,9 @@ def main() -> int:
                     (
                         "the uplink merged it and the store hit the disk",
                         bool(written) and stored.get("accent") == TRIPLE
-                        and stored.get("border-color") == "0.93 0 0",
-                        f"accent={stored.get('accent')!r} border-color={stored.get('border-color')!r} file={STORE.name}",
+                        and stored.get("border-color") == "0.93 0 0"
+                        and stored.get("border-style") == "solid",
+                        f"accent={stored.get('accent')!r} border-color={stored.get('border-color')!r} border-style={stored.get('border-style')!r} file={STORE.name}",
                     )
                 )
 

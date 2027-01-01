@@ -542,7 +542,11 @@ def field(name: str, kind: str, value: Any) -> Accrete:
             role="cfg",
             expand=True,
             id=f"cfg-{name}",
-            slot={'options': {'name': WORDS_SLOT}},
+            slot={
+                'value': {'default': value},
+                'options': {'name': WORDS_SLOT},
+                'placeholder': {'default': CORE.get(name, "")},
+            },
         )
     elif kind in ("font", "easing"):
         # A font stack and an easing are each one value, not a vocabulary: a text field, validated once on
@@ -648,7 +652,11 @@ def page(ctx: Context, match) -> Accrete:
                         role="cfg",
                         expand=True,
                         id="cfg-paper",
-                        slot={'options': {'name': PAPER_SLOT}},
+                        slot={
+                            'value': {'default': now.get("paper", "")},
+                            'options': {'name': PAPER_SLOT},
+                            'placeholder': {'default': DEFAULTS.get("paper", "")},
+                        },
                     ),
                     h.frame(variant="swatch", classes=["rx-swatch-paper"], id="here-paper"),
                     grid={"grid-template-columns": "1fr 3fr 26px", "gap": "8px", "align-items": "center"},
