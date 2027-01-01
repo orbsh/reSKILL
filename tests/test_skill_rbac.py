@@ -309,15 +309,19 @@ class TestAdminPage(unittest.TestCase):
         run_sync(app.dests.dispatch(device, {"dest": remove_name, "data": {"index": 0}}))
         self.assertNotIn("dev", source._group_roles.get("team", set()))
 
-        # The root row's add menu offers the remaining roles and clicking one assigns it.
-        option = self._node(page, "rbac-group-add-option-1-0")
-        self.assertIsNotNone(option)
-        option_button = next(
-            child for child in option["children"] if child.get("type") == "button"
-        )
-        self.assertIn("rx-menu-item", option_button["attrs"]["class"])
-        add_name = option["dest"]["value"]["name"]
-        run_sync(app.dests.dispatch(device, {"dest": add_name, "data": {}}))
+        # The root row's + chooser is a folded picker with the remaining roles as default rows.
+        picker = self._node(page, "rbac-group-add-1")
+        self.assertIsNotNone(picker)
+        self.assertEqual(picker["type"], "picker")
+        self.assertTrue(picker["attrs"]["expand"])
+        self.assertEqual(picker["tag"], "role")
+        self.assertIn("rx-rbac-role-picker", picker["attrs"]["class"])
+        options = {child["slot"]["value"]["default"]: child["id"] for child in picker["children"]}
+        self.assertIn("dev", options)
+        add_loom = self._node(page, "rbac-group-add-loom-1")
+        self.assertIsNotNone(add_loom)
+        add_name = add_loom["dest"]["value"]["name"]
+        run_sync(app.dests.dispatch(device, {"dest": add_name, "data": {"role": options["dev"]}}))
         self.assertIn("dev", source._group_roles.get("root", set()))
 
     def _tree_entries(self, tree: dict[str, Any]) -> list[dict[str, Any]]:

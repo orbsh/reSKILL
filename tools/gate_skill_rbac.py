@@ -273,22 +273,23 @@ def main() -> int:
                 cdp.eval(
                     "(() => { const rows = [...document.querySelectorAll('#rbac-org-tree .tree-row')];"
                     " const root = rows.find(r => (r.innerText || '').includes('总部'));"
-                    " const plus = root && root.querySelector('.rx-rbac-plus'); if (plus) plus.click(); })()"
+                    " const plus = root && root.querySelector('.rx-rbac-role-picker .picker-trigger');"
+                    " if (plus) plus.click(); })()"
                 )
                 menu_open = wait_for(
                     lambda: cdp.eval(
-                        "!!document.querySelector('#rbac-org-tree .rx-rbac-role-menu')"
+                        "!!document.querySelector('#rbac-org-tree .picker-menu .picker-row')"
                     )
                 )
                 menu_style = cdp.eval(
-                    "(() => { const opt = [...document.querySelectorAll('#rbac-org-tree .rx-rbac-role-option')]"
+                    "(() => { const opt = [...document.querySelectorAll('#rbac-org-tree .picker-row')]"
                     ".find(b => (b.innerText || '').trim() === 'dev'); if (!opt) return null;"
                     " const s = getComputedStyle(opt);"
-                    " return {border: s.borderTopWidth, shadow: s.boxShadow, bg: s.backgroundColor,"
-                    " radius: s.borderTopLeftRadius, item: opt.classList.contains('rx-menu-item')}; })()"
+                    " return {tag: opt.tagName, border: s.borderTopWidth, shadow: s.boxShadow,"
+                    " bg: s.backgroundColor, radius: s.borderTopLeftRadius}; })()"
                 ) or {}
                 flat = (
-                    menu_style.get("item")
+                    menu_style.get("tag") == "DIV"
                     and menu_style.get("border") == "0px"
                     and menu_style.get("shadow") == "none"
                     and menu_style.get("bg") in ("rgba(0, 0, 0, 0)", "transparent")
@@ -296,13 +297,13 @@ def main() -> int:
                 )
                 checks.append(
                     (
-                        "the role chooser menu is flat with hover/selected styling hooks",
+                        "the role chooser is a picker whose rows are flat DIV rows",
                         bool(flat),
                         str(menu_style),
                     )
                 )
                 picked = cdp.eval(
-                    "(() => { const opt = [...document.querySelectorAll('#rbac-org-tree .rx-rbac-role-option')]"
+                    "(() => { const opt = [...document.querySelectorAll('#rbac-org-tree .picker-row')]"
                     ".find(b => (b.innerText || '').trim() === 'dev'); if (!opt) return false; opt.click(); return true; })()"
                 )
                 added = wait_for(

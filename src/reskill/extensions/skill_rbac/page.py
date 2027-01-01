@@ -723,8 +723,17 @@ def _users_tab(ctx: Context) -> list[Accrete]:
             _note(ctx, f"已为组织 {gid} 撤销角色 {role_label(role_id)}")
             ctx.go(PAGE)
 
-        async def add_role(role_id: str, gid: str = group.id) -> None:
+        role_keys = {
+            f"rbac-group-{token}-role-{role.id}": role for role in available
+        }
+
+        async def add_role(value: Any, gid: str = group.id) -> None:
             if not _guard(ctx):
+                return
+            key = value.get("role") if isinstance(value, dict) else value
+            picked = role_keys.get(str(key))
+            role_id = picked.id if picked is not None else key
+            if not isinstance(role_id, str) or not role_id:
                 return
             found = await _ready_source(ctx)
             if found is None:
@@ -743,33 +752,30 @@ def _users_tab(ctx: Context) -> list[Accrete]:
             h.chips(role_label(rid), role="removable", classes=["rx-rbac-role-chip"])
             for rid in assigned_ids
         ]
-        role_buttons: list[Accrete] = []
-        for index, role in enumerate(available):
-            role_buttons.append(
-                h.loom(
-                    h.button(
-                        role_label(role.id),
-                        classes=["rx-menu-item", "rx-rbac-role-option"],
-                    ),
-                    submit=["button"],
-                    id=f"rbac-group-add-option-{token}-{index}",
-                    dest={'value': lambda _value, rid=role.id: add_role(rid)},
-                )
+        picker = (
+            h.loom(
+                h.picker(
+                    tag="role",
+                    expand=True,
+                    children=[
+                        h.text(role_label(role.id), id=key)
+                        for key, role in role_keys.items()
+                    ],
+                    classes=["rx-rbac-role-picker"],
+                    id=f"rbac-group-add-{token}",
+                ),
+                submit=["change"],
+                id=f"rbac-group-add-loom-{token}",
+                dest={'value': lambda value, gid=group.id: add_role(value, gid)},
             )
-        if role_buttons:
-            menu_body: Accrete = h.frame(*role_buttons, classes=["rx-menu", "rx-rbac-role-menu"])
-        else:
-            menu_body = h.text("没有可添加的角色", variant="muted", classes=["text-sm"])
-        menu = _popover(
-            _plus_trigger(f"rbac-group-add-plus-{token}"),
-            menu_body,
-            id=f"rbac-group-add-{token}",
+            if available
+            else None
         )
         shape = {
             "type": "loom",
             "id": f"rbac-group-roles-{token}",
             "attrs": {"class": ["chips", "round", "rx-rbac-role-loom"]},
-            "children": [*chips, menu],
+            "children": [*chips, *([picker] if picker is not None else [])],
             "dest": {"remove": {"__landing__": remove_role, "__auth__": False}},
         }
         entries.append(
