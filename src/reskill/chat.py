@@ -876,47 +876,50 @@ def _composer_form(ctx: Context, chat: Chat) -> Accrete:
         extras = _chat_contributions(ctx, "composer", chat)
     if app is not None and chat_ui_contributions(app, "composer_prefix"):
         prefix = _chat_contributions(ctx, "composer_prefix", chat)
-    # The field box's internal prefix (left of the editable hole) holds extension controls such as
-    # the image upload button; wrapping the hole with them keeps the `.stack` trait's row intact.
-    content = h.frame(*prefix, h.input(), classes=["rx-composer-content"]) if prefix else h.input()
-    return h.frame(
+    # Composer as a shaped loom (reSKILL ADR 0017): the send loom owns the visible box, and its
+    # direct `.stack` child owns the responsive row/column layout (fluxen ADR 0101 + 0119). The
+    # field is a plain direct field again; prefix contributions sit left of it inside the content
+    # row, and the candidate picker contributions stay in the input's `children` template so
+    # fluxen ADR 0107 autocomplete keeps its input association (product CSS positions the picker
+    # above the loom box). The status marker rides a transparent shell frame because a shaped loom
+    # has no `head` attribute; the shell's top edge equals the loom's top edge.
+    content = h.frame(
+        *prefix,
+        h.input(
+            tag="text",
+            id="composer",
+            multiline=True,
+            children=[*extras] if extras else None,
+            slot={'placeholder': "回答逐块流出，可停止；模型失败显示为一条消息。"},
+        ),
+        classes=["rx-composer-content"],
+    )
+    layout = h.frame(
+        content,
+        h.frame(
+            h.button("发送"),
+            classes=["stack-actions", "gap-md"],
+        ),
+        classes=["stack", "gap-md", "rx-composer-layout"],
+    )
+    shell = h.frame(
         h.loom(
-            h.input(
-                tag="text",
-                id="composer",
-                multiline=True,
-                children=[
-                    # `stack` is fluxen's responsive input-template trait (ADR 0101): one row
-                    # with the textarea and the `stack-actions` group wide enough, content above
-                    # and the button group below under the box's 24rem breakpoint. Extension
-                    # contributions (the candidate picker, fluxen ADR 0107) sit before the field
-                    # box, above it; product CSS draws the `.rx-composer-field` frame as the visible
-                    # box so the suggestions stay outside it, and `composer_prefix` nodes sit
-                    # inside the box left of the hole (the box's internal prefix).
-                    *extras,
-                    h.frame(
-                        content,
-                        h.frame(
-                            h.button("发送"),
-                            classes=["stack-actions", "gap-md"],
-                        ),
-                        classes=["stack", "gap-md", "rx-composer-field"],
-                        head=h.frame(
-                            id="composer-status",
-                            slot={'value': ctx.slot(chat.status_slot)},
-                        ),
-                        head_pos={"h": "left", "v": "top"},
-                    ),
-                ],
-                slot={'placeholder': "回答逐块流出，可停止；模型失败显示为一条消息。"},
-            ),
+            layout,
+            box=True,
             submit=["enter", "button"],
             reset="clear",
             id="send",
+            classes=["rx-composer-field"],
             dest={'value': ctx.slot(chat.send_slot)},
         ),
-        id="composer-row",
+        classes=["rx-composer-shell"],
+        head=h.frame(
+            id="composer-status",
+            slot={'value': ctx.slot(chat.status_slot)},
+        ),
+        head_pos={"h": "left", "v": "top"},
     )
+    return h.frame(shell, id="composer-row")
 
 
 def composer(scope: Any, props: dict[str, Any]) -> Accrete:

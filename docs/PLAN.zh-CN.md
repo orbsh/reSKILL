@@ -368,3 +368,8 @@ assistant 消息面上的两个内置扩展；均已落地。
 ## 技能 RBAC 角色创建胶囊 — 2027-01-01
 
 - [x] 角色 tab 的 `+` 不再弹锚定 popover：点击后置 `rbac_creating_role` 并重绘页面，用单个内联胶囊（`rx-rbac-role-creator`，单行 loom，含同样两个紧凑字段、提交按钮和 `×` 取消 loom）替换 `+`；设置标志时 `+` 消失，创建成功后清标志恢复列表，校验失败保持胶囊打开，取消只清标志不创建角色。旧 popover 辅助和 CSS 已删；`tests/test_skill_rbac.py` 覆盖初始 `+`、内联胶囊形状与字段；`tools/gate_skill_rbac.py` 16/16 覆盖点击后胶囊替换 `+`、创建、取消以及既有编辑器/授权树/用户 tab 检查。
+
+## 输入框迁移到 shaped loom — 2027-01-01
+
+- [x] ADR 0017 中英（composer 是有形的 loom；ADR 0016 的输入框布局条款已更新）。`reskill/chat.py::_composer_form` 生成 `frame#composer-row > frame.rx-composer-shell (head=#composer-status, head_pos top-left) > loom#send (box=True, classes=["rx-composer-field"], submit enter/button, reset clear, dest send_slot) > frame.stack.rx-composer-layout > [frame.rx-composer-content(*composer_prefix, input tag=text multiline id=composer children=*composer 贡献), frame.stack-actions(发送)]`；`reskill.css` 把盒样式画在 `#composer-row .loom.rx-composer-field`，内部 `.input-box` 透明且 static，`.rx-suggest-picker` 绝对定位在盒上方 16px，保持外壳/指针/消息底部内边距几何。fluxen 侧：ADR 0119 + 提交 `880addb` 把 stack trait 扩展到 `.loom` 盒（无 wire 变更；vendored bundle 已更新）。
+- [x] 测试：`tests/test_chat.py` 钉住外壳 head、loom box 和 stack 布局；`tests/test_upload.py` 钉住 `.rx-composer-content` 里的前缀节点和无前缀内容行；全量 325 tests OK。浏览器 gate：`gate_extensions.py` 39/39（新增 shaped loom 形状、24rem 列切换和 `data-multiline` 堆叠）、`gate_upload.py` 13/13、`gate_chat_error` 5/5、`gate_cards` 6/6、`gate_live_model` 5/5、`gate_jobs` 33/33。`gate_thinking.py` 的「the thinking text lands」失败是父提交 `38169fb` 上已存在的基线失败，其余 19 项通过。

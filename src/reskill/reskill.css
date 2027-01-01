@@ -215,10 +215,6 @@
         --rx-composer-blur: blur(16px) saturate(1.15);
     }
 
-    #composer-row .input-box {
-        pointer-events: none;
-    }
-
     #composer-row .rx-suggest-picker {
         pointer-events: none;
     }
@@ -231,10 +227,16 @@
         pointer-events: auto;
     }
 
-    /* The LLM status marker is the field box's head; fluxen's `head_pos` attaches it to the
-       field frame's top-left edge, so suggestions above the box never move it. Keep the marker's
-       small inset and its own surface patch. */
-    #composer-row .rx-composer-field > .frame-head {
+    /* The LLM status marker is the shell frame's head; the shell wraps only the shaped loom, so
+       its top edge is the loom's top edge and the marker still straddles the field box. */
+    #composer-row .rx-composer-shell {
+        position: relative;
+        flex: 0 0 auto;
+        width: 100%;
+        pointer-events: none;
+    }
+
+    #composer-row .rx-composer-shell > .frame-head {
         margin-left: 12px;
     }
 
@@ -247,26 +249,12 @@
         white-space: nowrap;
     }
 
-    /* The composer text sits further from the box sides than fluxen's compact default. The
-       outer `.input-box` is only the template wrapper: suggestions (a direct child of the input
-       template) sit above the field, and `.rx-composer-field` is the visible field box; the
-       field box's internal prefix (left of the hole) is reserved for uploads/references. */
-    #composer-row .input-box {
-        flex-direction: column;
-        flex-wrap: nowrap;
-        align-items: stretch;
-        gap: 12px;
-        padding: 0;
-        border: 0;
-        background-color: transparent;
-        box-shadow: none;
-    }
-
-    #composer-row .input-box:focus-within {
-        border: 0;
-    }
-
-    #composer-row .input-box > .stack.rx-composer-field {
+    /* The send loom is the shaped box (reSKILL ADR 0017): `box` gives it an edge and padding
+       generically, and product CSS gives it the frosted surface, radius and shadow. The loom's
+       direct `.stack` layout frame carries the responsive row/column behaviour (fluxen ADR
+       0101/0119); the input field inside it is a plain direct field again. */
+    #composer-row .loom.rx-composer-field {
+        position: relative;
         flex: 0 0 auto;
         width: 100%;
         padding: 0.35em 0.75em;
@@ -281,21 +269,27 @@
         transition: box-shadow 0.15s ease-in-out 0s;
     }
 
-    #composer-row .input-box > .stack.rx-composer-field:hover {
+    #composer-row .loom.rx-composer-field:hover {
         box-shadow:
             0 4px 6px -1px var(--shadow-ink),
             0 2px 4px -2px var(--shadow-ink);
     }
 
-    #composer-row .input-box:focus-within > .stack.rx-composer-field {
+    #composer-row .loom.rx-composer-field:focus-within {
         border: var(--border-width) solid var(--disabled);
     }
 
-    /* The field box's internal prefix: a `composer_prefix` contribution (the file upload button)
-       and the editable hole share one row inside `.rx-composer-field`. Fluxen's `.stack` trait
-       styles only direct children, so the nested textarea restates the fill sizing it gave a
-       direct `.input-inner` (zero basis, grow to the remaining width, wrap at the box edge). */
-    #composer-row .rx-composer-field > .rx-composer-content {
+    /* Prefix contributions (the file upload button) and the input field share one row inside the
+       loom's stack layout. The input's `.input-box` (present only when composer contributions such
+       as the candidate picker give the field `children`) is a transparent wrapper around the
+       picker and textarea; the picker is positioned above the loom box by the rules below. */
+    #composer-row .rx-composer-layout,
+    #composer-row .rx-composer-content,
+    #composer-row .rx-composer-content .input-box {
+        position: static;
+    }
+
+    #composer-row .rx-composer-content {
         display: flex;
         flex: 1 1 auto;
         flex-direction: row;
@@ -305,7 +299,26 @@
         min-width: 0;
     }
 
-    #composer-row .rx-composer-content > textarea.input-inner {
+    #composer-row .rx-composer-content .input-box {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        align-items: flex-end;
+        gap: 0;
+        min-width: 0;
+        padding: 0;
+        border: 0;
+        background-color: transparent;
+        box-shadow: none;
+    }
+
+    #composer-row .rx-composer-content .input-box:focus-within {
+        border: 0;
+    }
+
+    #composer-row .rx-composer-content > textarea,
+    #composer-row .rx-composer-content .input-box > textarea.input-inner {
         flex: 1 1 auto;
         width: 0;
         min-width: 0;
@@ -400,9 +413,14 @@
         white-space: nowrap;
     }
 
-    #composer-row .input-box > .rx-suggest-picker {
-        flex: 0 0 auto;
-        width: 100%;
+    /* Candidate contributions stay inside the input template for autocomplete (ADR 0107) but
+       visually sit above the shape loom box, outside its border. */
+    #composer-row .rx-suggest-picker {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: calc(100% + 16px);
+        z-index: 1;
         margin: 0;
         padding: 0 2px;
     }

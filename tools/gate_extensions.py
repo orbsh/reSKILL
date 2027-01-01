@@ -714,6 +714,73 @@ def main() -> int:
                     )
                     checks.append(("Enter saves the renamed title", bool(saved), ""))
 
+                # The composer is a shaped loom (reSKILL ADR 0017): the send loom owns the visible
+                # box and a direct `.stack` frame gives it responsive row/column layout (fluxen ADR
+                # 0101/0119), including the multiline data-multiline stacking hook.
+                shape = cdp.eval(
+                    "(() => { const f = document.querySelector('#composer-row .rx-composer-field');"
+                    " const l = f && f.querySelector(':scope > .rx-composer-layout');"
+                    " const a = l && l.querySelector(':scope > .stack-actions');"
+                    " if (!f || !l || !a) return null;"
+                    " const fs = getComputedStyle(f), ls = getComputedStyle(l);"
+                    " return {loom: f.classList.contains('loom'), boxed: f.classList.contains('boxed'),"
+                    " stack: l.classList.contains('stack'), dir: ls.flexDirection,"
+                    " border: fs.borderTopWidth, actions: !!a}; })()"
+                ) or {}
+                checks.append(
+                    (
+                        "the composer field box is a shaped loom with a stack layout",
+                        shape.get("loom") is True
+                        and shape.get("boxed") is True
+                        and shape.get("stack") is True
+                        and shape.get("dir") == "row"
+                        and shape.get("border") == "1px"
+                        and shape.get("actions") is True,
+                        str(shape),
+                    )
+                )
+                narrow = cdp.eval(
+                    "(() => { const row = document.querySelector('#composer-row');"
+                    " const l = row && row.querySelector('.rx-composer-layout');"
+                    " const c = row && row.querySelector('.rx-composer-content');"
+                    " const a = row && row.querySelector('.stack-actions');"
+                    " if (!row || !l || !c || !a) return null;"
+                    " row.style.width = '300px'; row.style.maxWidth = '300px';"
+                    " const dir = getComputedStyle(l).flexDirection;"
+                    " const cr = c.getBoundingClientRect(), ar = a.getBoundingClientRect();"
+                    " row.style.width = ''; row.style.maxWidth = '';"
+                    " return {dir, contentAbove: cr.bottom <= ar.top + 1,"
+                    " contentWidth: Math.round(cr.width), fieldWidth: Math.round(row.getBoundingClientRect().width)}; })()"
+                ) or {}
+                checks.append(
+                    (
+                        "the composer stack switches to a column under the 24rem breakpoint",
+                        narrow.get("dir") == "column" and narrow.get("contentAbove") is True,
+                        str(narrow),
+                    )
+                )
+                cdp.eval(
+                    "(() => { const t = document.querySelector('#composer-row textarea');"
+                    " t.value = '很长的输入内容'.repeat(24);"
+                    " t.dispatchEvent(new Event('input', {bubbles: true})); })()"
+                )
+                time.sleep(0.15)
+                multiline = cdp.eval(
+                    "(() => { const l = document.querySelector('#composer-row .rx-composer-layout');"
+                    " const t = document.querySelector('#composer-row textarea');"
+                    " if (!l || !t) return null;"
+                    " const out = {multi: t.getAttribute('data-multiline'),"
+                    " dir: getComputedStyle(l).flexDirection};"
+                    " t.value = ''; t.dispatchEvent(new Event('input', {bubbles: true})); return out; })()"
+                ) or {}
+                checks.append(
+                    (
+                        "the composer stack stacks a wrapped multiline textarea",
+                        multiline.get("multi") == "true" and multiline.get("dir") == "column",
+                        str(multiline),
+                    )
+                )
+
                 errors = [e for e in console_errors(cdp) if NOISE not in e]
                 checks.append(("the console logged nothing of its own", not errors, f"errors={errors[:2]}"))
         finally:

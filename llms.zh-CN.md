@@ -243,8 +243,8 @@ def register(api) -> None:
 | `api.region(area, *, key=None)` | 同时声明 island 并认领布局区域（一个装饰器两件事） |
 | `api.chat_footer(fn)` | 往 assistant 消息 footer 右侧加节点；`fn(ctx, message_ref) -> nodes` |
 | `api.chat_tail(fn)` | 往 assistant 消息行下方加块；`fn(ctx, message_ref) -> nodes` |
-| `api.chat_composer(fn)` | 往输入框模板内加节点（候选 picker）；`fn(ctx, chat) -> nodes` |
-| `api.chat_composer_prefix(fn)` | 往输入框字段盒内、可编辑洞之前加节点（框内前缀，如文件附件按钮）；`fn(ctx, chat) -> nodes`；存在时前缀与洞共用 `rx-composer-content` 帧 |
+| `api.chat_composer(fn)` | 往输入框的 `children` 模板内加节点（候选 picker，画在有形 loom 盒上方）；`fn(ctx, chat) -> nodes` |
+| `api.chat_composer_prefix(fn)` | 往输入框有形 loom 的内容行内、输入字段左侧加节点（如文件附件按钮）；`fn(ctx, chat) -> nodes` |
 | `api.chat_composer_prompt(fn)` | 从输入框提交字段贡献额外用户提示文本；`fn(ctx, chat, data) -> str \| None`；由 `_prompt_text` 拼在输入文本之后 |
 | `api.chat_turn_done(fn)` | 观察一条已存 assistant 回复；`fn(ctx, chat, message_ref)`，可返回 awaitable 做后台工作 |
 | `api.shell(fn)` | 认领 reflux 的 shell 缝（排他；`layout` 是内置主人——别处不要认领） |

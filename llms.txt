@@ -243,8 +243,8 @@ def register(api) -> None:
 | `api.region(area, *, key=None)` | declare the island AND claim a layout area (both in one decorator) |
 | `api.chat_footer(fn)` | contribute nodes to the right of an assistant message footer; `fn(ctx, message_ref) -> nodes` |
 | `api.chat_tail(fn)` | contribute blocks below an assistant message row; `fn(ctx, message_ref) -> nodes` |
-| `api.chat_composer(fn)` | contribute nodes inside the composer input template (candidate picker); `fn(ctx, chat) -> nodes` |
-| `api.chat_composer_prefix(fn)` | contribute nodes inside the composer field box before the editable hole (the box's internal prefix, e.g. a file attach button); `fn(ctx, chat) -> nodes`; when present the prefix and the hole share the `rx-composer-content` frame |
+| `api.chat_composer(fn)` | contribute nodes inside the composer input's `children` template (the candidate picker, drawn above the shaped loom box); `fn(ctx, chat) -> nodes` |
+| `api.chat_composer_prefix(fn)` | contribute nodes inside the composer shaped loom's content row left of the input field (e.g. a file attach button); `fn(ctx, chat) -> nodes` |
 | `api.chat_composer_prompt(fn)` | contribute extra user prompt text from the composer's submitted fields; `fn(ctx, chat, data) -> str \| None`; appended after the typed text by `_prompt_text` |
 | `api.chat_turn_done(fn)` | observe a stored assistant reply; `fn(ctx, chat, message_ref)`, may return an awaitable for background work |
 | `api.shell(fn)` | claim reflux's shell seam (exclusive; `layout` is the built-in owner — do not claim it elsewhere) |

@@ -281,7 +281,7 @@ class TestComposerHooks(unittest.TestCase):
         ctx = app.context(device)
         return _dump(chat._composer_form(ctx, chat.state(ctx)))
 
-    def test_the_composer_form_places_prefix_nodes_inside_the_field_box(self) -> None:
+    def test_the_composer_form_places_prefix_nodes_inside_the_loom_content(self) -> None:
         app = fresh_app()
         register(app, "chat", auth=False)
         chat_ui.claim(app, area="composer_prefix", fn=lambda ctx, chat: [_text("PREFIX")])
@@ -291,18 +291,26 @@ class TestComposerHooks(unittest.TestCase):
         children = node["children"]
         self.assertEqual(children[0]["slot"]["value"]["default"], "PREFIX")
         self.assertEqual(children[1]["type"], "input")
-        self.assertNotIn("tag", children[1])
+        self.assertEqual(children[1]["tag"], "text")
         field = _find_class(dumped, "rx-composer-field")
-        self.assertIs(field["children"][0], node)
-        self.assertIn("stack-actions", json.dumps(field, ensure_ascii=False))
+        self.assertEqual(field["type"], "loom")
+        self.assertTrue(field["attrs"]["box"])
+        layout = _find_class(dumped, "rx-composer-layout")
+        self.assertIsNotNone(layout)
+        self.assertIn("stack", layout["attrs"]["class"])
+        self.assertIs(layout["children"][0], node)
+        self.assertIn("stack-actions", json.dumps(layout, ensure_ascii=False))
 
-    def test_without_a_prefix_contribution_the_field_row_keeps_its_shape(self) -> None:
+    def test_without_a_prefix_contribution_the_content_still_holds_the_field(self) -> None:
         app = fresh_app()
         register(app, "chat", auth=False)
         dumped = self._composer_dump(app)
-        self.assertIsNone(_find_class(dumped, "rx-composer-content"))
-        field = _find_class(dumped, "rx-composer-field")
-        self.assertEqual(field["children"][0]["type"], "input")
+        content = _find_class(dumped, "rx-composer-content")
+        self.assertIsNotNone(content)
+        self.assertEqual(len(content["children"]), 1)
+        self.assertEqual(content["children"][0]["type"], "input")
+        self.assertEqual(content["children"][0]["tag"], "text")
+        self.assertIsNone(_find_class(dumped, "rx-composer-upload"))
 
     def test_prompt_contributions_extend_the_text_and_failures_are_skipped(self) -> None:
         app = fresh_app()

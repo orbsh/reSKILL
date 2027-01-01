@@ -115,11 +115,20 @@ class TestChatPage(unittest.TestCase):
                         return found
             return None
 
+        shell = find_class(node, "rx-composer-shell")
+        assert shell is not None
+        self.assertEqual(shell["attrs"]["head_pos"], {"h": "left", "v": "top"})
+        self.assertEqual(shell.get("head", {}).get("id"), "composer-status")
+        self.assertNotIn("rx-corner-tl", shell.get("head", {}).get("attrs", {}).get("class", []))
         field = find_class(node, "rx-composer-field")
         assert field is not None
-        self.assertEqual(field["attrs"]["head_pos"], {"h": "left", "v": "top"})
-        self.assertEqual(field.get("head", {}).get("id"), "composer-status")
-        self.assertNotIn("rx-corner-tl", field.get("head", {}).get("attrs", {}).get("class", []))
+        self.assertEqual(field["type"], "loom")
+        self.assertTrue(field["attrs"]["box"])
+        layout = find_class(node, "rx-composer-layout")
+        assert layout is not None
+        self.assertEqual(layout["type"], "frame")
+        self.assertIn("stack", layout["attrs"]["class"])
+        self.assertIn("stack-actions", json.dumps(layout, ensure_ascii=False))
 
     def test_the_composer_hint_is_the_placeholder_not_a_line_below(self) -> None:
         hint = "回答逐块流出，可停止；模型失败显示为一条消息。"

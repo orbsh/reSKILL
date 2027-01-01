@@ -12,11 +12,10 @@ Areas:
   assistant message's footer (rank's like / comment area).
 - ``message_tail`` — ``fn(ctx, message) -> nodes``; blocks drawn under an assistant message row
   (inline next-step suggestions).
-- ``composer`` — ``fn(ctx, chat) -> nodes``; nodes placed in the composer input's layout template
-  before the field row (a candidate picker driven by ADR 0107 autocomplete).
-- ``composer_prefix`` — ``fn(ctx, chat) -> nodes``; nodes placed inside the composer field box,
-  before the editable hole (the box's internal prefix, e.g. an image upload button). When any
-  contribution exists the hole and the prefix share a ``rx-composer-content`` frame.
+- ``composer`` — ``fn(ctx, chat) -> nodes``; nodes placed in the composer input's ``children``
+  template for ADR 0107 autocomplete (the candidate picker, drawn above the shaped loom box).
+- ``composer_prefix`` — ``fn(ctx, chat) -> nodes``; nodes placed inside the composer shaped loom's
+  content row, left of the input field (e.g. an image upload button).
 - ``composer_prompt`` — ``fn(ctx, chat, data) -> str | None``; extra user prompt text built from
   the composer's submitted fields when the send frame arrives (an upload link appended to the
   typed text).
