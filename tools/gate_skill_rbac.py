@@ -227,6 +227,32 @@ def main() -> int:
                         str(editor),
                     )
                 )
+                hierarchy = cdp.eval(
+                    "(() => { const rows = [...document.querySelectorAll('#rbac-role-tree-qa .tree-row')];"
+                    " return rows.map(r => ({path: r.getAttribute('data-tree-path'), level: r.getAttribute('aria-level')})); })()"
+                ) or []
+                checks.append(
+                    (
+                        "the grant tree uses provider directory rows (skills / frontend / react)",
+                        [row.get("path") for row in hierarchy] == ["skills", "skills/frontend", "skills/frontend/react"]
+                        and [row.get("level") for row in hierarchy] == ["1", "2", "3"],
+                        str(hierarchy),
+                    )
+                )
+                cdp.eval(
+                    "(() => { const box = document.querySelector('#rbac-role-tree-qa .tree-row[data-tree-path=\"skills/frontend/react\"] input.tree-check');"
+                    " if (box) box.click(); })()"
+                )
+                checked_saved = wait_for(
+                    lambda: "frontend/react" in set(store.snapshot().roles["qa"].allow)
+                )
+                checks.append(
+                    (
+                        "checking a grant tree leaf saves immediately (dest.check lands)",
+                        bool(checked_saved),
+                        str(sorted(store.snapshot().roles["qa"].allow)),
+                    )
+                )
 
                 # Delete asks in the row, then removes the row.
                 click_text(cdp, "#rbac-role-qa", "删除")

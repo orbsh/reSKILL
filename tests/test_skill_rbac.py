@@ -438,6 +438,8 @@ class TestAdminPage(unittest.TestCase):
         self.assertEqual(tree["type"], "tiles")
         self.assertTrue(tree["attrs"]["tree"])
         self.assertEqual(tree["attrs"]["check"], "$.children.0.value")
+        self.assertIn("check", tree["dest"], "tree check gestures land on dest.check")
+        self.assertNotIn("value", tree["dest"])
         entries = {child["id"]: child for child in tree.get("children") or []}
         self.assertEqual(sorted(entries), ["backend", "frontend", "frontend/react", "frontend/vue"])
         checked = {
@@ -569,6 +571,35 @@ class TestCatalogAdminView(unittest.TestCase):
 
         groups = run_sync(call())
         return {spec.name for group in groups or [] for spec in group or []}
+
+    def test_the_provider_tree_rows_are_unwrapped_and_keep_directories(self) -> None:
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from reskill.extensions.skill_rbac import page as page_module
+
+        async def fetch():
+            return await self.app.hooks.dispatch("skill.tree", None)
+
+        results = run_sync(fetch())
+        self.assertEqual(len(results), 1)
+        self.assertIsInstance(results[0], list)
+        ctx = SimpleNamespace(
+            app=SimpleNamespace(
+                hooks=SimpleNamespace(
+                    dispatch_blocking=mock.Mock(return_value=results)
+                )
+            )
+        )
+        rows = page_module._catalog_tree(ctx)
+        self.assertEqual(
+            [row["id"] for row in rows],
+            ["skills", "skills/backend", "skills/frontend", "skills/frontend/react"],
+        )
+        self.assertEqual(
+            [row["skill"] for row in rows],
+            [None, "backend", None, "frontend/react"],
+        )
 
     def test_a_request_is_filtered_and_the_admin_view_is_the_raw_catalog(self) -> None:
         request = AgentContext(user_id="alice", session_id="s1")

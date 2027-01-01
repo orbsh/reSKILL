@@ -306,16 +306,20 @@ class SkillsTreeProvider:
             children.sort(key=lambda item: item.name)
 
         def make(directory: Path) -> SkillNode:
+            has_skill = directory in skill_dirs
             if directory == base:
                 label = root_label
-                name = root_label if root_has_skill else None
+                name = root_label if has_skill else None
             else:
                 rel = directory.relative_to(base)
                 label = directory.name
                 rel_name = "/".join(rel.parts)
-                name = f"{root_label}/{rel_name}" if root_has_skill else rel_name
+                name = (
+                    (f"{root_label}/{rel_name}" if root_has_skill else rel_name)
+                    if has_skill
+                    else None
+                )
 
-            has_skill = directory in skill_dirs
             description = ""
             loaded = None
             if has_skill:
@@ -422,7 +426,7 @@ class SkillsTreeProvider:
         rows: list[dict[str, Any]] = []
 
         def walk(node: SkillNode, path: str) -> None:
-            rows.append({"id": path, "label": node.label, "skill": node.name})
+            rows.append({"id": path, "label": node.label, "skill": node.name if node.has_skill else None})
             for child in node.children:
                 walk(child, f"{path}/{child.label}")
 

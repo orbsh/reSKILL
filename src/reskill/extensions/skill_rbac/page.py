@@ -200,13 +200,21 @@ def _catalog_names(ctx: Context) -> list[str]:
 
 
 def _catalog_tree(ctx: Context) -> list[dict[str, Any]]:
-    """Directory tree rows from the active provider, when it offers one."""
+    """Directory tree rows from the active provider, when it offers one.
+
+    `dispatch_blocking` returns one result per handler, so a single `skill.tree` handler yields
+    `[rows]`, not `rows`; unwrap list results before reading rows.
+    """
     try:
-        rows = ctx.app.hooks.dispatch_blocking("skill.tree", None)
+        results = ctx.app.hooks.dispatch_blocking("skill.tree", None)
     except Exception:  # noqa: BLE001 - no tree handler is the flat fallback
         return []
-    if not isinstance(rows, list):
-        return []
+    rows: list[Any] = []
+    for result in results or []:
+        if isinstance(result, list):
+            rows.extend(result)
+        elif isinstance(result, dict):
+            rows.append(result)
     out: list[dict[str, Any]] = []
     for row in rows:
         if not isinstance(row, dict):
@@ -638,7 +646,7 @@ def _roles_tab(ctx: Context) -> list[Accrete]:
                     indent="0.7rem",
                     classes=["rx-skill-rbac-tree"],
                     id=f"rbac-role-tree-{role.id}",
-                    dest={'value': on_check},
+                    dest={'check': on_check},
                 )
                 if tree_rows
                 else h.text("没有技能（没有启用的 skill provider）", variant="muted")
