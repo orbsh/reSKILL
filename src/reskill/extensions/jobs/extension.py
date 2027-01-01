@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import functools
 import json
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 from reflux.sdk import h
@@ -21,13 +21,15 @@ from reskill.ext.activity import ActivityItem
 
 from .page import PAGE, build_page, job_detail
 from .runner import JobRunner
-from .store import Job, SQLiteJobStore
+from .store import Job, SQLiteJobStore, build_store
 
 __all__ = ["JobsConfig", "register"]
 
 
 class JobsConfig(BaseModel):
+    backend: Literal["sqlite", "postgres"] = "sqlite"
     database: str = ".reskill/jobs.sqlite3"
+    dsn: str = ""
     concurrency: int = Field(default=4, ge=1, le=32)
     max_attempts: int = Field(default=2, ge=1, le=10)
     poll_interval: float = Field(default=0.5, ge=0.05, le=10.0)
@@ -77,7 +79,12 @@ def _job_summary(store: SQLiteJobStore, job: Job) -> dict[str, Any]:
 
 def register(api) -> None:
     config = api.config(JobsConfig)
-    store = SQLiteJobStore(config.database, max_attempts=config.max_attempts)
+    store = build_store(
+        config.backend,
+        config.database,
+        config.dsn,
+        max_attempts=config.max_attempts,
+    )
     published: set[str] = set()
 
     def channel_store():

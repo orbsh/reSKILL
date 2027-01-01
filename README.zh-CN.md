@@ -36,7 +36,7 @@ reSKILL 是 reflux 上的 agent 应用：页面、路由、设备、连接、认
 | Rank | `reskill/extensions/rank`（内置） | assistant 消息 footer 右侧：👍 / 👎 投票切换与评论编辑；可插拔 `RankStore`（`rank.store`；默认 SQLite `.reskill/rank.sqlite3` 兜底）+ `ChannelMessage.meta` 快路径 |
 | Suggest | `reskill/extensions/suggest`（内置） | 用配置的模型生成 0–3 条下一步候选回复，作为输入框字段框上方的候选 picker（Tab/Shift+Tab 移动，Enter/点击填 textarea；框内前缀留给上传/引用）；连接内临时内存，不持久化 |
 | Upload | `reskill/extensions/upload`（内置） | 输入框字段盒内的附件按钮（`composer_prefix`，嵌套 change loom 里的 fluxen `upload` 字段），按 `formats` 与 `max_bytes` 限制上传图片、PDF/Office/文本文件；经 reflux 的 `reflux.upload` 接缝上传到 S3 兼容桶；发出的消息中图片携带 `![name](url)`、其他文件携带 `[name](url)`（`composer_prompt`），由 LLM 自己下载文件；配置 `bucket`、`formats`、`max_bytes` 等，需要 `s3` extra（ADR 0016） |
-| Jobs | `reskill/extensions/jobs`（内置） | 带范围的团队任务板：SQLite store、runner、任务树 + 标签森林 + 团队记忆、任务频道、`start_job`/`list_jobs`/`cancel_job` 与团队工具、`/jobs` 树页面（ADR 0015） |
+| Jobs | `reskill/extensions/jobs`（内置） | 带范围的团队任务板：SQLite（默认）或 PostgreSQL store、runner、任务树 + 标签森林 + 团队记忆、任务频道、`start_job`/`list_jobs`/`cancel_job` 与团队工具、`/jobs` 树页面（ADR 0015） |
 | Skill author | `reskill/extensions/skill_author`（内置） | 用户生成的说明型技能：owner 隔离的 `UserSkillStore`（文件根目录或 SQLite）、provider 的 `personal/<name>` 覆盖层、`create_skill`/`patch_skill`/`delete_skill` 工具 |
 | 认证 | `reskill/extensions/auth/`（内置） | `flow.py` 的 static/token 校验流程与登录视图；reflux 保存身份和 token |
 | 记忆 | `reskill/extensions/memory_pg`（内置，可选） | PostgreSQL `memory_pg` 的 hook（`memory.open`、`memory.task.gate`、`llm.tools`）；存储代码原样搬入；启用 `memory_pg` + `[memory] enabled = true`；安装 `uv sync --extra memory-pg` |
@@ -207,6 +207,23 @@ dsn = ""                              # postgres：显式 DSN；空值回退到 
 ```
 
 SQLite 不需要额外服务，是本地默认值。PostgreSQL 是显式选择，需要可选依赖 `psycopg`（`uv sync --extra channel-postgres`）。channel store 负责持久化的会话列表与消息；聊天消息列表是从它读取的 `VirtualSignal`，模型仍保留一个有界窗口作上下文。
+
+jobs 任务 store 提供同样的后端选择：
+
+```toml
+[extension.jobs]
+backend = "sqlite"                    # sqlite（默认）或 postgres
+database = ".reskill/jobs.sqlite3"    # sqlite
+dsn = ""                              # postgres：显式 DSN
+```
+
+PostgreSQL 启动时创建任务/团队/记忆/标签表，并用 `FOR UPDATE SKIP LOCKED` 认领排队任务，多个 worker 可以轮询同一个 store。把本地 SQLite 任务 store 迁到空的 PostgreSQL store：
+
+```bash
+uv run reskill-jobs-copy --sqlite .reskill/jobs.sqlite3 --dsn postgresql://user:***@host/db
+```
+
+拷贝工具拒绝非空目标，并会推进 revision 序列。
 
 ## @island 使用
 

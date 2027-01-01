@@ -2,7 +2,7 @@
 
 [English](0015-team-board.md) | 简体中文
 
-- 状态：Accepted（2026-12-29）；阶段 1（SQLite）已落地；PostgreSQL 对等后端后续补；okm/lake 仅保留为可选导出
+- 状态：Accepted（2026-12-29）；阶段 1（SQLite）与阶段 2（PostgreSQL 对等后端 + 拷贝工具）均已落地；okm/lake 仅保留为可选导出
 - 范围：团队范围的文本记忆与任务、用层级树加 tag-forest 取代 jobs 看板视图，以及这些数据的历史、存储与跨容器持久化问题
 
 ## 背景
@@ -32,7 +32,7 @@ jobs 扩展（ADR 0010）是单 owner 的 SQLite 存储加一个看板页。任�
    - `publish::replace_table` / `replace_files` 镜像当前状态，并在 commit 落地后删除被替换的文件（只有受保护的 pin 会保留某个版本的文件）。当前 krystallizer 式发布器产出的湖保存的是当前状态，不是每次发布都能读取的历史。
    把 okm/lake 当主存储需要不同的发布保留策略（不删除旧文件，保留版本可读），而且仍然是单写者；本 ADR 把逐行 revision 留在主存储，历史不依赖这一策略。
 
-7. **迁移分阶段；阶段 1（SQLite）已在 jobs/channel 扩展落地。** 阶段 1：团队范围、文本记忆/任务、树形 + tag-forest、带 `@agent` 的任务频道和 SQL revision，落在配置的 SQLite 数据库里。阶段 2：实现同一任务/记忆/标签/revision 方法的 PostgreSQL 对等 store（独立 DDL 和认领策略；用 `SELECT ... FOR UPDATE SKIP LOCKED` 或 advisory lock 代替 SQLite `BEGIN IMMEDIATE`），并从 SQLite 迁数据。阶段 3：可选的 `okm-lake` → S3 Delta 导出用于备份/分析，绝不进入写路径或成为事实来源。旧 `/jobs` 看板已由任务树页取代；已有 jobs 通过新增列原地迁移（回填 `scope_kind='user'`、`scope_id=owner`）。
+7. **迁移分阶段；阶段 1 与阶段 2 已在 jobs/channel 扩展落地。** 阶段 1：团队范围、文本记忆/任务、树形 + tag-forest、带 `@agent` 的任务频道和 SQL revision，落在配置的 SQLite 数据库里。阶段 2：实现同一任务/记忆/标签/revision 方法的 PostgreSQL 对等 store（初始化时建独立 DDL，认领用 `FOR UPDATE SKIP LOCKED` 代替 SQLite `BEGIN IMMEDIATE`，共享语句级事务适配器），并提供 `reskill-jobs-copy` 把 SQLite store 拷贝到空的 PostgreSQL store。阶段 3：可选的 `okm-lake` → S3 Delta 导出用于备份/分析，绝不进入写路径或成为事实来源。旧 `/jobs` 看板已由任务树页取代；已有 jobs 通过新增列原地迁移（回填 `scope_kind='user'`、`scope_id=owner`）。
 
 8. **任务 scope 存在行上；哪些任务属于团队由团队自己的分类文档决定。** 创建时决定的个人/团队 scope 显式写进任务（`scope_kind`、`scope_id`），不在每次读取时重算。做出这个决定的规则放在团队记忆中的一个指定条目——每个团队自有的**团队任务分类策略**文档——而不是全局代码里。团队策略可以规定：关联到本团队 Gitea 项目的任务是团队任务、某个 Gitea 项目绑定对应哪个团队，以及该团队使用哪些 tag-forest 树和分类轴；销售团队可以定义自己的区域/产品/阶段分类。AI 决定新任务是个人还是团队工作时读取当前团队策略文档，然后把显式 scope 写入任务。修改策略不会静默改变已有任务的归属；跨 scope 的移动或共享是显式的带审计操作。每个团队有自己的策略和 tag forest，每个用户有自己的个人 tag forest，不假定存在全局分类法。
 
@@ -42,7 +42,6 @@ jobs 扩展（ADR 0010）是单 owner 的 SQLite 存储加一个看板页。任�
 
 ## 待定问题
 
-- PostgreSQL 对等后端如何初始化/迁移表，如何在多 worker 下安全认领队列（`FOR UPDATE SKIP LOCKED` 或 advisory lock），以及 SQLite→PostgreSQL 的拷贝工具是什么？
 - 团队成员身份和角色从哪来；哪些操作（删除、恢复、标签树管理、跨团队可见性）需要仅人工权限？
 - 任务是放在独立于标签树的层级树里（提议），还是标签树也可以充当任务树？如何强制无环和排序？
 - revision 和评论的保留策略是什么；恢复需要 diff 还是每条 revision 都存全文快照？
@@ -71,4 +70,6 @@ jobs 扩展（ADR 0010）是单 owner 的 SQLite 存储加一个看板页。任�
 
 ## 实施说明（2026-12-29）
 
-阶段 1 已实现在 `src/reskill/extensions/jobs/`（store、采用 fluxen `tree` 的标题索引与固定右侧详情抽屉、工具）和 `src/reskill/extensions/channel/`（频道成员、任务频道、消息作者）中；`src/reskill/chat.py` 对任务频道普通消息只保存不调用模型，只有 `@agent` 才触发 Agent。团队策略文档、团队记忆 revision、按范围隔离的标签森林、任务 revision 和任务频道由 `tests/test_team_board.py` 与 `tools/gate_jobs.py` 覆盖。配置的 SQLite 路径必须放在持久卷上（单写者）。PostgreSQL 对等 store 和可选的 okm/lake 导出仍未完成。
+阶段 1 已实现在 `src/reskill/extensions/jobs/`（store、采用 fluxen `tree` 的标题索引与固定右侧详情抽屉、工具）和 `src/reskill/extensions/channel/`（频道成员、任务频道、消息作者）中；`src/reskill/chat.py` 对任务频道普通消息只保存不调用模型，只有 `@agent` 才触发 Agent。团队策略文档、团队记忆 revision、按范围隔离的标签森林、任务 revision 和任务频道由 `tests/test_team_board.py` 与 `tools/gate_jobs.py` 覆盖。配置的 SQLite 路径必须放在持久卷上（单写者）。
+
+阶段 2 已实现为 `src/reskill/extensions/jobs/store.py` 里的 `PostgresJobStore`，配置为 `[extension.jobs] backend = "sqlite" | "postgres"` 加 `database`/`dsn`。它通过小型连接适配层复用 SQLite store 的全部 SQL 方法（dict 行、qmark 占位符、写入事务）；`claim` 用 `SELECT ... FOR UPDATE SKIP LOCKED` 锁住一行排队任务，多 worker 可以轮询同一张表。初始化时自动建表。`reskill-jobs-copy --sqlite <path> --dsn <dsn>` 把全部任务/团队/记忆/标签/revision 行拷到空的 PostgreSQL store（目标非空会拒绝），并推进 revision 序列。`tests/test_jobs_pg.py` 启动临时 PostgreSQL 集群，覆盖生命周期、团队记忆/标签/revision、并发认领跳过锁行以及 SQLite→PostgreSQL 拷贝。可选的 okm/lake 导出仍未完成。

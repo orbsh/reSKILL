@@ -347,7 +347,7 @@ assistant 消息面上的两个内置扩展；均已落地。
 - [x] 详情抽屉内对话：任务详情默认不显示对话，底部用虚线占位框（半透明群聊图标 + 大加号水印）代替按钮；点击占位框后在抽屉内打开与主对话相同的消息流与输入框（边框变为实线），作为新的嵌入 chat 会话（独立的 `jobs.chat.*` 槽位，从任务频道加载历史），不跳转 `/chat`；关闭或切换任务会取消嵌入会话；抽屉带遮罩，点击外部会自动关闭，头部与可滚动正文保持紧凑，会话区（占位框或已打开的对话）左右占满、高度为宽度的一半（2:1）；打开的对话 frame 带 `resize: {edge: top, min: 120, max: 520}`（fluxen ADR 0113），打开时抽屉占满视口高度使会话贴底，拖拽上沿向上增长（门内实测：拖动 70px 后高度 235.5→305.5，bottom 保持 1443，手柄跟上沿移动）。删掉 reSKILL 本地 `.rx-task-rank .notch`/`.notch b` 覆写（vendored fluxen `5041602` 已带 13px/8px 度量）；任务行 tag 紧凑变量仍留在本地作为产品密度。单测和 `tools/gate_jobs.py` 覆盖默认无对话、发送、不跳转、重新打开加载历史、布局尺寸、上沿拖拽和点击外部关闭。
 - [x] `@agent`：任务频道里人类普通消息只保存不启动模型 turn，只有显式 `@agent` 提及才启动 turn（chat.py）；测试覆盖门控和回复入库。
 - [x] 验证：reSKILL 294 个单测通过（新增 `tests/test_team_board.py`）；`tools/gate_jobs.py` 9/9 通过；ADR 0015、DESIGN、README、llms 已同步。
-- [ ] 下一步：`[extension.jobs] backend = sqlite|postgres` 下的 PostgreSQL 对等任务 store（同样的任务/记忆/标签/revision 方法、PG DDL、`FOR UPDATE SKIP LOCKED`/advisory 认领、SQLite→PG 拷贝）；可选 `okm-lake` → Delta 导出仅作备份/分析；SQLite 仍是本地默认且需要持久单写者卷。
+- [x] PostgreSQL 对等 task store：`[extension.jobs] backend = sqlite|postgres`（同一套任务/记忆/标签/revision 方法，初始化自动建 PG DDL，`FOR UPDATE SKIP LOCKED` 认领，共享连接/事务适配层，`reskill-jobs-copy` 把 SQLite 拷到空的 PostgreSQL 并保留 id、推进 revision 序列）。`tests/test_jobs_pg.py` 启动临时 PostgreSQL 集群，覆盖生命周期、团队记忆/标签/revision、跳过锁行认领以及拷贝；扩展/配置文档同步；全量 331 tests OK。可选 `okm-lake` → Delta 导出仍只作备份/分析；SQLite 仍是本地默认，需要持久卷单写者。
 
 ## 给 LLM 上传文件 — 2026-12-30
 

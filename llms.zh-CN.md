@@ -45,7 +45,7 @@ enabled = ["auth_sso", "auth", "chat", "channel", "layout", "cgi", "skills_tree"
 path = ["skills"]
 ```
 
-- `config.toml`（经 `SKILLFORGE_CONFIG` 也可以是 `.kdl`/`.yaml`）承载 `[extensions]`（`paths`、`enabled`、`disabled`、`required`、`strict`）、`[skills]`（`path`、`base_url`）、`[llm]`、`[agent]`、`[auth]`、`[memory]`、`[postgres]`、`[logging]`，以及逐扩展的 `[extension.<name>]` 表。入口是 `reskill`、`reskill-skill`、`reskill-migrate`。
+- `config.toml`（经 `SKILLFORGE_CONFIG` 也可以是 `.kdl`/`.yaml`）承载 `[extensions]`（`paths`、`enabled`、`disabled`、`required`、`strict`）、`[skills]`（`path`、`base_url`）、`[llm]`、`[agent]`、`[auth]`、`[memory]`、`[postgres]`、`[logging]`，以及逐扩展的 `[extension.<name>]` 表。入口是 `reskill`、`reskill-skill`、`reskill-migrate`、`reskill-jobs-copy`。
 - 环境变量前缀 `SKILLFORGE__`，嵌套用 `__`：`SKILLFORGE__LLM__API_KEY`、`SKILLFORGE__AUTH__MODE`。扩展设置同样能被覆盖，因为 `settings.model_dump()` 喂给加载器的 `[extension.<name>]` 表：`SKILLFORGE__EXTENSION__AUTH__MODE='dev'` 解析成 `extension.auth.mode`。
 - **钥匙和门是一件事。** `[llm] base_url` 与 key 成对；只覆盖一个会把部署挪到它的 key 打不开的门上。
 - `enabled` 里的顺序有讲究：格式扩展（`cgi`）必须排在 provider（`skills_tree`/`skills`）之前，因为目录是在加载期间扫的；`["auth_sso", "auth", ...]` 让人刚刚交出的凭证压过环境 cookie（认证链上后来者胜）。
@@ -67,7 +67,7 @@ path = ["skills"]
 | `rbac_sql` | SQLite 的 `rbac.source` | `path = ".reskill/rbac.sqlite3"` |
 | `memory_pg` | 可选 PostgreSQL 记忆（`memory.open`、`memory.task.gate`、`llm.tools`） | `dsn = ""`；启用需 `[memory] enabled = true`，安装 `uv sync --extra memory-pg` |
 | `settings` | 语义 token 的 `/settings` 页面 | `path = ".reskill-settings.json"`、`delay = 0.35` |
-| `jobs` | 团队/个人任务：SQLite store、runner、任务树 + 标签森林 + 团队记忆、任务频道、`start_job`/`list_jobs`/`cancel_job` 与团队工具、`/jobs` 树页面 | `database = ".reskill/jobs.sqlite3"`、`concurrency = 4`、`max_attempts = 2` |
+| `jobs` | 团队/个人任务：SQLite（默认）或 PostgreSQL store、runner、任务树 + 标签森林 + 团队记忆、任务频道、`start_job`/`list_jobs`/`cancel_job` 与团队工具、`/jobs` 树页面；`reskill-jobs-copy` 把 SQLite 拷到空的 PostgreSQL | `backend = "sqlite"`、`database = ".reskill/jobs.sqlite3"`、`dsn = ""`、`concurrency = 4`、`max_attempts = 2` |
 | `skill_author` | owner 隔离的个人技能：文件/SQLite `UserSkillStore`、`skill.personal` 覆盖层、创作工具 | `backend = "file"`、`root = "user-skills"`、`writers = []` |
 | `upload` | 输入框字段盒内的附件按钮（`chat_composer_prefix`，嵌套 change loom 里的 fluxen `upload` 字段），支持图片、PDF/Office/文本文件；注册 `reflux.upload`，拒绝 `formats` 之外的扩展名与超过 `max_bytes` 的文件，Content-Type 由扩展名推导，用 boto3 默认链写入 S3 兼容桶并返回 `{url, key, type}`；`chat_composer_prompt` 给用户消息追加图片 `![name](url)`、其他文件 `[name](url)`，由 LLM 自己下载文件（ADR 0016） | `bucket`（必填）、`prefix = ""`、`formats = ["png","jpg","jpeg","gif","webp","pdf","doc","docx","xls","xlsx","ppt","pptx","csv","txt","md"]`、`max_bytes = 10485760`、`public_base_url = None`、`link_expires = 604800`、`require_user = false`；安装 `uv sync --extra s3` |
 
@@ -333,6 +333,7 @@ env -u PYTHONPATH uv run reskill --port 8000                          # 伺服�
 cd examples/demo && uv run reskill --port 8000                       # examples/demo（库 + 项目）
 uv run reskill-skill export skills/orders --output dist/orders      # 把 Python 技能导出为 classic
 uv run reskill-migrate --dsn postgresql:///skillforge --sqlite .reskill/channels.sqlite3 --dry-run
+uv run reskill-jobs-copy --sqlite .reskill/jobs.sqlite3 --dsn postgresql://user:***@host/db
 python3 tools/gate_cards.py        # 技能表格/图表/图片卡片，真浏览器
 python3 tools/gate_chat_error.py   # 失败回合错误气泡与日志记录
 python3 tools/gate_live_model.py   # 经页面的真引擎（假 OpenAI SSE 服务器，5 项检查）
@@ -340,7 +341,7 @@ python3 tools/gate_login_modal.py  # 登录 modal 层：几何、遮罩、dismis
 python3 tools/gate_settings.py     # /settings 页面：字段、颜色面板、uplink、无 console 错误
 ```
 
-值得知道的测试：`tests/test_skills.py`、`tests/test_skills_tree.py`、`tests/test_skills_cgi.py`、`tests/test_skill_runtime.py`、`tests/test_skill_reload.py`、`tests/test_filewatch.py`、`tests/test_views.py`、`tests/test_cards.py`、`tests/test_extensions.py`、`tests/test_layout.py`、`tests/test_channel.py`、`tests/test_auth.py`、`tests/test_auth_sso.py`、`tests/test_rbac.py`、`tests/test_rbac_sql.py`、`tests/test_skill_rbac.py`、`tests/test_memory_pg.py`、`tests/test_migration*.py`。浏览器 gate 用 reflux 的 `reflux.testing.cdp`。
+值得知道的测试：`tests/test_skills.py`、`tests/test_skills_tree.py`、`tests/test_skills_cgi.py`、`tests/test_skill_runtime.py`、`tests/test_skill_reload.py`、`tests/test_filewatch.py`、`tests/test_views.py`、`tests/test_cards.py`、`tests/test_extensions.py`、`tests/test_layout.py`、`tests/test_channel.py`、`tests/test_auth.py`、`tests/test_auth_sso.py`、`tests/test_rbac.py`、`tests/test_rbac_sql.py`、`tests/test_skill_rbac.py`、`tests/test_memory_pg.py`、`tests/test_jobs_pg.py`、`tests/test_migration*.py`。浏览器 gate 用 reflux 的 `reflux.testing.cdp`。
 
 值得知道的文件：`src/reskill/app.py`（`build_app`）、`src/reskill/ext/api.py`（`ReskillAPI`）、`src/reskill/ext/loader.py`（根与策略）、`src/reskill/ext/regions.py`（`AREAS`）、`src/reskill/hooks.py`（`AppHook`、`FileChange`）、`src/reskill/skills/`（`python.py`、`classic.py`、`provider.py`、`context.py`、`runtime.py`、`access.py`、`rbac.py`、`reload.py`、`export.py`）、`src/reskill/extensions/`（内置）、`src/reskill/chat.py`、`src/reskill/model.py`、`src/reskill/channel.py`、`src/reskill/cards.py`、`src/reskill/view_adapter.py`、`src/reskill/ingress.py`、`src/reskill/masks.py`、`src/reskill/migrate.py`、`src/reskill/core/`（agent 引擎、配置、ext 契约）、`examples/demo/`、`tools/`、`docs/python-skills.md`、`docs/php-skills.md`、`docs/DESIGN.md`、`docs/PLAN.md`、`docs/DEPLOY.md`、`docs/skill-permissions.md`、`docs/skill-rbac.md`、`docs/adr/`。
 

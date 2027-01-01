@@ -45,7 +45,7 @@ enabled = ["auth_sso", "auth", "chat", "channel", "layout", "cgi", "skills_tree"
 path = ["skills"]
 ```
 
-- `config.toml` (also `.kdl`/`.yaml` via `SKILLFORGE_CONFIG`) holds `[extensions]` (`paths`, `enabled`, `disabled`, `required`, `strict`), `[skills]` (`path`, `base_url`), `[llm]`, `[agent]`, `[auth]`, `[memory]`, `[postgres]`, `[logging]`, and per-extension `[extension.<name>]` tables. `reskill` and `reskill-skill`/`reskill-migrate` are the entry points.
+- `config.toml` (also `.kdl`/`.yaml` via `SKILLFORGE_CONFIG`) holds `[extensions]` (`paths`, `enabled`, `disabled`, `required`, `strict`), `[skills]` (`path`, `base_url`), `[llm]`, `[agent]`, `[auth]`, `[memory]`, `[postgres]`, `[logging]`, and per-extension `[extension.<name>]` tables. `reskill`, `reskill-skill`, `reskill-migrate` and `reskill-jobs-copy` are the entry points.
 - Environment variables use prefix `SKILLFORGE__` and nested `__`: `SKILLFORGE__LLM__API_KEY`, `SKILLFORGE__AUTH__MODE`. An extension setting is overridable the same way because `settings.model_dump()` feeds the loader's `[extension.<name>]` table: `SKILLFORGE__EXTENSION__AUTH__MODE='dev'` parses into `extension.auth.mode`.
 - **A key and its door are one decision.** `[llm] base_url` and the key belong together; overriding one without the other moves a deployment onto a door its key does not open.
 - Order matters inside `enabled`: a format extension (`cgi`) must precede the provider (`skills_tree`/`skills`) because the catalog is built during loading; `["auth_sso", "auth", ...]` lets the credential a person just presented beat the ambient cookie (later wins on the auth chain).
@@ -67,7 +67,7 @@ Built-in extensions (each has an `ext.toml`; override in `[extension.<name>]`):
 | `rbac_sql` | SQLite `rbac.source` | `path = ".reskill/rbac.sqlite3"` |
 | `memory_pg` | optional PostgreSQL memory (`memory.open`, `memory.task.gate`, `llm.tools`) | `dsn = ""`; enable with `[memory] enabled = true`, install `uv sync --extra memory-pg` |
 | `settings` | `/settings` page for semantic tokens | `path = ".reskill-settings.json"`, `delay = 0.35` |
-| `jobs` | team/personal tasks: SQLite store, runner, task tree + tag forest + team memory, task channels, `start_job`/`list_jobs`/`cancel_job` + team tools, `/jobs` tree | `database = ".reskill/jobs.sqlite3"`, `concurrency = 4`, `max_attempts = 2` |
+| `jobs` | team/personal tasks: SQLite (default) or PostgreSQL store, runner, task tree + tag forest + team memory, task channels, `start_job`/`list_jobs`/`cancel_job` + team tools, `/jobs` tree; `reskill-jobs-copy` copies SQLite → empty PostgreSQL | `backend = "sqlite"`, `database = ".reskill/jobs.sqlite3"`, `dsn = ""`, `concurrency = 4`, `max_attempts = 2` |
 | `skill_author` | owner-scoped personal skills: file/SQLite `UserSkillStore`, `skill.personal` overlay, authoring tools | `backend = "file"`, `root = "user-skills"`, `writers = []` |
 | `upload` | attach button inside the composer field box (`chat_composer_prefix`, a fluxen `upload` field in a nested change loom) for images, PDF/Office/text files; registers `reflux.upload`, refuses extensions outside `formats` and files over `max_bytes`, derives the stored Content-Type from the validated extension, puts objects into an S3-compatible bucket with boto3's default chain and answers `{url, key, type}`; `chat_composer_prompt` appends `![name](url)` (images) or `[name](url)` (other files) to the user message so the LLM downloads the file itself (ADR 0016) | `bucket` (required), `prefix = ""`, `formats = ["png","jpg","jpeg","gif","webp","pdf","doc","docx","xls","xlsx","ppt","pptx","csv","txt","md"]`, `max_bytes = 10485760`, `public_base_url = None`, `link_expires = 604800`, `require_user = false`; install `uv sync --extra s3` |
 
@@ -333,6 +333,7 @@ env -u PYTHONPATH uv run reskill --port 8000                          # serve th
 cd examples/demo && uv run reskill --port 8000                       # examples/demo (library + project)
 uv run reskill-skill export skills/orders --output dist/orders      # export Python skill as classic
 uv run reskill-migrate --dsn postgresql:///skillforge --sqlite .reskill/channels.sqlite3 --dry-run
+uv run reskill-jobs-copy --sqlite .reskill/jobs.sqlite3 --dsn postgresql://user:***@host/db
 python3 tools/gate_cards.py        # skill table/chart/image cards, real browser
 python3 tools/gate_chat_error.py   # failed turn error bubble and log record
 python3 tools/gate_live_model.py   # real engine through the page (fake OpenAI SSE server, 5 checks)
@@ -340,7 +341,7 @@ python3 tools/gate_login_modal.py  # login modal layer: geometry, mask, dismiss,
 python3 tools/gate_settings.py     # /settings page: fields, colour panel, uplink, no console errors
 ```
 
-Tests worth knowing: `tests/test_skills.py`, `tests/test_skills_tree.py`, `tests/test_skills_cgi.py`, `tests/test_skill_runtime.py`, `tests/test_skill_reload.py`, `tests/test_filewatch.py`, `tests/test_views.py`, `tests/test_cards.py`, `tests/test_extensions.py`, `tests/test_layout.py`, `tests/test_channel.py`, `tests/test_auth.py`, `tests/test_auth_sso.py`, `tests/test_rbac.py`, `tests/test_rbac_sql.py`, `tests/test_skill_rbac.py`, `tests/test_memory_pg.py`, `tests/test_migration*.py`. Browser gates use reflux's `reflux.testing.cdp`.
+Tests worth knowing: `tests/test_skills.py`, `tests/test_skills_tree.py`, `tests/test_skills_cgi.py`, `tests/test_skill_runtime.py`, `tests/test_skill_reload.py`, `tests/test_filewatch.py`, `tests/test_views.py`, `tests/test_cards.py`, `tests/test_extensions.py`, `tests/test_layout.py`, `tests/test_channel.py`, `tests/test_auth.py`, `tests/test_auth_sso.py`, `tests/test_rbac.py`, `tests/test_rbac_sql.py`, `tests/test_skill_rbac.py`, `tests/test_memory_pg.py`, `tests/test_jobs_pg.py`, `tests/test_migration*.py`. Browser gates use reflux's `reflux.testing.cdp`.
 
 Files worth knowing: `src/reskill/app.py` (`build_app`), `src/reskill/ext/api.py` (`ReskillAPI`), `src/reskill/ext/loader.py` (roots + policy), `src/reskill/ext/regions.py` (`AREAS`), `src/reskill/hooks.py` (`AppHook`, `FileChange`), `src/reskill/skills/` (`python.py`, `classic.py`, `provider.py`, `context.py`, `runtime.py`, `access.py`, `rbac.py`, `reload.py`, `export.py`), `src/reskill/extensions/` (built-ins), `src/reskill/chat.py`, `src/reskill/model.py`, `src/reskill/channel.py`, `src/reskill/cards.py`, `src/reskill/view_adapter.py`, `src/reskill/ingress.py`, `src/reskill/masks.py`, `src/reskill/migrate.py`, `src/reskill/core/` (agent engine, config, ext contracts), `examples/demo/`, `tools/`, `docs/python-skills.md`, `docs/php-skills.md`, `docs/DESIGN.md`, `docs/PLAN.md`, `docs/DEPLOY.md`, `docs/skill-permissions.md`, `docs/skill-rbac.md`, `docs/adr/`.
 

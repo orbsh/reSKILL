@@ -14,10 +14,19 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
+
+try:
+    import psycopg
+    from psycopg.rows import dict_row
+except ImportError:  # pragma: no cover - optional dependency (channel-postgres / memory-pg extra)
+    psycopg = None  # type: ignore[assignment]
+    dict_row = None  # type: ignore[assignment]
 
 __all__ = [
     "Job",
     "JobRevision",
+    "PostgresJobStore",
     "SQLiteJobStore",
     "STATUSES",
     "TagNode",
@@ -26,6 +35,8 @@ __all__ = [
     "TeamMemory",
     "TeamMemoryRevision",
     "DEFAULT_TASK_POLICY",
+    "build_store",
+    "copy_sqlite_to_postgres",
 ]
 
 STATUSES = ("queued", "running", "done", "failed", "cancelled", "scheduled")
@@ -1240,3 +1251,318 @@ class SQLiteJobStore:
             )
             for row in rows
         ]
+
+# ---- PostgreSQL peer store ----------------------------------------------------
+
+_PG_SCHEMA = """
+CREATE TABLE IF NOT EXISTS job (
+    id TEXT PRIMARY KEY,
+    seq BIGSERIAL NOT NULL,
+    title TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    status TEXT NOT NULL,
+    owner TEXT,
+    origin_session TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 2,
+    last_error TEXT,
+    result TEXT,
+    created_at TEXT NOT NULL,
+    started_at TEXT,
+    finished_at TEXT,
+    scope_kind TEXT NOT NULL DEFAULT 'user',
+    scope_id TEXT,
+    parent_id TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    channel_id TEXT,
+    revision INTEGER NOT NULL DEFAULT 1,
+    created_by TEXT,
+    importance INTEGER NOT NULL DEFAULT 0,
+    priority INTEGER NOT NULL DEFAULT 0,
+    scheduled_at TEXT
+);
+CREATE INDEX IF NOT EXISTS job_status_created ON job(status, created_at, id);
+CREATE INDEX IF NOT EXISTS job_owner_created ON job(owner, created_at);
+CREATE INDEX IF NOT EXISTS job_scope_created ON job(scope_kind, scope_id, created_at);
+CREATE TABLE IF NOT EXISTS team (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS team_member (
+    team_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'member',
+    joined_at TEXT NOT NULL,
+    PRIMARY KEY (team_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS team_member_user ON team_member(user_id, team_id);
+CREATE TABLE IF NOT EXISTS team_memory (
+    id TEXT PRIMARY KEY,
+    team_id TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'note',
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    revision INTEGER NOT NULL DEFAULT 1,
+    created_by TEXT,
+    updated_by TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS team_memory_team ON team_memory(team_id, kind, updated_at);
+CREATE TABLE IF NOT EXISTS team_memory_revision (
+    id BIGSERIAL PRIMARY KEY,
+    memory_id TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    actor TEXT,
+    operation TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS team_memory_revision_mem ON team_memory_revision(memory_id, revision);
+CREATE TABLE IF NOT EXISTS job_revision (
+    id BIGSERIAL PRIMARY KEY,
+    job_id TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    actor TEXT,
+    operation TEXT NOT NULL,
+    title TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS job_revision_job ON job_revision(job_id, revision);
+CREATE TABLE IF NOT EXISTS tag_tree (
+    id TEXT PRIMARY KEY,
+    scope_kind TEXT NOT NULL,
+    scope_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tag_node (
+    id TEXT PRIMARY KEY,
+    tree_id TEXT NOT NULL,
+    parent_id TEXT,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tag_node_tree ON tag_node(tree_id, created_at);
+CREATE TABLE IF NOT EXISTS task_tag (
+    job_id TEXT NOT NULL,
+    tree_id TEXT NOT NULL,
+    tag_node_id TEXT NOT NULL,
+    PRIMARY KEY (job_id, tree_id)
+);
+"""
+
+
+def _pg_sql(sql: str) -> str:
+    """Convert the store's qmark placeholders for psycopg (no SQL string in this module has `?`)."""
+    return sql.replace("?", "%s")
+
+
+class _PgCursor:
+    """``fetchone`` / ``fetchall`` over psycopg's cursor; dict rows come from ``dict_row``."""
+
+    def __init__(self, cursor: Any) -> None:
+        self._cursor = cursor
+
+    def fetchone(self) -> Any:
+        return self._cursor.fetchone()
+
+    def fetchall(self) -> list[Any]:
+        return self._cursor.fetchall()
+
+    def __iter__(self) -> Any:
+        return iter(self._cursor)
+
+    def close(self) -> None:
+        self._cursor.close()
+
+
+class _PgConnection:
+    """sqlite3-shaped facade: qmark placeholders, explicit ``commit``/``rollback``, dict rows.
+
+    The shared store methods were written for the SQLite connection surface. A write opens a
+    transaction (``BEGIN``) the first time it runs; reads outside a transaction stay autocommit
+    and reads inside one see the uncommitted writes; ``commit``/``rollback`` close it. This keeps
+    multi-statement methods (enqueue, update_task, memory_put, ensure_team) atomic on PostgreSQL
+    without duplicating their bodies.
+    """
+
+    def __init__(self, raw: Any) -> None:
+        self.raw = raw
+        self._in_tx = False
+
+    def execute(self, sql: str, params: tuple[Any, ...] = ()) -> _PgCursor:
+        verb = sql.lstrip().split(None, 1)[0].upper() if sql.strip() else ""
+        try:
+            if verb not in ("SELECT", "PRAGMA") and not self._in_tx:
+                self.raw.execute("BEGIN")
+                self._in_tx = True
+            cursor = self.raw.cursor()
+            if params:
+                cursor.execute(_pg_sql(sql), tuple(params))
+            else:
+                cursor.execute(_pg_sql(sql))
+            return _PgCursor(cursor)
+        except Exception:
+            self.rollback()
+            raise
+
+    def commit(self) -> None:
+        if self._in_tx:
+            self.raw.execute("COMMIT")
+            self._in_tx = False
+
+    def rollback(self) -> None:
+        if self._in_tx:
+            try:
+                self.raw.execute("ROLLBACK")
+            finally:
+                self._in_tx = False
+
+    def close(self) -> None:
+        self.rollback()
+        self.raw.close()
+
+
+class PostgresJobStore(SQLiteJobStore):
+    """PostgreSQL peer of :class:`SQLiteJobStore` (ADR 0015 stage 2).
+
+    Same task, team memory, tag forest and revision contract. The schema is created on init;
+    claim locks one queued row with ``FOR UPDATE SKIP LOCKED`` so several workers can poll the same
+    table without colliding. SQLite remains the default local backend.
+    """
+
+    def __init__(self, dsn: str, *, max_attempts: int = 2) -> None:
+        if psycopg is None:  # pragma: no cover - depends on optional extra
+            raise RuntimeError(
+                "jobs.backend = 'postgres' requires psycopg; install reskill[channel-postgres]"
+            )
+        if not dsn:
+            raise ValueError("jobs.backend = 'postgres' needs jobs.dsn")
+        self._lock = threading.RLock()
+        self._dsn = dsn
+        self._default_max_attempts = max(1, int(max_attempts))
+        self._raw = psycopg.connect(dsn, autocommit=True, row_factory=dict_row)
+        self._conn = _PgConnection(self._raw)
+        with self._lock:
+            cursor = self._raw.cursor()
+            try:
+                for statement in _PG_SCHEMA.split(";"):
+                    if statement.strip():
+                        cursor.execute(statement)
+            finally:
+                cursor.close()
+
+    def claim(self) -> Job | None:
+        now = _now()
+        with self._lock:
+            with self._raw.transaction():
+                with self._raw.cursor() as cursor:
+                    cursor.execute(
+                        "SELECT id FROM job WHERE status = 'queued'"
+                        " OR (status = 'scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= %s)"
+                        " ORDER BY seq ASC LIMIT 1 FOR UPDATE SKIP LOCKED",
+                        (now,),
+                    )
+                    row = cursor.fetchone()
+                    if row is None:
+                        return None
+                    job_id = str(row["id"])
+                    cursor.execute(
+                        "UPDATE job SET status = 'running', attempts = attempts + 1,"
+                        " started_at = %s, last_error = NULL, scheduled_at = NULL"
+                        " WHERE id = %s AND status IN ('queued', 'scheduled')",
+                        (now, job_id),
+                    )
+                    cursor.execute("SELECT * FROM job WHERE id = %s", (job_id,))
+                    after = cursor.fetchone()
+            return _row(after) if after is not None else None
+
+
+def build_store(
+    backend: str, database: str, dsn: str = "", *, max_attempts: int = 2
+) -> SQLiteJobStore:
+    """Build the configured task store: ``sqlite`` (default) or ``postgres``."""
+    if backend == "sqlite":
+        return SQLiteJobStore(database, max_attempts=max_attempts)
+    if backend == "postgres":
+        return PostgresJobStore(dsn, max_attempts=max_attempts)
+    raise ValueError(f"unknown jobs backend: {backend!r} (expected sqlite or postgres)")
+
+
+def copy_sqlite_to_postgres(
+    sqlite_path: str, dsn: str, *, max_attempts: int = 2
+) -> dict[str, int]:
+    """Copy all job/team/memory/tag rows from a SQLite jobs store into an empty PostgreSQL one.
+
+    The destination must be empty (the tool never merges or overwrites); rows keep their ids and
+    timestamps, revision ids are preserved and their sequences advanced. Returns written counts
+    per table. Prefer copying while the runner is stopped; the SQLite source is read in one
+    transaction.
+    """
+    if psycopg is None:  # pragma: no cover
+        raise RuntimeError("copy_sqlite_to_postgres requires psycopg")
+    source = sqlite3.connect(sqlite_path)
+    source.row_factory = sqlite3.Row
+    target = PostgresJobStore(dsn, max_attempts=max_attempts)
+    tables = (
+        ("team", ("id", "name", "created_at")),
+        ("team_member", ("team_id", "user_id", "role", "joined_at")),
+        ("team_memory", (
+            "id", "team_id", "kind", "title", "body", "revision",
+            "created_by", "updated_by", "created_at", "updated_at",
+        )),
+        ("team_memory_revision", (
+            "id", "memory_id", "revision", "actor", "operation", "title", "body", "created_at",
+        )),
+        ("tag_tree", ("id", "scope_kind", "scope_id", "name", "created_at")),
+        ("tag_node", ("id", "tree_id", "parent_id", "name", "created_at")),
+        ("job", (
+            "id", "title", "prompt", "status", "owner", "origin_session", "attempts",
+            "max_attempts", "last_error", "result", "created_at", "started_at", "finished_at",
+            "scope_kind", "scope_id", "parent_id", "sort_order", "channel_id", "revision",
+            "created_by", "importance", "priority", "scheduled_at",
+        )),
+        ("job_revision", (
+            "id", "job_id", "revision", "actor", "operation", "title", "prompt", "created_at",
+        )),
+        ("task_tag", ("job_id", "tree_id", "tag_node_id")),
+    )
+    counts: dict[str, int] = {}
+    try:
+        with source:
+            raw = target._raw
+            with raw.cursor() as cursor:
+                for table in ("job", "team", "team_memory", "tag_tree"):
+                    cursor.execute(f"SELECT COUNT(*) AS n FROM {table}")
+                    if int(cursor.fetchone()["n"]) > 0:
+                        raise ValueError("destination jobs database is not empty")
+            with raw.transaction():
+                with raw.cursor() as cursor:
+                    for table, columns in tables:
+                        rows = source.execute(f"SELECT {', '.join(columns)} FROM {table}").fetchall()
+                        if rows:
+                            placeholders = ", ".join(["%s"] * len(columns))
+                            sql = (
+                                f"INSERT INTO {table} ({', '.join(columns)}) "
+                                f"VALUES ({placeholders})"
+                            )
+                            cursor.executemany(
+                                sql, [tuple(row[column] for column in columns) for row in rows]
+                            )
+                        counts[table] = len(rows)
+                    for table in ("job_revision", "team_memory_revision"):
+                        cursor.execute(f"SELECT MAX(id) AS top, COUNT(*) AS n FROM {table}")
+                        row = cursor.fetchone()
+                        if int(row["n"]) > 0:
+                            cursor.execute(
+                                f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), %s, true)",
+                                (int(row["top"]),),
+                            )
+        return counts
+    finally:
+        source.close()
+        target.close()

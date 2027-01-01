@@ -35,6 +35,7 @@ s3 = ["boto3>=1.34"]
 reskill = "reskill.__main__:main"
 reskill-skill = "reskill.skills.export:main"
 reskill-migrate = "reskill.migrate:main"
+reskill-jobs-copy = "reskill.extensions.jobs.copy:main"
 
 [build-system]
 requires = ["hatchling"]

@@ -36,7 +36,7 @@ Current status: reflux island P0 has landed; the P1 chat skeleton has landed; P2
 | Rank | `reskill/extensions/rank` (built-in) | Right side of assistant message footers: 👍 / 👎 vote toggle and comment editor; pluggable `RankStore` (`rank.store`; SQLite `.reskill/rank.sqlite3` fallback) with `ChannelMessage.meta` fast path |
 | Suggest | `reskill/extensions/suggest` (built-in) | 0-3 next-step candidate replies from the configured model as a picker above the composer field box (Tab/Shift+Tab move, Enter/click fills the textarea; the box's internal prefix stays free for uploads/references); ephemeral connection memory, no persistence |
 | Upload | `reskill/extensions/upload` (built-in) | Attach button inside the composer field box (`composer_prefix`, a fluxen `upload` field in a nested change loom) for images, PDF/Office/text files bounded by `formats` and `max_bytes`; posts through reflux's `reflux.upload` seam to an S3-compatible bucket; the sent message carries `![name](url)` for images and `[name](url)` for other files (`composer_prompt`), so the LLM downloads the file itself; config `bucket`, `formats`, `max_bytes` etc., needs the `s3` extra (ADR 0016) |
-| Jobs | `reskill/extensions/jobs` (built-in) | Scoped tasks and team board: SQLite store, runner, task tree + tag forest + team memory, task channels, `start_job`/`list_jobs`/`cancel_job` and team tools, `/jobs` tree page (ADR 0015) |
+| Jobs | `reskill/extensions/jobs` (built-in) | Scoped tasks and team board: SQLite (default) or PostgreSQL store, runner, task tree + tag forest + team memory, task channels, `start_job`/`list_jobs`/`cancel_job` and team tools, `/jobs` tree page (ADR 0015) |
 | Skill author | `reskill/extensions/skill_author` (built-in) | User-generated instruction skills: owner-scoped `UserSkillStore` (file root or SQLite), `personal/<name>` provider overlay, `create_skill`/`patch_skill`/`delete_skill` tools |
 | Auth | `reskill/extensions/auth` (built-in) | The static/token verification flow and login view in `flow.py`; reflux stores identity and tokens |
 | Memory | `reskill/extensions/memory_pg` (built-in, optional) | PostgreSQL `memory_pg` hooks (`memory.open`, `memory.task.gate`, `llm.tools`); storage code ported unchanged; enable with `memory_pg` + `[memory] enabled = true`; install with `uv sync --extra memory-pg` |
@@ -224,6 +224,25 @@ SQLite needs no service and is the local default. PostgreSQL is selected explici
 optional `psycopg` dependency (`uv sync --extra channel-postgres`). The channel store owns the durable
 channel list and messages; the chat message list is a `VirtualSignal` loaded from it, while the model
 still keeps a bounded window for context.
+
+The jobs task store has the same backend choice:
+
+```toml
+[extension.jobs]
+backend = "sqlite"                    # sqlite (default) or postgres
+database = ".reskill/jobs.sqlite3"    # sqlite
+dsn = ""                              # postgres: explicit DSN
+```
+
+PostgreSQL creates its task/team/memory/tag tables on startup and claims queued jobs with
+`FOR UPDATE SKIP LOCKED`, so several workers can poll the same store. To move an existing local task
+store into an empty PostgreSQL one:
+
+```bash
+uv run reskill-jobs-copy --sqlite .reskill/jobs.sqlite3 --dsn postgresql://user:***@host/db
+```
+
+The copy tool refuses a non-empty destination and advances the revision sequences.
 
 ## Using @island
 

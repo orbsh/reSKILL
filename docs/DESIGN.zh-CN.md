@@ -52,7 +52,7 @@ reflux 只接管第 2、3 件中的页面与连接部分。第 1 件的 API 面�
 | Rank | `reskill/extensions/rank/`（内置） | 已存 assistant 消息的反馈：footer island 含投票切换与评论编辑；可插拔 `RankStore`（`rank.store`；SQLite 兜底）+ `ChannelMessage.meta` 快路径 |
 | Suggest | `reskill/extensions/suggest/`（内置） | 模型生成的 0–3 条下一步候选回复，作为输入框字段框上方的 picker（fluxen ADR 0107 的 Tab/Enter/点击；框内前缀留给上传/引用）；连接内临时内存，无 store |
 | Upload | `reskill/extensions/upload/`（内置） | 输入框字段盒内的附件按钮（`composer_prefix`，嵌套 change loom 里的 fluxen `upload` 字段），按 `formats` 与 `max_bytes` 限制上传图片、PDF/Office/文本文件；经 reflux 的 `reflux.upload` 接缝上传到 S3 兼容桶；发出的消息中图片携带 `![name](url)`、其他文件携带 `[name](url)`（`composer_prompt`），由 LLM 自己下载文件；配置 `bucket`、`formats`、`max_bytes` 等；需要 `reskill[s3]`（ADR 0016） |
-| Jobs | `reskill/extensions/jobs/`（内置） | 任务与团队板：带显式 user/team scope 的 SQLite store、任务树、团队记忆 revision、按范围隔离的标签森林、任务频道及 `@agent` 门控、`start_job`/`list_jobs`/`cancel_job` 加上 `team_memory_*`/`update_task` 工具，以及 `/jobs` 任务树页面（ADR 0015） |
+| Jobs | `reskill/extensions/jobs/`（内置） | 任务与团队板：带显式 user/team scope 的 SQLite（默认）或 PostgreSQL store、任务树、团队记忆 revision、按范围隔离的标签森林、任务频道及 `@agent` 门控、`start_job`/`list_jobs`/`cancel_job` 加上 `team_memory_*`/`update_task` 工具，以及 `/jobs` 任务树页面（ADR 0015） |
 | Skill author | `reskill/extensions/skill_author/`（内置） | 用户生成的说明型个人技能；文件或 SQLite `UserSkillStore`、provider 内的 `personal/<name>` 覆盖层、`create_skill`/`patch_skill`/`delete_skill` 工具 |
 | Chat | `reskill/extensions/chat/`（内置） | 会话页面、island、agent 事件到槽的适配 |
 | Skills | `reskill/extensions/skills` + `reskill/skills/` | 格式检测、加载、执行、提示词与工具；扁平 provider |
