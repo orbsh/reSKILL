@@ -233,12 +233,15 @@ def main() -> int:
                     " const remove = tree.querySelector('.rx-rbac-role-loom .loom-remove');"
                     " const shell = loom ? getComputedStyle(loom) : null;"
                     " const inner = tree.querySelector('.rx-rbac-role-chip');"
+                    " const innerStyle = inner ? getComputedStyle(inner) : null;"
                     " return {rows: tree.querySelectorAll('.tree-row').length,"
                     " text: tree.innerText, chip: chip ? chip.innerText.trim() : null,"
                     " box: shell ? shell.borderTopWidth : null,"
                     " pad: shell ? shell.paddingTop : null,"
                     " gap: shell ? shell.gap : null,"
-                    " innerBorder: inner ? getComputedStyle(inner).borderTopWidth : null,"
+                    " innerBorder: innerStyle ? innerStyle.borderTopWidth : null,"
+                    " innerBg: innerStyle ? innerStyle.backgroundColor : null,"
+                    " innerRadius: innerStyle ? innerStyle.borderTopLeftRadius : null,"
                     " chips: loom ? loom.classList.contains('chips') : false,"
                     " round: loom ? loom.classList.contains('round') : false,"
                     " remove: !!remove}; })()"
@@ -252,6 +255,8 @@ def main() -> int:
                         and org.get("box") not in (None, "0px")
                         and org.get("pad") == "2px" and org.get("gap") == "2px"
                         and org.get("innerBorder") == "0px"
+                        and org.get("innerBg") not in (None, "rgba(0, 0, 0, 0)")
+                        and org.get("innerRadius") not in (None, "0px")
                         and bool(org.get("remove")),
                         str(org),
                     )
@@ -273,6 +278,27 @@ def main() -> int:
                 menu_open = wait_for(
                     lambda: cdp.eval(
                         "!!document.querySelector('#rbac-org-tree .rx-rbac-role-menu')"
+                    )
+                )
+                menu_style = cdp.eval(
+                    "(() => { const opt = [...document.querySelectorAll('#rbac-org-tree .rx-rbac-role-option')]"
+                    ".find(b => (b.innerText || '').trim() === 'dev'); if (!opt) return null;"
+                    " const s = getComputedStyle(opt);"
+                    " return {border: s.borderTopWidth, shadow: s.boxShadow, bg: s.backgroundColor,"
+                    " radius: s.borderTopLeftRadius, item: opt.classList.contains('rx-menu-item')}; })()"
+                ) or {}
+                flat = (
+                    menu_style.get("item")
+                    and menu_style.get("border") == "0px"
+                    and menu_style.get("shadow") == "none"
+                    and menu_style.get("bg") in ("rgba(0, 0, 0, 0)", "transparent")
+                    and menu_style.get("radius") not in (None, "0px")
+                )
+                checks.append(
+                    (
+                        "the role chooser menu is flat with hover/selected styling hooks",
+                        bool(flat),
+                        str(menu_style),
                     )
                 )
                 picked = cdp.eval(

@@ -747,14 +747,17 @@ def _users_tab(ctx: Context) -> list[Accrete]:
         for index, role in enumerate(available):
             role_buttons.append(
                 h.loom(
-                    h.button(role_label(role.id), classes=["rx-rbac-role-option"]),
+                    h.button(
+                        role_label(role.id),
+                        classes=["rx-menu-item", "rx-rbac-role-option"],
+                    ),
                     submit=["button"],
                     id=f"rbac-group-add-option-{token}-{index}",
                     dest={'value': lambda _value, rid=role.id: add_role(rid)},
                 )
             )
         if role_buttons:
-            menu_body: Accrete = h.frame(*role_buttons, classes=["rx-rbac-role-menu"])
+            menu_body: Accrete = h.frame(*role_buttons, classes=["rx-menu", "rx-rbac-role-menu"])
         else:
             menu_body = h.text("没有可添加的角色", variant="muted", classes=["text-sm"])
         menu = _popover(

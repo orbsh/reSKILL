@@ -312,6 +312,10 @@ class TestAdminPage(unittest.TestCase):
         # The root row's add menu offers the remaining roles and clicking one assigns it.
         option = self._node(page, "rbac-group-add-option-1-0")
         self.assertIsNotNone(option)
+        option_button = next(
+            child for child in option["children"] if child.get("type") == "button"
+        )
+        self.assertIn("rx-menu-item", option_button["attrs"]["class"])
         add_name = option["dest"]["value"]["name"]
         run_sync(app.dests.dispatch(device, {"dest": add_name, "data": {}}))
         self.assertIn("dev", source._group_roles.get("root", set()))

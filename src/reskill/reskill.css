@@ -1896,27 +1896,65 @@
         font-size: var(--size-sm);
     }
 
-    .rx-rbac-role-menu {
+    /* Flat menu: rows carry no button chrome; only hover/focus/selected wash. A row with
+       children adds `.has-submenu` and gets the trailing chevron. */
+    .rx-menu {
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: 0;
+        min-width: 8rem;
         max-height: 14rem;
+        padding: 4px;
         overflow-y: auto;
     }
 
-    .rx-rbac-role-option {
-        justify-content: flex-start;
+    .rx-menu > .loom {
         width: 100%;
-        border: 0;
-        border-radius: var(--radius, 8px);
-        padding: 5px 10px;
-        background: transparent;
-        color: var(--fg);
-        text-align: left;
-        cursor: pointer;
+        flex: 1 1 auto;
+        align-items: stretch;
     }
 
-    .rx-rbac-role-option:hover {
+    .rx-menu-item.button {
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 0.5em;
+        width: 100%;
+        min-height: 0;
+        padding: 4px 8px;
+        border: 0;
+        border-radius: calc(var(--round) - 2px);
+        background: transparent;
+        box-shadow: none;
+        color: var(--fg);
+        font-size: 0.85em;
+        line-height: 1.3;
+        text-align: left;
+    }
+
+    .rx-menu-item.button:hover,
+    .rx-menu-item.button:focus-visible {
         background: var(--wash);
+        color: var(--fg);
+        box-shadow: none;
+    }
+
+    .rx-menu-item.button:focus-visible {
+        outline: var(--focus-width) solid color-mix(in oklab, var(--primary) 45%, transparent);
+        outline-offset: -2px;
+    }
+
+    .rx-menu-item.button.is-selected,
+    .rx-menu-item.button[aria-selected="true"] {
+        background: color-mix(in oklab, var(--primary) 14%, transparent);
+        color: var(--primary);
+    }
+
+    .rx-menu-item.button.has-submenu::after {
+        content: "›";
+        margin-left: auto;
+        color: var(--muted-fg);
+        font-size: 1.1em;
+        line-height: 1;
     }
 }
