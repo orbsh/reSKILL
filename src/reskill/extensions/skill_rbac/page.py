@@ -3,8 +3,8 @@
 The page has two tabs. The role tab is a list with a trailing `+` that opens a compact two-field
 form (name required, description optional); each row can be edited or deleted, and editing a role
 opens its skill-grant tree below the list. The user tab draws the organization forest as a tree;
-each organization row carries its granted roles as removable chips inside a shaped loom, with a
-`+` control opening the role chooser. Direct per-user assignments are intentionally not part of
+each organization row carries its granted roles as removable chips inside a compact chips shell
+loom (`classes=["chips", "round"]`), with a `+` control opening the role chooser. Direct per-user assignments are intentionally not part of
 this page yet.
 
 Editing is gated by `[extension.skill_rbac] admin_users`: the page is not self-service, and no
@@ -765,7 +765,7 @@ def _users_tab(ctx: Context) -> list[Accrete]:
         shape = {
             "type": "loom",
             "id": f"rbac-group-roles-{token}",
-            "attrs": {"box": True, "class": ["rx-rbac-role-loom"]},
+            "attrs": {"class": ["chips", "round", "rx-rbac-role-loom"]},
             "children": [*chips, menu],
             "dest": {"remove": {"__landing__": remove_role, "__auth__": False}},
         }

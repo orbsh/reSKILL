@@ -231,9 +231,16 @@ def main() -> int:
                     " if (!tree) return null; const chip = tree.querySelector('.rx-rbac-role-chip .chip');"
                     " const loom = tree.querySelector('.rx-rbac-role-loom');"
                     " const remove = tree.querySelector('.rx-rbac-role-loom .loom-remove');"
+                    " const shell = loom ? getComputedStyle(loom) : null;"
+                    " const inner = tree.querySelector('.rx-rbac-role-chip');"
                     " return {rows: tree.querySelectorAll('.tree-row').length,"
                     " text: tree.innerText, chip: chip ? chip.innerText.trim() : null,"
-                    " box: loom ? getComputedStyle(loom).borderTopWidth : null,"
+                    " box: shell ? shell.borderTopWidth : null,"
+                    " pad: shell ? shell.paddingTop : null,"
+                    " gap: shell ? shell.gap : null,"
+                    " innerBorder: inner ? getComputedStyle(inner).borderTopWidth : null,"
+                    " chips: loom ? loom.classList.contains('chips') : false,"
+                    " round: loom ? loom.classList.contains('round') : false,"
                     " remove: !!remove}; })()"
                 ) or {}
                 checks.append(
@@ -241,7 +248,10 @@ def main() -> int:
                         "the users tab draws the org tree with removable role chips in a shaped loom",
                         bool(users) and int(org.get("rows", 0)) >= 2
                         and "总部" in str(org.get("text")) and "研发" in str(org.get("text"))
-                        and org.get("chip") == "dev" and org.get("box") not in (None, "0px")
+                        and org.get("chip") == "dev" and org.get("chips") and org.get("round")
+                        and org.get("box") not in (None, "0px")
+                        and org.get("pad") == "2px" and org.get("gap") == "2px"
+                        and org.get("innerBorder") == "0px"
                         and bool(org.get("remove")),
                         str(org),
                     )

@@ -295,7 +295,11 @@ class TestAdminPage(unittest.TestCase):
         loom = self._node(page, "rbac-group-roles-2")
         self.assertIsNotNone(loom)
         self.assertEqual(loom["type"], "loom")
-        self.assertTrue(loom["attrs"]["box"])
+        self.assertFalse(loom["attrs"].get("box"))
+        self.assertEqual(
+            loom["attrs"]["class"],
+            ["chips", "round", "rx-rbac-role-loom"],
+        )
         chips = [child for child in loom["children"] if child.get("type") == "chips"]
         self.assertEqual(len(chips), 1)
         self.assertEqual(chips[0]["attrs"]["role"], "removable")
