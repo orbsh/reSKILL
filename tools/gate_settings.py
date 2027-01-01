@@ -101,6 +101,28 @@ def main() -> int:
                         f"colour={colours}/{expected_colours} picker={pickers}/{expected_pickers}",
                     )
                 )
+                unset_faces = cdp.eval(
+                    "document.querySelectorAll('#settings-page .color-face.is-unset').length"
+                ) or 0
+                ghost = cdp.eval(
+                    "(() => { const face = document.querySelector('#setting-accent .color-face');"
+                    " if (!face) return null; const lit = face.querySelector('.color-literal');"
+                    " const chip = face.querySelector('.color-head > div:first-child');"
+                    " const ls = getComputedStyle(lit); const cs = getComputedStyle(chip);"
+                    " return {cls: face.className, text: (lit.innerText || '').trim(),"
+                    " color: ls.color, chipBorder: cs.borderTopStyle, chipBg: cs.backgroundColor}; })()"
+                ) or {}
+                checks.append(
+                    (
+                        "unset colour fields show the default as a muted ghost value",
+                        unset_faces == expected_colours
+                        and "is-unset" in ghost.get("cls", "")
+                        and ghost.get("text", "").startswith("oklch(")
+                        and ghost.get("text") != "—"
+                        and ghost.get("chipBorder") == "dashed",
+                        str({"unset": unset_faces, "ghost": ghost}),
+                    )
+                )
 
                 # A colour is a `picker` kind (ADR 0052): a face, and behind it three numbers. Clicking is
                 # how a person opens it; a real mouse event, not a synthetic `.click()` on the node.
@@ -159,6 +181,54 @@ def main() -> int:
                         f"data-accent={attr(cdp, 'accent')!r} --accent={value!r} swatch={swatch}",
                     )
                 )
+                accent_state = cdp.eval(
+                    "(() => { const root = document.querySelector('#setting-accent .color');"
+                    " const face = root && root.querySelector('.color-face');"
+                    " if (!root || !face) return null; const dot = getComputedStyle(face.querySelector('.color-head'), '::after');"
+                    " return {state: root.getAttribute('data-state'), cls: face.className,"
+                    " dot: dot.backgroundColor, content: dot.content}; })()"
+                ) or {}
+                checks.append(
+                    (
+                        "an explicitly set colour shows the custom state and dot",
+                        accent_state.get("state") == "custom"
+                        and "is-custom" in accent_state.get("cls", "")
+                        and accent_state.get("content") not in (None, "none", "normal", ""),
+                        str(accent_state),
+                    )
+                )
+                # Set border-color to its core default explicitly: it must render as the explicit
+                # "default" state (solid value + neutral dot), not as unset.
+                cdp.click_js("document.querySelector('#setting-border-color .color')")
+                wait_for(lambda: bool(cdp.eval("!!document.querySelector('#settings-page .color-panel')")))
+                cdp.eval(
+                    "(() => { const panel = document.querySelector('#settings-page .color-panel');"
+                    " if (!panel) return null; const boxes = panel.querySelectorAll('input[type=number]');"
+                    " const want = [0.93, 0, 0];"
+                    " for (let i = 0; i < 3 && i < boxes.length; i++) {"
+                    "   boxes[i].value = String(want[i]);"
+                    "   boxes[i].dispatchEvent(new Event('input', {bubbles: true}));"
+                    " }"
+                    " panel.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));"
+                    " return true; })()"
+                )
+                default_state = wait_for(
+                    lambda: cdp.eval(
+                        "(() => { const face = document.querySelector('#setting-border-color .color-face');"
+                        " return face ? face.classList.contains('is-default') : false; })()"
+                    )
+                )
+                explicit_default = cdp.eval(
+                    "(() => { const face = document.querySelector('#setting-border-color .color-face');"
+                    " return face ? {cls: face.className, text: (face.querySelector('.color-literal').innerText || '').trim()} : null; })()"
+                ) or {}
+                checks.append(
+                    (
+                        "a colour explicitly set to its default shows the default state (not unset)",
+                        bool(default_state) and "is-default" in explicit_default.get("cls", ""),
+                        str(explicit_default),
+                    )
+                )
 
                 # The uplink: the extension's `on_config` merges it, and the store writes on its 0.35s
                 # throttle. The file, not the object, is the evidence — the extension owns the instance.
@@ -172,8 +242,9 @@ def main() -> int:
                 checks.append(
                     (
                         "the uplink merged it and the store hit the disk",
-                        bool(written) and stored.get("accent") == TRIPLE,
-                        f"accent={stored.get('accent')!r} file={STORE.name}",
+                        bool(written) and stored.get("accent") == TRIPLE
+                        and stored.get("border-color") == "0.93 0 0",
+                        f"accent={stored.get('accent')!r} border-color={stored.get('border-color')!r} file={STORE.name}",
                     )
                 )
 

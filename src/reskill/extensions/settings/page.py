@@ -527,7 +527,10 @@ def field(name: str, kind: str, value: Any) -> Accrete:
             tag=name,
             kind={"type": "color"},
             id=f"cfg-{name}",
-            slot={'value': {'default': value}},
+            slot={
+                'value': {'default': value},
+                'placeholder': {'default': CORE.get(name, "")},
+            },
         )
     elif kind == "keyword":
         # A `select`'s option rows come from its `options` slot (ADR 0050 §three). The value does not

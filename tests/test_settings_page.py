@@ -27,6 +27,7 @@ class TheFieldKinds(unittest.TestCase):
         self.assertEqual(node["type"], "picker")
         self.assertEqual(node["attrs"]["kind"], {"type": "color"})
         self.assertEqual(node["slot"]["value"]["default"], "0.7 0.12 200")
+        self.assertEqual(node["slot"]["placeholder"]["default"], "0.98 0.06 107.14")
         self.assertEqual(node["tag"], "accent")
 
     def test_a_keyword_is_a_folded_picker(self):
