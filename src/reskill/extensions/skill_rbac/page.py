@@ -4,7 +4,7 @@ The page has two tabs, with the user tab first and as the default. The user tab 
 organization forest as a tree; each organization row carries its granted roles as removable
 chips inside a compact chips shell loom (`classes=["chips", "round"]`), with a `+` picker
 opening the role chooser. The role tab is a role list with a trailing `+` that opens a compact
-two-field form (name required, description optional); each row can be edited or deleted, and
+two-field form (name required, description optional) shown inline as a capsule; each row can be edited or deleted, and
 editing a role opens its skill-grant tree below the list. Direct per-user assignments are
 intentionally not part of this page yet.
 
@@ -14,7 +14,7 @@ form on it can grant the caller a role.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Callable
 
 from reflux import Context
 from reflux.sdk import h
@@ -111,6 +111,7 @@ async def _create_role(ctx: Context, data: dict[str, str]) -> None:
         return
     POLICY.refresh(force=True)
     _note(ctx, f"已创建角色 {name}")
+    ctx.data.pop("rbac_creating_role", None)
     ctx.go(PAGE)
 
 
@@ -356,27 +357,13 @@ def _compact_field(
     )
 
 
-def _popover(trigger: Accrete, body: Accrete, *, id: str) -> Accrete:
-    """An anchored local popover; dismiss closes it and a page turn rebuilds it closed."""
-    return h.frame(
-        body,
-        head=trigger,
-        place="anchor",
-        direction={"h": "right", "v": "bottom"},
-        dismiss=True,
-        open={"toggle": False},
-        classes=["rx-rbac-popover"],
-        id=id,
-    )
-
-
-def _plus_trigger(id: str) -> Accrete:
+def _plus_trigger(id: str, on_click: Callable[[], None]) -> Accrete:
     """A + button needs a surrounding loom with `submit: [button]` to draw at all."""
     return h.loom(
         h.button(children=[icon("plus")], classes=["rx-rbac-plus"]),
         submit=["button"],
         id=id,
-        dest={'value': lambda _value: None},
+        dest={'value': lambda _value: on_click()},
     )
 
 
@@ -489,9 +476,11 @@ def _role_form(
     *,
     values: dict[str, str] | None = None,
     role_id: str | None = None,
+    on_cancel: Callable[[], None] | None = None,
 ) -> Accrete:
     values = values or {}
     editing = role_id is not None
+    creating = not editing
     prefix = f"rbac-role-edit-{role_id}" if editing else "rbac-role-create"
 
     async def submit(value: Any, rid: str | None = role_id) -> None:
@@ -505,7 +494,7 @@ def _role_form(
         else:
             await _update_role(ctx, rid, payload)
 
-    return h.loom(
+    children: list[Accrete] = [
         _compact_field(
             "角色名",
             "例如：管理员",
@@ -521,10 +510,23 @@ def _role_form(
             id=f"{prefix}-description",
         ),
         h.button("保存" if editing else "创建", classes=["rx-rbac-submit"]),
+    ]
+    if creating and on_cancel is not None:
+        children.append(
+            h.loom(
+                h.button(children=[icon("close")], classes=["rx-rbac-icon-button"]),
+                submit=["button"],
+                id="rbac-role-create-cancel",
+                dest={'value': lambda _value: on_cancel()},
+                classes=["rx-rbac-role-cancel"],
+            )
+        )
+    return h.loom(
+        *children,
         submit=["enter", "button"],
         reset="keep" if editing else "clear",
-        stack=True,
-        classes=["rx-rbac-role-form"],
+        stack=editing,
+        classes=["rx-rbac-role-form", *(["rx-rbac-role-creator"] if creating else [])],
         id="rbac-role-edit-form" if editing else "rbac-role-create-form",
         dest={'value': submit},
     )
@@ -537,7 +539,18 @@ def _roles_tab(ctx: Context) -> list[Accrete]:
     tree_nodes = _catalog_tree(ctx)
     edit_id = ctx.data.get("rbac_edit_role")
     pending_delete = ctx.data.get("rbac_delete_role")
+    creating = bool(ctx.data.get("rbac_creating_role"))
     body: list[Accrete] = []
+
+    def begin_create_role() -> None:
+        ctx.data["rbac_creating_role"] = True
+        ctx.data.pop("rbac_edit_role", None)
+        ctx.data.pop("rbac_delete_role", None)
+        ctx.go(PAGE)
+
+    def cancel_create_role() -> None:
+        ctx.data.pop("rbac_creating_role", None)
+        ctx.go(PAGE)
 
     def begin_edit(role_id: str) -> None:
         if ctx.data.get("rbac_edit_role") == role_id:
@@ -558,15 +571,15 @@ def _roles_tab(ctx: Context) -> list[Accrete]:
     async def confirm_delete(role_id: str) -> None:
         await _delete_role(ctx, role_id)
 
-    create_popover = _popover(
-        _plus_trigger("rbac-role-create-plus"),
-        _role_form(ctx),
-        id="rbac-role-create-popover",
+    create_control: Accrete = (
+        _role_form(ctx, on_cancel=cancel_create_role)
+        if creating
+        else _plus_trigger("rbac-role-create-plus", begin_create_role)
     )
     body.append(
         h.frame(
             h.text("角色", classes=["rx-rbac-section-title"]),
-            create_popover,
+            create_control,
             horizontal=True,
             classes=["rx-rbac-section-head"],
         )

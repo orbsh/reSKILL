@@ -364,3 +364,7 @@ Design: ADR 0016. File uploads are an extension that hands the model an object l
 - [x] Skill islands / `wait_ui`: `_bind_island_sinks` and `_waiting_view` bind closures in `dest` maps (the wire shape after protocol 43) instead of the retired `sink` field; tests cover skill-owned form binding.
 - [x] Test helpers and assertions read `slot`/`dest` maps and `attrs.open` (fakes `all_texts`, chat/channel/layout/settings/rank/upload/skill runtime/rbac tests); full reSKILL unit suite 316 tests pass.
 - [x] CSS/browser gates: the renderer row attribute moved `data-selector` → `data-role`; `reskill.css` (speaker styles and the empty-window watermark check) and `tools/gate_upload.py` selectors updated to `data-role`.
+
+## Skill RBAC role create capsule — 2027-01-01
+
+- [x] The role tab's `+` no longer opens an anchored popover: clicking it sets `rbac_creating_role` and redraws the page with one inline capsule (`rx-rbac-role-creator`, a row loom holding the same two compact fields, a submit button and a `×` cancel loom); the `+` disappears while the flag is set, success clears the flag and restores the list, validation failure keeps the capsule open, and cancel clears it without creating a role. The old popover helper/CSS are gone; `tests/test_skill_rbac.py` covers the initial `+`, the inline capsule shape and fields; `tools/gate_skill_rbac.py` 16/16 covers the click-capsule-plus transition, creation, cancel and the existing editors/tree/users checks.

@@ -168,12 +168,21 @@ class TestAdminPage(unittest.TestCase):
     def tearDown(self) -> None:
         rbac_state.reset_state()
 
-    def _draw(self, user: str, *, admin: bool = True, tab: str | None = "roles"):
+    def _draw(
+        self,
+        user: str,
+        *,
+        admin: bool = True,
+        tab: str | None = "roles",
+        creating: bool = False,
+    ):
         app = _register_extension(admin_users=["alice"] if admin else [])
         device = FakeDevice(path=PAGE, app=app)
         device.data["user"] = user
         if tab is not None:
             device.data["rbac_tab"] = tab
+        if creating:
+            device.data["rbac_creating_role"] = True
         run_sync(app._draw(device))
         page = None
         for frame in device.frames:
@@ -183,7 +192,7 @@ class TestAdminPage(unittest.TestCase):
         assert page is not None
         return app, device, page
 
-    def test_admin_sees_the_two_tabs_and_the_role_create_form(self) -> None:
+    def test_admin_sees_the_two_tabs_and_the_role_create_plus(self) -> None:
         _, _, page = self._draw("alice")
         texts = all_texts(page)
         self.assertNotIn("技能权限（RBAC）", texts)
@@ -191,15 +200,27 @@ class TestAdminPage(unittest.TestCase):
         self.assertNotIn("只读", texts)
         self.assertIn("角色", texts)
         self.assertIn("用户", texts)
+        self.assertNotIn("创建", texts)
+        self.assertIsNotNone(self._node(page, "rbac-role-create-plus"))
+        self.assertIsNone(self._node(page, "rbac-role-create-popover"))
+        self.assertIsNone(self._node(page, "rbac-role-create-form"))
+
+    def test_creating_a_role_is_an_inline_capsule_without_the_plus(self) -> None:
+        _, _, page = self._draw("alice", creating=True)
+        texts = all_texts(page)
         self.assertIn("创建", texts)
-        popover = self._node(page, "rbac-role-create-popover")
-        self.assertIsNotNone(popover)
-        self.assertEqual(popover["attrs"]["place"], "anchor")
-        self.assertEqual(popover["attrs"]["open"], {"toggle": False})
+        self.assertIsNone(self._node(page, "rbac-role-create-plus"))
+        self.assertIsNone(self._node(page, "rbac-role-create-popover"))
         form = self._node(page, "rbac-role-create-form")
         self.assertIsNotNone(form)
         self.assertEqual(form["type"], "loom")
-        self.assertTrue(form["attrs"]["stack"])
+        self.assertFalse(form["attrs"].get("stack"))
+        self.assertIn("rx-rbac-role-creator", form["attrs"]["class"])
+        self.assertEqual(
+            [child["attrs"]["class"] for child in form["children"] if child["type"] == "frame"],
+            [["rx-rbac-field"], ["rx-rbac-field"]],
+        )
+        self.assertIsNotNone(self._node(page, "rbac-role-create-cancel"))
         name_field = self._node(page, "rbac-role-create-name")
         desc_field = self._node(page, "rbac-role-create-description")
         self.assertEqual(name_field["attrs"]["head_pos"], {"h": "left", "v": "top"})

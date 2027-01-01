@@ -364,3 +364,7 @@ assistant 消息面上的两个内置扩展；均已落地。
 - [x] 技能 island / `wait_ui`：`_bind_island_sinks` 与 `_waiting_view` 在 `dest` map（协议 43 后的 wire 形状）里绑定闭包，不再找已退役的 `sink` 字段；测试覆盖技能拥有的表单节点绑定。
 - [x] 测试辅助与断言改读 `slot`/`dest` map 与 `attrs.open`（fakes `all_texts`、chat/channel/layout/settings/rank/upload/skill runtime/rbac 测试）；reSKILL 全量单测 316 例通过。
 - [x] CSS/浏览器门：渲染器行属性从 `data-selector` 改为 `data-role`；`reskill.css`（说话人样式和空窗口水印判断）与 `tools/gate_upload.py` 的选择器同步改成 `data-role`。
+
+## 技能 RBAC 角色创建胶囊 — 2027-01-01
+
+- [x] 角色 tab 的 `+` 不再弹锚定 popover：点击后置 `rbac_creating_role` 并重绘页面，用单个内联胶囊（`rx-rbac-role-creator`，单行 loom，含同样两个紧凑字段、提交按钮和 `×` 取消 loom）替换 `+`；设置标志时 `+` 消失，创建成功后清标志恢复列表，校验失败保持胶囊打开，取消只清标志不创建角色。旧 popover 辅助和 CSS 已删；`tests/test_skill_rbac.py` 覆盖初始 `+`、内联胶囊形状与字段；`tools/gate_skill_rbac.py` 16/16 覆盖点击后胶囊替换 `+`、创建、取消以及既有编辑器/授权树/用户 tab 检查。

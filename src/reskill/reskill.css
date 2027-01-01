@@ -1663,19 +1663,6 @@
         gap: 6px;
     }
 
-    .rx-rbac-popover {
-        flex: 0 0 auto;
-    }
-
-    .rx-rbac-popover > .body {
-        min-width: 15rem;
-        padding: 0.55rem;
-        background: var(--bg);
-        border: 1px solid var(--border-color);
-        border-radius: var(--radius, 10px);
-        box-shadow: 0 6px 24px color-mix(in oklab, var(--fg) 14%, transparent);
-    }
-
     .rx-rbac-plus,
     .rx-rbac-icon-button {
         display: inline-flex;
@@ -1703,6 +1690,55 @@
         align-items: stretch;
         gap: 7px;
         padding-top: 5px;
+    }
+
+    /* The inline create form is a compact capsule: two field shells and its actions in one
+       pill, shown in place of the + trigger while rbac_creating_role is set. */
+    .rx-rbac-role-creator {
+        display: inline-flex;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 6px;
+        width: fit-content;
+        max-width: 100%;
+        padding: 4px 6px;
+        border: 1px solid var(--border-color);
+        border-radius: 999px;
+        background: var(--bg);
+    }
+
+    .rx-rbac-role-creator > .rx-rbac-field {
+        flex: 0 0 auto;
+        padding: 0.6rem 0.5rem 0.25rem;
+    }
+
+    .rx-rbac-role-creator > .rx-rbac-field:nth-child(1) {
+        width: 7rem;
+    }
+
+    .rx-rbac-role-creator > .rx-rbac-field:nth-child(2) {
+        width: 11rem;
+    }
+
+    .rx-rbac-role-creator .rx-rbac-field > .frame-head {
+        left: 0.55rem;
+    }
+
+    .rx-rbac-role-creator > .rx-rbac-submit {
+        align-self: center;
+        border-radius: 999px;
+        padding: 3px 10px;
+    }
+
+    .rx-rbac-role-cancel {
+        align-self: center;
+        flex: 0 0 auto;
+    }
+
+    .rx-rbac-role-cancel .rx-rbac-icon-button {
+        width: 20px;
+        height: 20px;
     }
 
     .rx-rbac-field {

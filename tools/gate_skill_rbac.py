@@ -170,46 +170,84 @@ def main() -> int:
                     )
                 )
 
-                # + opens the anchored popover containing one loom with two compact field shells.
-                cdp.click_js("document.querySelector('#rbac-role-create-popover .trigger button')")
+                # + swaps itself for one inline capsule (loom) holding two compact field shells.
+                plus_before = bool(
+                    cdp.eval("!!document.querySelector('#rbac-role-create-plus button')")
+                )
+                cdp.click_js("document.querySelector('#rbac-role-create-plus button')")
                 opened = wait_for(
                     lambda: cdp.eval(
-                        "!!document.querySelector('#rbac-role-create-popover .body')"
-                        " && getComputedStyle(document.querySelector('#rbac-role-create-popover .body')).display !== 'none'"
+                        "!!document.getElementById('rbac-role-create-form')"
+                        " && !document.querySelector('#rbac-role-create-plus')"
                     )
                 )
-                fields = cdp.eval(
-                    "(() => { const fields = [...document.querySelectorAll('#rbac-role-create-form .rx-rbac-field')];"
-                    " return fields.map(f => { const head = f.querySelector(':scope > .frame-head');"
+                capsule = cdp.eval(
+                    "(() => { const form = document.getElementById('rbac-role-create-form');"
+                    " if (!form) return null; const cs = getComputedStyle(form);"
+                    " const fields = [...form.querySelectorAll('.rx-rbac-field')].map(f => {"
+                    " const head = f.querySelector(':scope > .frame-head');"
                     " const input = f.querySelector('input');"
                     " if (!head || !input) return null;"
                     " const fr = f.getBoundingClientRect(), hr = head.getBoundingClientRect();"
                     " return {label: (head.innerText || '').trim(), placeholder: input.getAttribute('placeholder') || '',"
                     " pos: getComputedStyle(head).position, delta: Math.abs((hr.top + hr.bottom) / 2 - fr.top),"
-                    " bg: getComputedStyle(head).backgroundColor}; }); })()"
-                ) or []
+                    " bg: getComputedStyle(head).backgroundColor}; });"
+                    " return {cls: form.className, dir: cs.flexDirection, radius: cs.borderTopLeftRadius,"
+                    " border: cs.borderTopWidth, popover: !!document.querySelector('#rbac-role-create-popover'),"
+                    " cancel: !!form.querySelector('.rx-rbac-role-cancel button'),"
+                    " count: document.querySelectorAll('#rbac-role-create-form').length, fields}; })()"
+                ) or {}
+                fields = capsule.get("fields") or []
                 checks.append(
                     (
-                        "+ opens one loom with two field shells whose labels sit on the border",
-                        bool(opened)
+                        "+ creates one inline capsule with two field shells and removes the +",
+                        plus_before
+                        and bool(opened)
+                        and capsule.get("count") == 1
+                        and "rx-rbac-role-creator" in str(capsule.get("cls", ""))
+                        and capsule.get("dir") == "row"
+                        and str(capsule.get("radius", "")).startswith("999")
+                        and capsule.get("border") == "1px"
+                        and capsule.get("popover") is False
+                        and capsule.get("cancel") is True
                         and len(fields) == 2
                         and [f["label"] for f in fields] == ["角色名", "描述"]
                         and all(f["pos"] == "absolute" and f["delta"] <= 2.0 for f in fields)
                         and [f["placeholder"] for f in fields] == ["例如：管理员", "可选，例如：可以查看全部技能"],
-                        str(fields),
+                        str(capsule),
                     )
                 )
 
                 type_into(cdp, "#rbac-role-create-name input", "qa")
                 type_into(cdp, "#rbac-role-create-description input", "质量保障")
                 click_text(cdp, "#rbac-role-create-form", "创建")
-                created = wait_for(lambda: "质量保障" in (cdp.eval("document.body.innerText") or ""))
+                created = wait_for(
+                    lambda: "质量保障" in (cdp.eval("document.body.innerText") or "")
+                    and not cdp.eval("!!document.getElementById('rbac-role-create-form')")
+                    and cdp.eval("!!document.querySelector('#rbac-role-create-plus button')")
+                )
                 snap = store.snapshot()
                 checks.append(
                     (
-                        "creating a role stores its optional description",
+                        "creating a role stores its optional description and brings the + back",
                         bool(created) and "qa" in snap.roles and snap.roles["qa"].description == "质量保障",
                         str({k: (r.name, r.description) for k, r in snap.roles.items()}),
+                    )
+                )
+
+                # Cancel closes the capsule without creating anything and restores the +.
+                cdp.click_js("document.querySelector('#rbac-role-create-plus button')")
+                wait_for(lambda: bool(cdp.eval("!!document.getElementById('rbac-role-create-form')")))
+                cdp.click_js("document.querySelector('#rbac-role-create-cancel button')")
+                cancelled = wait_for(
+                    lambda: bool(cdp.eval("!document.getElementById('rbac-role-create-form')"
+                        " && !!document.querySelector('#rbac-role-create-plus button')"))
+                )
+                checks.append(
+                    (
+                        "cancelling the create capsule restores the + without creating a role",
+                        bool(cancelled) and set(store.snapshot().roles) == {"dev", "ops", "qa"},
+                        str(sorted(store.snapshot().roles)),
                     )
                 )
 
